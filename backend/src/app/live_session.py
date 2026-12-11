@@ -31,6 +31,7 @@ from .domain import (
     TextTriage,
     Verdict,
     VerdictDisplay,
+    links_to_json,
 )
 from .screen_classifier import has_frame_changed
 
@@ -307,8 +308,8 @@ def display_to_payload(
     platform: LivePlatform = LivePlatform.IOS,
     meta: LiveDisplayMeta = DEFAULT_LIVE_DISPLAY_META,
     include_triage: bool = True,
-) -> dict[str, str | int]:
-    payload: dict[str, str | int]
+) -> dict[str, str | int | list[dict[str, str]]]:
+    payload: dict[str, str | int | list[dict[str, str]]]
     if isinstance(display, VerdictDisplay):
         payload = {
             "type": "display",
@@ -316,6 +317,7 @@ def display_to_payload(
             "verdict": display.verdict.value,
             "claim": display.claim,
             "reason": display.reason,
+            "sources": links_to_json(display.sources),
         }
         if include_triage and display.topic != ClaimTopic.NONE:
             payload["topic"] = display.topic.value
@@ -343,6 +345,7 @@ def pick_verdict_display(fact_check: FactCheck) -> LiveDisplay:
             topic=fact_check.topic,
             danger_level=fact_check.danger_level,
             danger_score=fact_check.danger_score,
+            sources=primary.sources,
         )
     return ListeningDisplay()
 

@@ -207,6 +207,11 @@ class VerdictDisplay:
     topic: ClaimTopic = ClaimTopic.NONE
     danger_level: DangerLevel = DangerLevel.NONE
     danger_score: int = 0
+    sources: tuple[EvidenceLink, ...] = ()
+
+
+def links_to_json(links: tuple[EvidenceLink, ...]) -> list[dict[str, str]]:
+    return [{"title": link.title, "url": link.url} for link in links]
 
 
 type LiveDisplay = HiddenDisplay | ListeningDisplay | VerdictDisplay

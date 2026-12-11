@@ -35,10 +35,10 @@ Text, when what the phone should show changes, and every 2 s repeating the curre
 ```json
 {"type": "display", "state": "hidden"}
 {"type": "display", "state": "listening"}
-{"type": "display", "state": "verdict", "verdict": "red", "claim": "…", "reason": "…"}
+{"type": "display", "state": "verdict", "verdict": "red", "claim": "…", "reason": "…", "sources": [{"title": "…", "url": "https://…"}]}
 ```
 
-`verdict` is `"green"`, `"amber"` or `"red"`. A `verdict` message may also include optional `"topic"`, `"danger_level"`, and `"danger_score"` (`0`–`100`) fields when `"include_triage"` is `true` (default) and a topic applies; these fields are non-mandatory, so clients that only use `verdict`, `claim`, and `reason` can ignore them. The phone shows the last `display` message exactly. With no message for 5 s, or a closed socket, it shows `hidden`.
+`verdict` is `"green"`, `"amber"` or `"red"`. `sources` is the evidence behind the verdict, most relevant first; it is an empty list when there is none. A `verdict` message may also include optional `"topic"`, `"danger_level"`, and `"danger_score"` (`0`–`100`) fields when `"include_triage"` is `true` (default) and a topic applies; these fields are non-mandatory, so clients that only use `verdict`, `claim`, and `reason` can ignore them. The phone shows the last `display` message exactly. With no message for 5 s, or a closed socket, it shows `hidden`.
 
 ## Server rules
 
