@@ -93,7 +93,7 @@ from .live_session import (
     parse_hello,
 )
 from .openai_analytics_planner import plan_analytics_query
-from .openai_fact_checker import check_with_openai
+from .openai_fact_checker import SupplementalContext, check_with_openai
 from .rss_news import NewsArticle, fetch_news_articles, select_relevant_articles_by_keywords
 from .screen_classifier import classify_screen_with_gemini, classify_screen_with_openai
 from .supabase_auth import (
@@ -122,7 +122,17 @@ WS_INTERNAL_ERROR_CODE = 1011
 WS_MAX_REASON_CHARS = 120
 
 type EngineKind = Literal["openai", "bsc"]
+type ResponseLanguage = Literal["match", "ca"]
 type SttKind = Literal["elevenlabs", "bsc-ca", "bsc"]
+
+
+@dataclass(frozen=True)
+class FactCheckerOptions:
+    engine: EngineKind = "openai"
+    fast_gate: bool = False
+    use_rss_context: bool = True
+    fast: bool = False
+    response_language: ResponseLanguage = "match"
 
 
 class HealthResponse(BaseModel):
@@ -135,6 +145,7 @@ class FactCheckRequest(BaseModel):
     fast_gate: bool = False
     use_rss_context: bool = True
     fast: bool = False
+    response_language: ResponseLanguage = "match"
 
 
 class AudioCheckOptions(BaseModel):
@@ -236,7 +247,10 @@ class NewsCache:
 
 _NEWS_CACHE: list[NewsCache] = []
 _LIVE_VERDICT_CACHE: dict[str, tuple[datetime, CachedVerdictRecord]] = {}
-_FACT_CHECK_CACHE: dict[tuple[EngineKind, bool, str], tuple[datetime, FactCheck]] = {}
+_FACT_CHECK_CACHE: dict[
+    tuple[EngineKind, bool, ResponseLanguage, str],
+    tuple[datetime, FactCheck],
+] = {}
 
 
 def get_warm_news_articles(now: datetime) -> tuple[NewsArticle, ...]:
@@ -308,14 +322,15 @@ def normalize_fact_check_cache_key(
     engine: EngineKind,
     *,
     fast_gate: bool,
+    response_language: ResponseLanguage,
     text: str,
-) -> tuple[EngineKind, bool, str]:
+) -> tuple[EngineKind, bool, ResponseLanguage, str]:
     normalized = " ".join(text.split()).casefold()
-    return (engine, fast_gate, normalized)
+    return (engine, fast_gate, response_language, normalized)
 
 
 def get_cached_fact_check(
-    key: tuple[EngineKind, bool, str],
+    key: tuple[EngineKind, bool, ResponseLanguage, str],
     now: datetime,
 ) -> FactCheck | None:
     entry = _FACT_CHECK_CACHE.get(key)
@@ -328,7 +343,7 @@ def get_cached_fact_check(
 
 
 def put_cached_fact_check(
-    key: tuple[EngineKind, bool, str],
+    key: tuple[EngineKind, bool, ResponseLanguage, str],
     fact_check: FactCheck,
     now: datetime,
 ) -> None:
@@ -474,18 +489,14 @@ def format_rss_context(articles: tuple[NewsArticle, ...]) -> tuple[tuple[Evidenc
 
 def build_fact_checker(
     settings: Settings,
-    *,
-    engine: EngineKind,
-    fast_gate: bool,
-    use_rss_context: bool,
-    fast: bool = False,
+    options: FactCheckerOptions,
 ) -> Callable[[str], FactCheck]:
-    if engine == "bsc":
+    if options.engine == "bsc":
         bsc_config = get_bsc_config(settings)
 
         def run_bsc(text: str) -> FactCheck:
             snippets: tuple[EvidenceSnippet, ...] = ()
-            if use_rss_context:
+            if options.use_rss_context:
                 articles = get_cached_news_articles(datetime.now(UTC))
                 snippets = tuple(
                     EvidenceSnippet(
@@ -495,7 +506,12 @@ def build_fact_checker(
                     )
                     for article in articles
                 )
-            return check_with_bsc(text, config=bsc_config, evidence_snippets=snippets)
+            return check_with_bsc(
+                text,
+                config=bsc_config,
+                evidence_snippets=snippets,
+                response_language=options.response_language,
+            )
 
         return run_bsc
 
@@ -503,14 +519,14 @@ def build_fact_checker(
     bsc_key = settings.bsc_api_key.get_secret_value()
 
     def run_openai(text: str) -> FactCheck:
-        if fast_gate and bsc_key:
+        if options.fast_gate and bsc_key:
             bsc_config = BscConfig(base_url=settings.bsc_api_base_url, api_key=bsc_key)
             if not has_verifiable_claim(text, config=bsc_config):
                 return FactCheck(claims=())
         extra_evidence: tuple[EvidenceLink, ...] = ()
         extra_context = ""
-        if use_rss_context:
-            if fast:
+        if options.use_rss_context:
+            if options.fast:
                 warm_articles = get_warm_news_articles(datetime.now(UTC))
                 matched = select_relevant_articles_by_keywords(
                     text,
@@ -525,9 +541,9 @@ def build_fact_checker(
         return check_with_openai(
             text,
             api_key=openai_key,
-            extra_evidence=extra_evidence,
-            extra_context=extra_context,
-            fast=fast,
+            context=SupplementalContext(evidence=extra_evidence, text=extra_context),
+            fast=options.fast,
+            response_language=options.response_language,
         )
 
     return run_openai
@@ -683,6 +699,7 @@ def create_fact_check(
     cache_key = normalize_fact_check_cache_key(
         request.engine,
         fast_gate=request.fast_gate,
+        response_language=request.response_language,
         text=request.text,
     )
     if request.fast:
@@ -691,10 +708,13 @@ def create_fact_check(
             return cached
     fact_checker = build_fact_checker(
         settings,
-        engine=request.engine,
-        fast_gate=request.fast_gate,
-        use_rss_context=request.use_rss_context,
-        fast=request.fast,
+        FactCheckerOptions(
+            engine=request.engine,
+            fast_gate=request.fast_gate,
+            use_rss_context=request.use_rss_context,
+            fast=request.fast,
+            response_language=request.response_language,
+        ),
     )
     if request.fast:
         result = check_facts(request.text, fact_checker)
@@ -750,9 +770,11 @@ def create_audio_fact_check(
     )
     fact_checker = build_fact_checker(
         settings,
-        engine=options.engine,
-        fast_gate=options.fast_gate,
-        use_rss_context=options.use_rss_context,
+        FactCheckerOptions(
+            engine=options.engine,
+            fast_gate=options.fast_gate,
+            use_rss_context=options.use_rss_context,
+        ),
     )
     return check_and_store_audio_facts(
         recording,
@@ -850,9 +872,11 @@ def create_screen_check(
         if chosen is not None:
             fact_checker = build_fact_checker(
                 settings,
-                engine=request.engine,
-                fast_gate=False,
-                use_rss_context=request.use_rss_context,
+                FactCheckerOptions(
+                    engine=request.engine,
+                    fast_gate=False,
+                    use_rss_context=request.use_rss_context,
+                ),
             )
             service_role_key = settings.supabase_service_role_key.get_secret_value()
             if settings.supabase_url and service_role_key:
@@ -914,10 +938,12 @@ def build_live_services(
     transcribe = build_transcriber(settings, stt=stt_kind, language_code="")
     fact_checker = build_fact_checker(
         settings,
-        engine="openai",
-        fast_gate=False,
-        use_rss_context=True,
-        fast=True,
+        FactCheckerOptions(
+            engine="openai",
+            fast_gate=False,
+            use_rss_context=True,
+            fast=True,
+        ),
     )
     service_role_key = settings.supabase_service_role_key.get_secret_value()
     supabase_config = (
