@@ -96,6 +96,15 @@ class AudioCheckOptions(BaseModel):
     use_rss_context: bool = True
 
 
+class TranscriptionOptions(BaseModel):
+    stt: SttKind = "elevenlabs"
+    language_code: str = ""
+
+
+class TranscriptionResponse(BaseModel):
+    text: str
+
+
 class FactCheckHistoryResponse(BaseModel):
     checks: tuple[StoredFactCheck, ...]
 
@@ -383,6 +392,22 @@ def create_fact_check(
             make_store(config),
         )
     return check_facts(request.text, fact_checker)
+
+
+# Studio streams a recording as pause-delimited chunks: it shows each transcript as it arrives
+# and fact-checks it through /v1/fact-checks.
+@app.post("/v1/transcriptions")
+def create_transcription(
+    audio: UploadFile,
+    settings: Annotated[Settings, Depends(get_settings)],
+    options: Annotated[TranscriptionOptions, Depends()],
+) -> TranscriptionResponse:
+    transcribe = build_transcriber(
+        settings,
+        stt=options.stt,
+        language_code=options.language_code,
+    )
+    return TranscriptionResponse(text=transcribe(read_media(audio)))
 
 
 @app.post("/v1/fact-checks/audio")
