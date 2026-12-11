@@ -20,6 +20,7 @@ from .domain import (
     TimeBucket,
     Verdict,
     VerdictDisplay,
+    links_to_json,
 )
 
 TIMEOUT = httpx.Timeout(10.0, connect=5.0)
@@ -78,6 +79,11 @@ class LiveVerdictCacheRow(BaseModel):
     topic: ClaimTopic = ClaimTopic.NONE
     danger_level: DangerLevel = DangerLevel.NONE
     danger_score: int = 0
+    sources: tuple[StoredSourceRow, ...] = ()
+
+
+def source_rows_to_links(rows: tuple[StoredSourceRow, ...]) -> tuple[EvidenceLink, ...]:
+    return tuple(EvidenceLink(title=row.title, url=row.url) for row in rows)
 
 
 INSERTED_ROWS_ADAPTER = TypeAdapter(list[InsertedFactCheckRow])
@@ -127,7 +133,7 @@ def claim_to_row(fact_check_id: str, position: int, claim: Claim) -> dict[str, o
         "verdict": claim.verdict.value,
         "reason": claim.reason,
         "suggested_rewrite": claim.suggested_rewrite,
-        "sources": [{"title": link.title, "url": link.url} for link in claim.sources],
+        "sources": links_to_json(claim.sources),
     }
 
 
@@ -137,7 +143,7 @@ def row_to_claim(row: ClaimRow) -> Claim:
         verdict=row.verdict,
         reason=row.reason,
         suggested_rewrite=row.suggested_rewrite,
-        sources=tuple(EvidenceLink(title=link.title, url=link.url) for link in row.sources),
+        sources=source_rows_to_links(row.sources),
     )
 
 
@@ -242,6 +248,7 @@ def row_to_verdict_display(row: LiveVerdictCacheRow) -> VerdictDisplay:
         topic=row.topic,
         danger_level=row.danger_level,
         danger_score=row.danger_score,
+        sources=source_rows_to_links(row.sources),
     )
 
 
@@ -256,7 +263,7 @@ def get_cached_live_verdict(
             f"{base_url}/rest/v1/live_verdict_cache",
             headers=supabase_headers(config),
             params={
-                "select": "reel_identity,verdict,claim,reason,topic,danger_level,danger_score",
+                "select": "reel_identity,verdict,claim,reason,topic,danger_level,danger_score,sources",
                 "reel_identity": f"eq.{reel_identity}",
                 "limit": "1",
             },
@@ -284,7 +291,7 @@ def list_recent_cached_live_verdicts(
             f"{base_url}/rest/v1/live_verdict_cache",
             headers=supabase_headers(config),
             params={
-                "select": "reel_identity,verdict,claim,reason,topic,danger_level,danger_score",
+                "select": "reel_identity,verdict,claim,reason,topic,danger_level,danger_score,sources",
                 "order": "updated_at.desc",
                 "limit": str(limit),
             },
@@ -326,6 +333,7 @@ def save_cached_live_verdict(
                 "topic": display.topic.value,
                 "danger_level": display.danger_level.value,
                 "danger_score": display.danger_score,
+                "sources": links_to_json(display.sources),
                 "updated_at": now.isoformat(),
             },
             timeout=TIMEOUT,
