@@ -8,61 +8,76 @@ struct AmbarWidget: Widget {
         ActivityConfiguration(for: FactCheckActivityAttributes.self) { context in
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    VerdictDot(verdict: context.state.verdict)
-                    Text(context.state.verdict.label).font(.caption.bold())
+                    StateIndicator(state: context.state)
+                    Text(label(for: context.state)).font(.caption.bold())
                 }
-                VerdictDetails(context: context)
+                details(for: context.state)
             }
             .padding()
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    VerdictDot(verdict: context.state.verdict)
+                    StateIndicator(state: context.state)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(context.state.verdict.label).font(.caption.bold())
+                    Text(label(for: context.state)).font(.caption.bold())
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VerdictDetails(context: context)
+                    details(for: context.state)
                 }
             } compactLeading: {
-                VerdictDot(verdict: context.state.verdict)
+                StateIndicator(state: context.state)
             } compactTrailing: {
                 EmptyView()
             } minimal: {
-                VerdictDot(verdict: context.state.verdict)
+                StateIndicator(state: context.state)
             }
+        }
+    }
+
+    private func label(for state: DisplayState) -> String {
+        switch state {
+        case .hidden: "Mode de verificació actiu"
+        case .listening: "Escoltant…"
+        case .verdict(let verdict, _, _): verdict.label
+        }
+    }
+
+    @ViewBuilder
+    private func details(for state: DisplayState) -> some View {
+        switch state {
+        case .verdict(_, let claim, let reason):
+            VStack(alignment: .leading, spacing: 4) {
+                Text(claim).font(.headline).lineLimit(2)
+                Text(reason).font(.caption).lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        default:
+            EmptyView()
         }
     }
 }
 
-private struct VerdictDot: View {
-    let verdict: Verdict
+private struct StateIndicator: View {
+    let state: DisplayState
 
     var body: some View {
-        Circle().fill(color).frame(width: 10, height: 10)
-            .accessibilityLabel(verdict.label)
+        switch state {
+        case .hidden:
+            Circle().stroke(.secondary, lineWidth: 1.5).frame(width: 10, height: 10)
+        case .listening:
+            Circle().fill(.secondary).frame(width: 10, height: 10)
+        case .verdict(let verdict, _, _):
+            Circle().fill(color(for: verdict)).frame(width: 10, height: 10)
+                .accessibilityLabel(verdict.label)
+        }
     }
 
-    private var color: Color {
+    private func color(for verdict: Verdict) -> Color {
         switch verdict {
         case .green: .green
         case .amber: .orange
         case .red: .red
         }
-    }
-}
-
-private struct VerdictDetails: View {
-    let context: ActivityViewContext<FactCheckActivityAttributes>
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(context.state.claim).font(.headline).lineLimit(2)
-            Text(context.isStale ? "Esperant el següent fragment." : context.state.reason)
-                .font(.caption)
-                .lineLimit(2)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
