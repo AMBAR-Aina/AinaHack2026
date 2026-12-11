@@ -44,7 +44,7 @@ class LiveCaptureService : Service() {
             },
             Handler(Looper.getMainLooper()),
         )
-        connection = LiveConnection { display -> DisplayBridge.show(display) }
+        connection = LiveConnection({ SessionStore.freshAccessToken(this) }) { display -> DisplayBridge.show(display) }
         connection.connect()
         val captureConfiguration = AudioPlaybackCaptureConfiguration.Builder(mediaProjection)
             .addMatchingUsage(AudioAttributes.USAGE_MEDIA)

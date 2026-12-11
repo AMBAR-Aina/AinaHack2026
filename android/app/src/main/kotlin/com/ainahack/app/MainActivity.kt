@@ -7,17 +7,55 @@ import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
 import android.widget.Button
+import android.widget.EditText
+import android.widget.TextView
 
 class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        findViewById<Button>(R.id.sign_in).setOnClickListener { signIn() }
+        findViewById<Button>(R.id.sign_out).setOnClickListener {
+            SessionStore.clear(this)
+            showSessionState()
+        }
         findViewById<Button>(R.id.open_accessibility_settings).setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
         findViewById<Button>(R.id.start_live_capture).setOnClickListener {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), RECORD_AUDIO_REQUEST_CODE)
+        }
+        showSessionState()
+    }
+
+    private fun signIn() {
+        val email = findViewById<EditText>(R.id.email).text.toString().trim()
+        val password = findViewById<EditText>(R.id.password).text.toString()
+        val signInButton = findViewById<Button>(R.id.sign_in)
+        val errorText = findViewById<TextView>(R.id.sign_in_error)
+        signInButton.isEnabled = false
+        errorText.text = ""
+        Thread {
+            val result = runCatching { AuthClient.signIn(email, password) }
+            runOnUiThread {
+                signInButton.isEnabled = true
+                result.onSuccess { session ->
+                    SessionStore.save(this, session)
+                    showSessionState()
+                }
+                result.onFailure { error -> errorText.text = error.message }
+            }
+        }.start()
+    }
+
+    private fun showSessionState() {
+        val session = SessionStore.load(this)
+        findViewById<View>(R.id.sign_in_form).visibility = if (session == null) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.signed_in_controls).visibility = if (session == null) View.GONE else View.VISIBLE
+        if (session != null) {
+            findViewById<TextView>(R.id.signed_in_as).text = getString(R.string.signed_in_as, session.email)
         }
     }
 
