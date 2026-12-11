@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field, ValidationError
 from .domain import FactCheckError, LiveScreenKind, ScreenClassification
 
 CLASSIFIER_MODEL = "gpt-5.4-mini"
-GEMINI_CLASSIFIER_MODEL = "gemini-2.5-flash-lite"
+GEMINI_CLASSIFIER_MODEL = "gemini-2.5-flash"
 CLASSIFIER_TIMEOUT = httpx.Timeout(15.0, connect=5.0)
 FRAME_SIZE_CHANGE_RATIO = 0.04
 FRAME_SAMPLE_STRIDE = 64
@@ -113,6 +113,7 @@ def classify_screen_with_gemini(
                     "temperature": 0.0,
                     "maxOutputTokens": 200,
                     "responseMimeType": "application/json",
+                    "thinkingConfig": {"thinkingBudget": 0},
                 },
             },
             timeout=CLASSIFIER_TIMEOUT,

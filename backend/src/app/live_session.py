@@ -141,8 +141,7 @@ class LiveSession:
             await self.services.send_display(display)
 
     async def send_keepalive(self) -> None:
-        if not isinstance(self.last_sent_display, HiddenDisplay):
-            await self.services.send_display(self.last_sent_display)
+        await self.services.send_display(self.last_sent_display)
 
     def spawn_task(self, coroutine: Awaitable[None]) -> None:
         task = asyncio.create_task(self._run_safely(coroutine))
