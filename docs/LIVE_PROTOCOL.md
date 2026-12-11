@@ -30,7 +30,7 @@ The phone never sends microphone audio.
 
 ## Server → phone
 
-Text, only when what the phone should show changes:
+Text, when what the phone should show changes, and every 2 s repeating the current state as a heartbeat:
 
 ```json
 {"type": "display", "state": "hidden"}
