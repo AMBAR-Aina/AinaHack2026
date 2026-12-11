@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Annotated, Literal
@@ -30,6 +31,8 @@ MAXIMUM_SCREEN_CANDIDATES = 8
 MAXIMUM_CLAIMS = 5
 MINIMUM_RELEVANCE_SCORE = 0.25
 MAXIMUM_EVIDENCE_COUNT = 3
+MAXIMUM_RERANK_CANDIDATES = 8
+MIN_LEXICAL_TOKEN_CHARS = 4
 PROBABILITY_PERCENTAGE_DIVISOR = 100.0
 TRIAGE_DECISION_COUNT = 3
 MAX_DANGER_SCORE = 100
@@ -57,6 +60,7 @@ DANGER_TABLE_ROW_PATTERN = re.compile(
 )
 THINK_BLOCK_PATTERN = re.compile(r"<think>.*?</think>", flags=re.DOTALL)
 FENCED_JSON_PATTERN = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", flags=re.DOTALL)
+LEXICAL_TOKEN_PATTERN = re.compile(r"[a-z0-9]+")
 
 VERIFIABLE_GATE_QUESTION = (
     "Pregunta: Aquest text fa alguna afirmació sobre el món real que es pugui verificar "
@@ -589,14 +593,43 @@ def extract_claims(text: str, *, config: BscConfig, model: str) -> tuple[str, ..
     return verbatim_claims[:MAXIMUM_CLAIMS]
 
 
+def _lexical_tokens(text: str) -> frozenset[str]:
+    decomposed = unicodedata.normalize("NFKD", text)
+    folded = "".join(char for char in decomposed if not unicodedata.combining(char)).casefold()
+    return frozenset(
+        token
+        for token in LEXICAL_TOKEN_PATTERN.findall(folded)
+        if len(token) >= MIN_LEXICAL_TOKEN_CHARS
+    )
+
+
+def _prefilter_evidence_snippets(
+    query: str,
+    evidence_snippets: tuple[EvidenceSnippet, ...],
+) -> tuple[EvidenceSnippet, ...]:
+    if len(evidence_snippets) <= MAXIMUM_RERANK_CANDIDATES:
+        return evidence_snippets
+    query_tokens = _lexical_tokens(query)
+    scored: list[tuple[int, int, EvidenceSnippet]] = []
+    if query_tokens:
+        for index, snippet in enumerate(evidence_snippets):
+            snippet_tokens = _lexical_tokens(f"{snippet.title} {snippet.summary}")
+            overlap = len(query_tokens & snippet_tokens)
+            if overlap > 0:
+                scored.append((overlap, -index, snippet))
+        scored.sort(reverse=True)
+    return tuple(snippet for _overlap, _neg_idx, snippet in scored[:MAXIMUM_RERANK_CANDIDATES])
+
+
 def select_matching_evidence(
     claim_text: str,
     evidence_snippets: tuple[EvidenceSnippet, ...],
     *,
     config: BscConfig,
 ) -> tuple[EvidenceSnippet, ...]:
-    if evidence_snippets:
-        documents = tuple(f"{snippet.title}. {snippet.summary}" for snippet in evidence_snippets)
+    candidates = _prefilter_evidence_snippets(claim_text, evidence_snippets)
+    if candidates:
+        documents = tuple(f"{snippet.title}. {snippet.summary}" for snippet in candidates)
         ranked = rerank_texts(
             claim_text,
             documents,
@@ -605,7 +638,7 @@ def select_matching_evidence(
         )
         ordered = sorted(ranked, key=lambda entry: entry.relevance_score, reverse=True)
         return tuple(
-            evidence_snippets[entry.index]
+            candidates[entry.index]
             for entry in ordered
             if entry.relevance_score >= MINIMUM_RELEVANCE_SCORE
         )[:MAXIMUM_EVIDENCE_COUNT]
@@ -664,6 +697,7 @@ def evaluate_claim(
     config: BscConfig,
     reason_model: str,
     response_language: Literal["match", "ca"] = "match",
+    minimum_verdict_probability: float = 0.0,
 ) -> Claim:
     matching_evidence = select_matching_evidence(
         evaluation.claim_text,
@@ -674,11 +708,13 @@ def evaluate_claim(
         evidence_summary = " ".join(
             f"[{snippet.title}] {snippet.summary}" for snippet in matching_evidence
         )
-        verdict, _probability = judge_claim_with_catdecide(
+        verdict, probability = judge_claim_with_catdecide(
             evaluation.claim_text,
             evidence_summary,
             config=config,
         )
+        if probability < minimum_verdict_probability:
+            verdict = Verdict.AMBER
     else:
         evidence_summary = ""
         verdict = Verdict.AMBER
@@ -711,9 +747,52 @@ class BscCheckOptions:
     models: BscModels = DEFAULT_BSC_MODELS
     response_language: Literal["match", "ca"] = "match"
     include_triage: bool = True
+    minimum_verdict_probability: float = 0.0
 
 
 DEFAULT_BSC_CHECK_OPTIONS = BscCheckOptions()
+
+
+def evaluate_extracted_claims(
+    text: str,
+    *,
+    config: BscConfig,
+    options: BscCheckOptions = DEFAULT_BSC_CHECK_OPTIONS,
+) -> tuple[Claim, ...]:
+    extracted_claims = extract_claims(text, config=config, model=options.models.extractor)
+    if extracted_claims:
+        evaluations = tuple(
+            ClaimEvaluationInput(
+                source_text=text,
+                claim_text=claim_text,
+                evidence_snippets=options.evidence_snippets,
+            )
+            for claim_text in extracted_claims
+        )
+        if len(evaluations) > 1:
+            with ThreadPoolExecutor(max_workers=len(evaluations)) as executor:
+                return tuple(
+                    executor.map(
+                        lambda item: evaluate_claim(
+                            item,
+                            config=config,
+                            reason_model=options.models.reason,
+                            response_language=options.response_language,
+                            minimum_verdict_probability=options.minimum_verdict_probability,
+                        ),
+                        evaluations,
+                    )
+                )
+        return (
+            evaluate_claim(
+                evaluations[0],
+                config=config,
+                reason_model=options.models.reason,
+                response_language=options.response_language,
+                minimum_verdict_probability=options.minimum_verdict_probability,
+            ),
+        )
+    return ()
 
 
 def check_with_bsc(
@@ -728,38 +807,8 @@ def check_with_bsc(
         else TextTriage(is_verifiable=has_verifiable_claim(text, config=config))
     )
     if triage.is_verifiable:
-        extracted_claims = extract_claims(text, config=config, model=options.models.extractor)
-        if extracted_claims:
-            evaluations = tuple(
-                ClaimEvaluationInput(
-                    source_text=text,
-                    claim_text=claim_text,
-                    evidence_snippets=options.evidence_snippets,
-                )
-                for claim_text in extracted_claims
-            )
-            if len(evaluations) > 1:
-                with ThreadPoolExecutor(max_workers=len(evaluations)) as executor:
-                    claims = tuple(
-                        executor.map(
-                            lambda item: evaluate_claim(
-                                item,
-                                config=config,
-                                reason_model=options.models.reason,
-                                response_language=options.response_language,
-                            ),
-                            evaluations,
-                        )
-                    )
-            else:
-                claims = (
-                    evaluate_claim(
-                        evaluations[0],
-                        config=config,
-                        reason_model=options.models.reason,
-                        response_language=options.response_language,
-                    ),
-                )
+        claims = evaluate_extracted_claims(text, config=config, options=options)
+        if claims:
             return FactCheck(
                 claims=claims,
                 topic=triage.topic,

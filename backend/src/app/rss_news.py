@@ -319,14 +319,16 @@ def select_relevant_articles_by_keywords(
     articles: tuple[NewsArticle, ...],
     *,
     limit: int = 5,
+    min_overlap: int = MIN_TOKEN_OVERLAP,
 ) -> tuple[NewsArticle, ...]:
+    required_overlap = max(1, min_overlap)
     query_tokens = _tokenize_keywords(query)
     scored: list[tuple[int, NewsArticle]] = []
-    if len(query_tokens) >= MIN_TOKEN_OVERLAP and limit > 0:
+    if len(query_tokens) >= required_overlap and limit > 0:
         for article in articles:
             article_tokens = _tokenize_keywords(f"{article.title} {article.summary}")
             overlap = len(query_tokens & article_tokens)
-            if overlap >= MIN_TOKEN_OVERLAP:
+            if overlap >= required_overlap:
                 scored.append((overlap, article))
         scored.sort(key=_negative_score)
     return tuple(article for _, article in scored[:limit])

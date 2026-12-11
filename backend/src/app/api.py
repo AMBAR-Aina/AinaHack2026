@@ -47,6 +47,7 @@ from .bsc_client import (
     EvidenceSnippet,
     check_with_bsc,
     choose_key_moment_and_slop,
+    evaluate_extracted_claims,
     has_verifiable_claim,
     rerank_texts,
     transcribe_with_bsc,
@@ -89,6 +90,7 @@ from .domain import (
     StorageError,
     StoredFactCheck,
     TextTriage,
+    Verdict,
     VerdictDisplay,
 )
 from .elevenlabs_transcription import transcribe_with_elevenlabs
@@ -120,6 +122,9 @@ MAX_AUDIO_BYTES = 4 * 1024 * 1024
 RSS_CACHE_TTL = timedelta(seconds=300)
 RSS_STALE_MAX_TTL = timedelta(minutes=30)
 RSS_RERANK_MIN_SCORE = 0.25
+RSS_RERANK_CANDIDATE_LIMIT = 8
+RSS_DIRECT_VERDICT_MIN_SCORE = 0.75
+RSS_DIRECT_MIN_VERDICT_PROBABILITY = 0.75
 RSS_CONTEXT_LIMIT = 4
 MIN_SCREEN_VISIBILITY = 0.25
 MIN_SCREEN_TEXT_CHARS = 20
@@ -169,14 +174,14 @@ class FactCheckRequest(BaseModel):
 
 class AudioCheckOptions(BaseModel):
     engine: EngineKind = "openai"
-    stt: SttKind = "elevenlabs"
+    stt: SttKind = "bsc"
     language_code: str = ""
     fast_gate: bool = False
     use_rss_context: bool = True
 
 
 class TranscriptionOptions(BaseModel):
-    stt: SttKind = "elevenlabs"
+    stt: SttKind = "bsc"
     language_code: str = ""
 
 
@@ -583,27 +588,47 @@ def make_store(config: SupabaseConfig, user_id: str | None) -> FactCheckStore:
     return store
 
 
+def rank_rss_articles(
+    text: str,
+    articles: tuple[NewsArticle, ...],
+    settings: Settings,
+) -> tuple[tuple[NewsArticle, ...], float]:
+    if articles:
+        candidates = select_relevant_articles_by_keywords(
+            text,
+            articles,
+            limit=RSS_RERANK_CANDIDATE_LIMIT,
+            min_overlap=1,
+        )
+        if candidates:
+            bsc_key = settings.bsc_api_key.get_secret_value()
+            if bsc_key:
+                bsc_config = BscConfig(base_url=settings.bsc_api_base_url, api_key=bsc_key)
+                documents = tuple(
+                    f"{article.title}. {article.summary}" if article.summary else article.title
+                    for article in candidates
+                )
+                ranked = rerank_texts(text, documents, config=bsc_config, top_n=RSS_CONTEXT_LIMIT)
+                matched = tuple(
+                    candidates[item.index]
+                    for item in ranked
+                    if item.relevance_score >= RSS_RERANK_MIN_SCORE and item.index < len(candidates)
+                )
+                top_score = max((item.relevance_score for item in ranked), default=0.0)
+                return matched, top_score
+            return (
+                select_relevant_articles_by_keywords(text, candidates, limit=RSS_CONTEXT_LIMIT),
+                0.0,
+            )
+    return (), 0.0
+
+
 def select_rss_articles(
     text: str,
     articles: tuple[NewsArticle, ...],
     settings: Settings,
 ) -> tuple[NewsArticle, ...]:
-    if not articles:
-        return ()
-    bsc_key = settings.bsc_api_key.get_secret_value()
-    if bsc_key:
-        bsc_config = BscConfig(base_url=settings.bsc_api_base_url, api_key=bsc_key)
-        documents = tuple(
-            f"{article.title}. {article.summary}" if article.summary else article.title
-            for article in articles
-        )
-        ranked = rerank_texts(text, documents, config=bsc_config, top_n=RSS_CONTEXT_LIMIT)
-        return tuple(
-            articles[item.index]
-            for item in ranked
-            if item.relevance_score >= RSS_RERANK_MIN_SCORE and item.index < len(articles)
-        )
-    return select_relevant_articles_by_keywords(text, articles, limit=RSS_CONTEXT_LIMIT)
+    return rank_rss_articles(text, articles, settings)[0]
 
 
 def format_rss_context(articles: tuple[NewsArticle, ...]) -> tuple[tuple[EvidenceLink, ...], str]:
@@ -629,26 +654,50 @@ def attach_triage(fact_check: FactCheck, triage: TextTriage) -> FactCheck:
     return FactCheck(claims=())
 
 
-def build_supplemental_context(
+def resolve_rss_evidence_and_direct_check(
     text: str,
     settings: Settings,
     options: FactCheckerOptions,
-) -> SupplementalContext:
+) -> tuple[SupplementalContext, FactCheck | None]:
     if options.use_rss_context:
-        if options.fast:
-            warm_articles = get_warm_news_articles(datetime.now(UTC))
-            matched = select_relevant_articles_by_keywords(
-                text,
-                warm_articles,
-                limit=RSS_CONTEXT_LIMIT,
-            )
-        else:
-            articles = get_cached_news_articles(datetime.now(UTC))
-            matched = select_rss_articles(text, articles, settings)
+        now = datetime.now(UTC)
+        articles = get_warm_news_articles(now) if options.fast else get_cached_news_articles(now)
+        matched, top_score = rank_rss_articles(text, articles, settings)
         if matched:
             extra_evidence, extra_context = format_rss_context(matched)
-            return SupplementalContext(evidence=extra_evidence, text=extra_context)
-    return SupplementalContext()
+            context = SupplementalContext(evidence=extra_evidence, text=extra_context)
+            bsc_key = settings.bsc_api_key.get_secret_value()
+            if bsc_key and top_score >= RSS_DIRECT_VERDICT_MIN_SCORE:
+                bsc_config = BscConfig(base_url=settings.bsc_api_base_url, api_key=bsc_key)
+                snippets = tuple(
+                    EvidenceSnippet(
+                        title=f"{item.source}: {item.title}",
+                        url=item.url,
+                        summary=item.summary or item.title,
+                    )
+                    for item in matched
+                )
+                claims = evaluate_extracted_claims(
+                    text,
+                    config=bsc_config,
+                    options=BscCheckOptions(
+                        evidence_snippets=snippets,
+                        response_language=options.response_language,
+                        include_triage=False,
+                        minimum_verdict_probability=RSS_DIRECT_MIN_VERDICT_PROBABILITY,
+                    ),
+                )
+                if claims and all(
+                    claim.verdict != Verdict.AMBER and bool(claim.sources) for claim in claims
+                ):
+                    LOGGER.info(
+                        "rss_direct_verdict top_score=%.3f claims=%d",
+                        top_score,
+                        len(claims),
+                    )
+                    return context, FactCheck(claims=claims)
+            return context, None
+    return SupplementalContext(), None
 
 
 def build_fact_checker(
@@ -686,10 +735,17 @@ def build_fact_checker(
     bsc_key = settings.bsc_api_key.get_secret_value()
 
     def run_openai_check(text: str) -> FactCheck:
+        context, direct_fact_check = resolve_rss_evidence_and_direct_check(
+            text,
+            settings,
+            options,
+        )
+        if direct_fact_check is not None:
+            return direct_fact_check
         return check_with_openai(
             text,
             api_key=openai_key,
-            context=build_supplemental_context(text, settings, options),
+            context=context,
             fast=options.fast,
             response_language=options.response_language,
         )
@@ -726,13 +782,15 @@ def build_transcriber(
     stt: SttKind,
     language_code: str,
 ) -> Callable[[AudioRecording], str]:
-    if stt == "elevenlabs":
-        api_key = settings.elevenlabs_api_key.get_secret_value()
-        if not api_key:
+    bsc_key = settings.bsc_api_key.get_secret_value()
+    elevenlabs_key = settings.elevenlabs_api_key.get_secret_value()
+    use_elevenlabs = stt == "elevenlabs" or (stt == "bsc" and not bsc_key and bool(elevenlabs_key))
+    if use_elevenlabs:
+        if not elevenlabs_key:
             raise HTTPException(status_code=503, detail="Audio transcription is not configured.")
         return lambda audio: transcribe_with_elevenlabs(
             audio,
-            api_key=api_key,
+            api_key=elevenlabs_key,
             language_code=language_code,
         )
     bsc_config = get_bsc_config(settings)
@@ -1173,8 +1231,7 @@ def build_live_services(
 ) -> LiveSessionServices:
     bsc_key = settings.bsc_api_key.get_secret_value()
     bsc_config = BscConfig(base_url=settings.bsc_api_base_url, api_key=bsc_key) if bsc_key else None
-    has_elevenlabs = bool(settings.elevenlabs_api_key.get_secret_value())
-    stt_kind: SttKind = "elevenlabs" if has_elevenlabs else "bsc"
+    stt_kind: SttKind = "bsc" if bsc_config is not None else "elevenlabs"
     transcribe = build_transcriber(settings, stt=stt_kind, language_code="")
     live_checker_options = FactCheckerOptions(
         engine="openai",
