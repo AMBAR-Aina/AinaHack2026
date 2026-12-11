@@ -33,7 +33,9 @@ export function SignIn({
       className="mx-auto max-w-sm space-y-6 px-4 pt-16 pb-20"
     >
       <div>
-        <img alt="Falç" className="h-12 w-auto" src={wordmarkUrl} />
+        <a className="inline-block" href="/">
+          <img alt="Falç" className="h-12 w-auto" src={wordmarkUrl} />
+        </a>
         <h1
           className="mt-8 font-display text-[40px]/[44px] font-bold tracking-[-1.4px]"
           id="sign-in-heading"
