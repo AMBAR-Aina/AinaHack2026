@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
+import wordmarkUrl from "../../Brand/logo/wordmark/svg/falc-wordmark-on-light.svg";
 import { type Session, signIn, signUp } from "./api";
 
 export function SignIn({
@@ -29,42 +30,45 @@ export function SignIn({
   return (
     <section
       aria-labelledby="sign-in-heading"
-      className="mx-auto max-w-sm space-y-4"
+      className="mx-auto max-w-sm space-y-6 px-4 pt-16 pb-20"
     >
       <div>
-        <p className="eyebrow">Àmbar</p>
-        <h1 id="sign-in-heading" className="screen-title">
+        <img alt="Falç" className="h-12 w-auto" src={wordmarkUrl} />
+        <h1
+          className="mt-8 font-display text-[40px]/[44px] font-bold tracking-[-1.4px]"
+          id="sign-in-heading"
+        >
           {mode === "sign-in" ? "Entra." : "Crea un compte."}
         </h1>
       </div>
       <form
-        className="editor-card"
+        className="card-large space-y-3 p-5 sm:p-6"
         onSubmit={(event) => {
           event.preventDefault();
           setNotice("");
           submit.mutate();
         }}
       >
-        <label className="text-sm font-bold" htmlFor="email">
+        <label className="label block text-grey" htmlFor="email">
           Correu electrònic
         </label>
         <input
           autoComplete="email"
-          className="rounded-xl border border-stone-200 bg-[#faf8f2] p-3"
+          className="w-full rounded-[14px] border border-line bg-paper p-3 text-[15px] focus:border-ampolla-2 focus:outline-none"
           id="email"
           onChange={(event) => setEmail(event.target.value)}
           required
           type="email"
           value={email}
         />
-        <label className="text-sm font-bold" htmlFor="password">
+        <label className="label block text-grey" htmlFor="password">
           Contrasenya
         </label>
         <input
           autoComplete={
             mode === "sign-in" ? "current-password" : "new-password"
           }
-          className="rounded-xl border border-stone-200 bg-[#faf8f2] p-3"
+          className="w-full rounded-[14px] border border-line bg-paper p-3 text-[15px] focus:border-ampolla-2 focus:outline-none"
           id="password"
           minLength={mode === "sign-up" ? 6 : 1}
           onChange={(event) => setPassword(event.target.value)}
@@ -73,14 +77,14 @@ export function SignIn({
           value={password}
         />
         <button
-          className="primary-button"
+          className="button-primary mt-2 w-full"
           disabled={submit.isPending}
           type="submit"
         >
           {mode === "sign-in" ? "Entra" : "Crea el compte"}
         </button>
         <button
-          className="secondary-button"
+          className="button-secondary w-full"
           onClick={() => {
             setNotice("");
             submit.reset();
@@ -93,7 +97,7 @@ export function SignIn({
             : "Ja tens compte? Entra"}
         </button>
       </form>
-      <div aria-live="polite" className="text-sm">
+      <div aria-live="polite" className="text-sm text-grey">
         {notice && <p>{notice}</p>}
         {submit.isError && <p role="alert">{submit.error.message}</p>}
       </div>
