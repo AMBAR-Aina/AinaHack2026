@@ -18,6 +18,10 @@ Return no claims if the text has no verifiable factual claims."""
 
 STANDARD_MODEL = "gpt-5.4-mini"
 FAST_MODEL = "gpt-4.1-mini"
+HTTP_CLIENT = httpx.Client(
+    timeout=httpx.Timeout(60.0, connect=5.0),
+    limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+)
 
 
 class SearchSource(BaseModel):
@@ -166,11 +170,10 @@ def check_with_openai(
 ) -> FactCheck:
     try:
         extra_urls = {HttpUrl(link.url) for link in extra_evidence}
-        response = httpx.post(
+        response = HTTP_CLIENT.post(
             "https://api.openai.com/v1/responses",
             headers={"Authorization": f"Bearer {api_key}"},
             json=build_request_body(text, extra_context=extra_context, fast=fast),
-            timeout=httpx.Timeout(60.0, connect=5.0),
         )
         response.raise_for_status()
         return parse_fact_check(

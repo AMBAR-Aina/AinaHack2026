@@ -16,6 +16,10 @@ from .domain import (
 )
 
 TIMEOUT = httpx.Timeout(10.0, connect=5.0)
+HTTP_CLIENT = httpx.Client(
+    timeout=TIMEOUT,
+    limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+)
 
 
 @dataclass(frozen=True)
@@ -115,7 +119,7 @@ def save_fact_check(
     base_url = config.url.rstrip("/")
     headers = {**supabase_headers(config), "Prefer": "return=representation"}
     try:
-        response = httpx.post(
+        response = HTTP_CLIENT.post(
             f"{base_url}/rest/v1/fact_checks",
             headers=headers,
             json={
@@ -131,7 +135,7 @@ def save_fact_check(
             raise StorageError("Supabase did not return one inserted fact_check row.")
         inserted = inserted_rows[0]
         if fact_check.claims:
-            claims_response = httpx.post(
+            claims_response = HTTP_CLIENT.post(
                 f"{base_url}/rest/v1/fact_check_claims",
                 headers=supabase_headers(config),
                 json=[
@@ -157,7 +161,7 @@ def save_fact_check(
 def list_fact_checks(config: SupabaseConfig, *, limit: int) -> tuple[StoredFactCheck, ...]:
     base_url = config.url.rstrip("/")
     try:
-        response = httpx.get(
+        response = HTTP_CLIENT.get(
             f"{base_url}/rest/v1/fact_checks",
             headers=supabase_headers(config),
             params={
@@ -186,7 +190,7 @@ def get_cached_live_verdict(
 ) -> VerdictDisplay | None:
     base_url = config.url.rstrip("/")
     try:
-        response = httpx.get(
+        response = HTTP_CLIENT.get(
             f"{base_url}/rest/v1/live_verdict_cache",
             headers=supabase_headers(config),
             params={
@@ -218,7 +222,7 @@ def save_cached_live_verdict(
     base_url = config.url.rstrip("/")
     headers = {**supabase_headers(config), "Prefer": "resolution=merge-duplicates"}
     try:
-        response = httpx.post(
+        response = HTTP_CLIENT.post(
             f"{base_url}/rest/v1/live_verdict_cache",
             headers=headers,
             json={
