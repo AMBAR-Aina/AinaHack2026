@@ -3,12 +3,13 @@
 ## Layout
 - `App/` captures and streams; `Widget/` presents the Live Activity; `Shared/` contains its
   attributes.
+- Studio (DraftRecorder, StudioClient, StudioView) records draft phrases, transcribes them at
+  pauses and fact-checks each one.
 
 ## Rules
 - Talk to the server only through docs/LIVE_PROTOCOL.md: stream app audio and screenshots, render
   the `display` state. No decisions on the phone.
-- Capture only with system picker consent. Never store frames or audio on the phone; never capture
-  the microphone.
+- Capture only with system picker consent. Never store frames or audio on the phone.
 - `LIVE_URL` defaults to the Vercel deployment; for a local API pass
   `LIVE_URL=ws://<mac>.local:8000/v1/live` to xcodebuild.
 

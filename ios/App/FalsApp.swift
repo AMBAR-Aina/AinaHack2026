@@ -137,7 +137,12 @@ struct FalsApp: App {
 
     var body: some Scene {
         WindowGroup {
-            FactCheckScreen(mode: mode)
+            TabView {
+                StudioView()
+                    .tabItem { Label("Studio", systemImage: "mic.fill") }
+                FactCheckScreen(mode: mode)
+                    .tabItem { Label("En directe", systemImage: "dot.radiowaves.left.and.right") }
+            }
         }
     }
 }
