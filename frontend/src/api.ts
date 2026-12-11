@@ -9,6 +9,7 @@ const factCheckResponse = z.object({
       verdict: z.enum(["green", "amber", "red"]),
       reason: z.string(),
       suggested_rewrite: z.string(),
+      sources: z.array(z.object({ title: z.string(), url: z.httpUrl() })),
     }),
   ),
 });

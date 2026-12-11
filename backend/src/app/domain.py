@@ -9,11 +9,18 @@ class Verdict(StrEnum):
 
 
 @dataclass(frozen=True)
+class EvidenceLink:
+    title: str
+    url: str
+
+
+@dataclass(frozen=True)
 class Claim:
     text: str
     verdict: Verdict
     reason: str
     suggested_rewrite: str
+    sources: tuple[EvidenceLink, ...]
 
 
 @dataclass(frozen=True)
