@@ -1,4 +1,4 @@
-.PHONY: setup check check-backend check-frontend fix dev-api dev-web ios-ipa repo-bootstrap
+.PHONY: setup check check-backend check-frontend fix dev-api dev-web ios-ipa ios-testflight repo-bootstrap
 
 setup:
 	uv sync --all-packages
@@ -34,6 +34,16 @@ ios-ipa:
 		-destination generic/platform=iOS -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
 	cd ios && rm -rf Payload Ambar.ipa && mkdir Payload && cp -R build/Build/Products/Release-iphoneos/Ambar.app Payload/ \
 		&& zip -qry Ambar.ipa Payload
+
+# Signs with the App Store Connect API key in ~/.appstoreconnect/private_keys and uploads to TestFlight.
+BUILD_NUMBER ?= $(shell date -u +%Y%m%d%H%M)
+ASC_AUTH = -allowProvisioningUpdates -authenticationKeyPath $(HOME)/.appstoreconnect/private_keys/AuthKey_$(ASC_KEY_ID).p8 \
+	-authenticationKeyID $(ASC_KEY_ID) -authenticationKeyIssuerID $(ASC_ISSUER_ID)
+ios-testflight:
+	cd ios && xcodegen && xcodebuild archive -project Ambar.xcodeproj -scheme Ambar -configuration Release \
+		-destination generic/platform=iOS -archivePath build/Ambar.xcarchive CURRENT_PROJECT_VERSION=$(BUILD_NUMBER) $(ASC_AUTH)
+	cd ios && xcodebuild -exportArchive -archivePath build/Ambar.xcarchive -exportOptionsPlist ExportOptions.plist \
+		-exportPath build/export $(ASC_AUTH)
 
 # Once, by a repo admin with gh logged in.
 repo-bootstrap:
