@@ -80,9 +80,7 @@ final class CaptureManager: NSObject, ObservableObject, SCContentSharingPickerOb
         let configuration = SCStreamConfiguration()
         configuration.width = 160
         configuration.height = 90
-        configuration.minimumFrameInterval = CMTime(value: 1, timescale: 1)
         configuration.capturesAudio = true
-        configuration.captureMicrophone = false
         configuration.excludesCurrentProcessAudio = true
         configuration.sampleRate = sampleRate
         configuration.channelCount = channelCount
