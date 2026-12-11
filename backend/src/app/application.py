@@ -1,12 +1,10 @@
-from .domain import Claim, FactCheck, Verdict
+from collections.abc import Callable
+
+from .domain import FactCheck, FactCheckError
 
 
-def check_facts(text: str) -> FactCheck:
-    claim = Claim(
-        text=text,
-        verdict=Verdict.AMBER,
-        reason="Placeholder: no evidence has been checked.",
-        suggested_rewrite="",
-        sources=(),
-    )
-    return FactCheck(claims=(claim,))
+def check_facts(text: str, fact_checker: Callable[[str], FactCheck]) -> FactCheck:
+    result = fact_checker(text)
+    if any(claim.text not in text for claim in result.claims):
+        raise FactCheckError("The fact checker returned a claim not quoted from the input.")
+    return result
