@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../../Brand/tokens/tokens.css";
 @import "../../Brand/tokens/tailwind.css";
 
 @layer base {
@@ -9,7 +10,7 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  :is(button, textarea, summary, a):focus-visible {
+  :is(button, input, textarea, summary, a):focus-visible {
     outline: 2px solid var(--color-fusta);
     outline-offset: 3px;
   }
@@ -44,6 +45,11 @@
   [data-verdict="checking"] {
     --verdict: var(--color-grey);
     --verdict-video: var(--color-grey);
+  }
+
+  [data-verdict="context"] {
+    --verdict: var(--color-context);
+    --verdict-video: var(--color-context);
   }
 
   .eyebrow {
@@ -126,22 +132,36 @@
     padding: 4px;
   }
 
-  .segmented button {
+  .segmented button,
+  .segmented a {
+    display: inline-flex;
     flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
     border-radius: 8px;
     padding: 8px 14px;
     color: var(--color-grey);
     font-size: 14px;
     font-weight: 500;
     white-space: nowrap;
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
   }
 
-  .segmented button[aria-pressed="true"] {
+  .segmented button:hover,
+  .segmented a:hover {
+    color: var(--color-ink);
+  }
+
+  .segmented button[aria-pressed="true"],
+  .segmented a[aria-current="page"] {
     background: white;
     box-shadow:
       0 0 0 1px var(--color-line),
       0 1px 2px rgb(20 20 20 / 0.06);
-    color: var(--color-ink);
+    color: var(--color-ampolla);
   }
 
   .source-row {

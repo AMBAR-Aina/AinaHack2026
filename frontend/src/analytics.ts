@@ -43,13 +43,13 @@ const verdictColors: Record<string, string> = {
 };
 
 const categoricalColors = [
-  "#257de0",
-  "#f47230",
-  "#00b894",
-  "#f2a600",
-  "#ee7fac",
-  "#008a17",
-  "#6a4ce2",
+  "#173F33",
+  "#C8742A",
+  "#2F6B55",
+  "#5B74E8",
+  "#E9A866",
+  "#8C4D17",
+  "#6B6A66",
 ];
 
 const dimensionValues = [
@@ -78,7 +78,9 @@ export function seriesColor(series: string): string {
   const verdictColor = verdictColors[series];
   if (verdictColor !== undefined) return verdictColor;
   const values = dimensionValues.find((group) => group.includes(series)) ?? [];
-  return categoricalColors[Math.max(0, values.indexOf(series))] ?? "#257de0";
+  return (
+    categoricalColors[Math.max(0, values.indexOf(series))] ?? singleSeriesColor
+  );
 }
 
 export function formatValue(value: number, metric: Metric): string {

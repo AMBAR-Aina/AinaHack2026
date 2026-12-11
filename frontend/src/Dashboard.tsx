@@ -1,6 +1,13 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Mic, Search, Square } from "lucide-react";
+import {
+  ChevronRight,
+  CircleExclamationPoint,
+  Mic,
+  Search,
+  Square,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import dotWaveformUrl from "../../Brand/graphics/svg/falc-dot-waveform.svg";
 import { AnalyticsChart } from "./AnalyticsChart";
 import {
   type AnalyticsAnswer,
@@ -9,6 +16,7 @@ import {
   fetchAnalyticsDashboard,
 } from "./api";
 import { PageHeader } from "./PageHeader";
+import { VerdictChip } from "./Verdict";
 
 type Question = { text: string } | { media: Blob };
 type RecordingStatus = "idle" | "recording";
@@ -113,7 +121,7 @@ export function Dashboard({ accessToken }: { accessToken: string }) {
           Què vols saber?
         </label>
         <input
-          className="w-full rounded-[14px] border border-line bg-paper p-4 text-[15px]/[22px] placeholder:text-grey focus:border-ampolla-2 focus:outline-none"
+          className="w-full rounded-[14px] border border-line bg-paper p-4 text-[15px]/[22px] placeholder:text-grey focus:border-ampolla-2"
           id="analytics-question"
           onChange={(event) => setDraft(event.target.value)}
           placeholder={exampleQuestions[0]}
@@ -163,19 +171,66 @@ export function Dashboard({ accessToken }: { accessToken: string }) {
                   }}
                   type="button"
                 >
-                  {example}
+                  <Search
+                    aria-hidden="true"
+                    className="size-[18px] shrink-0 text-ampolla"
+                  />
+                  <span className="min-w-0 flex-1">{example}</span>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-grey"
+                  />
                 </button>
               </li>
             ))}
           </ul>
         </div>
-        <p aria-live="polite" className="text-sm text-grey">
-          {recording.status === "recording" && "Escoltant… "}
-          {question.isPending && "Escrivint la consulta… "}
-          {recording.error}
-          {question.error?.message}
-        </p>
       </form>
+
+      <div aria-live="polite" className="space-y-4">
+        {recording.status === "recording" && (
+          <p className="flex items-center gap-2 text-sm font-medium">
+            <span
+              aria-hidden="true"
+              className="pixel-pulse size-2.5 rounded-full bg-fusta"
+            />
+            Escoltant la pregunta…
+          </p>
+        )}
+        {recording.error && (
+          <p className="card flex items-center gap-3 p-4 text-sm" role="alert">
+            <CircleExclamationPoint
+              aria-hidden="true"
+              className="size-5 shrink-0 text-fusta-dark"
+            />
+            {recording.error}
+          </p>
+        )}
+        {question.isPending && (
+          <div className="card-large flex flex-col items-start gap-4 p-5 sm:flex-row sm:items-center">
+            <img
+              alt=""
+              className="pixel-pulse h-14 w-auto [animation-duration:1.2s]"
+              src={dotWaveformUrl}
+            />
+            <div className="space-y-2">
+              <VerdictChip verdict="checking" />
+              <p className="text-[15px]/[22px] text-grey">
+                Convertint la pregunta en SQL i generant el gràfic…
+              </p>
+            </div>
+          </div>
+        )}
+        {question.error && (
+          <p className="card flex items-center gap-3 p-4 text-sm" role="alert">
+            <CircleExclamationPoint
+              aria-hidden="true"
+              className="size-5 shrink-0 text-fusta-dark"
+            />
+            {question.error.message}
+          </p>
+        )}
+      </div>
 
       {answers.map(({ id, answer }) => (
         <div className="space-y-3" key={id}>
@@ -190,7 +245,13 @@ export function Dashboard({ accessToken }: { accessToken: string }) {
         <p className="text-sm text-grey">Carregant el tauler…</p>
       )}
       {dashboardQuery.error && (
-        <p className="text-sm text-fals">{dashboardQuery.error.message}</p>
+        <p className="card flex items-center gap-3 p-4 text-sm" role="alert">
+          <CircleExclamationPoint
+            aria-hidden="true"
+            className="size-5 shrink-0 text-fusta-dark"
+          />
+          {dashboardQuery.error.message}
+        </p>
       )}
       <div className="grid gap-4 sm:grid-cols-3">
         {numberPanels.map((panel) => (

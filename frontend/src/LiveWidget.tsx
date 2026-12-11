@@ -1,7 +1,13 @@
-import { MonitorUp, PictureInPicture2, Square } from "lucide-react";
+import {
+  CircleExclamationPoint,
+  MonitorUp,
+  PictureInPicture2,
+  Square,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import halftoneCornerUrl from "../../Brand/graphics/svg/falc-halftone-corner.svg";
 import symbolOnDarkUrl from "../../Brand/logo/symbol/svg/falc-symbol-on-dark.svg";
+import symbolOnDarkNoDotUrl from "../../Brand/logo/symbol/svg/falc-symbol-on-dark-nodot.svg";
 import {
   buildLiveWebSocketUrl,
   encodeLiveBinaryFrame,
@@ -56,9 +62,8 @@ function renderPopupWindow(
   brand.style.borderRadius = "999px";
   brand.style.background = "rgb(255 255 255 / 0.08)";
   brand.style.padding = "6px 12px 6px 10px";
-  // The popup starts at about:blank, so asset paths must be absolute.
   const symbol = doc.createElement("img");
-  symbol.src = new URL(symbolOnDarkUrl, window.location.href).href;
+  symbol.src = new URL(symbolOnDarkNoDotUrl, window.location.href).href;
   symbol.alt = "";
   symbol.style.height = "17px";
   const name = doc.createElement("strong");
@@ -557,9 +562,13 @@ export function LiveWidget({ accessToken }: { accessToken: string }) {
 
             {errorMessage && (
               <p
-                className="rounded-[14px] border border-line bg-paper p-3 text-sm font-medium"
+                className="card flex items-center gap-3 p-4 text-sm"
                 role="alert"
               >
+                <CircleExclamationPoint
+                  aria-hidden="true"
+                  className="size-5 shrink-0 text-fusta-dark"
+                />
                 {errorMessage}
               </p>
             )}
@@ -696,8 +705,8 @@ export function LiveWidget({ accessToken }: { accessToken: string }) {
                 Mateix protocol que iOS i Android
               </p>
               <p>
-                Aquest widget usa <code>/v1/live</code> (1 fps JPEG 400 px + PCM
-                16 kHz) amb Gemini 2.5 Flash per entendre l'app en pantalla,
+                Aquest widget usa <code>/v1/live</code> (captures JPEG + PCM 16
+                kHz) amb Gemini 2.5 Flash per entendre l'app en pantalla,
                 Whisper-ca + <code>catdecide-1</code> per filtrar i OpenAI +
                 3Cat RSS per verificar.
               </p>
