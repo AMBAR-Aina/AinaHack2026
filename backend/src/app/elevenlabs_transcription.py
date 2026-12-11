@@ -1,0 +1,25 @@
+import httpx
+from pydantic import BaseModel, ValidationError
+
+from .domain import AudioRecording, FactCheckError
+
+
+class Transcription(BaseModel):
+    text: str
+
+
+def transcribe_with_elevenlabs(audio: AudioRecording, *, api_key: str) -> str:
+    try:
+        response = httpx.post(
+            "https://api.elevenlabs.io/v1/speech-to-text",
+            headers={"xi-api-key": api_key},
+            data={"model_id": "scribe_v2", "language_code": "ca", "tag_audio_events": "false"},
+            files={"file": ("recording", audio.content, audio.media_type)},
+            timeout=httpx.Timeout(40.0, connect=5.0),
+        )
+        response.raise_for_status()
+        return Transcription.model_validate_json(response.content).text
+    except httpx.HTTPError as error:
+        raise FactCheckError("The ElevenLabs transcription request failed.") from error
+    except ValidationError as error:
+        raise FactCheckError("ElevenLabs returned an invalid transcription response.") from error

@@ -28,5 +28,11 @@ class FactCheck:
     claims: tuple[Claim, ...]
 
 
+@dataclass(frozen=True)
+class AudioRecording:
+    content: bytes
+    media_type: str
+
+
 class FactCheckError(Exception):
     pass
