@@ -86,16 +86,28 @@ def pcm16_to_wav(pcm_bytes: bytes, *, sample_rate_hz: int = PCM_SAMPLE_RATE_HZ) 
     return AudioRecording(content=buffer.getvalue(), media_type="audio/wav")
 
 
-def display_to_payload(display: LiveDisplay) -> dict[str, str]:
+def display_to_payload(
+    display: LiveDisplay,
+    *,
+    platform: LivePlatform = LivePlatform.IOS,
+    source_app: str = "",
+    screen_kind: LiveScreenKind = LiveScreenKind.OTHER,
+) -> dict[str, str]:
+    payload: dict[str, str]
     if isinstance(display, VerdictDisplay):
-        return {
+        payload = {
             "type": "display",
             "state": display.state,
             "verdict": display.verdict.value,
             "claim": display.claim,
             "reason": display.reason,
         }
-    return {"type": "display", "state": display.state}
+    else:
+        payload = {"type": "display", "state": display.state}
+    if platform == LivePlatform.WEB:
+        payload["source_app"] = source_app
+        payload["screen_kind"] = screen_kind.value
+    return payload
 
 
 def pick_verdict_display(fact_check: FactCheck) -> LiveDisplay:
@@ -118,7 +130,7 @@ class LiveSessionServices:
     transcribe_audio: Callable[[AudioRecording], str]
     has_checkable_claim: Callable[[str], bool]
     check_text: Callable[[str], FactCheck]
-    send_display: Callable[[LiveDisplay], Awaitable[None]]
+    send_display: Callable[[LiveDisplay, str, LiveScreenKind], Awaitable[None]]
 
 
 @dataclass
@@ -126,6 +138,7 @@ class LiveSession:
     platform: LivePlatform
     services: LiveSessionServices
     current_screen_kind: LiveScreenKind = LiveScreenKind.OTHER
+    current_source_app: str = ""
     current_reel_id: str = ""
     current_visible_text: str = ""
     last_jpeg: bytes = b""
@@ -133,15 +146,34 @@ class LiveSession:
     verdict_cache: dict[str, LiveDisplay] = field(default_factory=dict)
     in_flight_reel_id: str = ""
     last_sent_display: LiveDisplay = field(default_factory=HiddenDisplay)
+    last_sent_source_app: str = ""
     background_tasks: set[asyncio.Task[None]] = field(default_factory=set)
 
+    def is_checkable_surface(self, screen_kind: LiveScreenKind) -> bool:
+        if self.platform == LivePlatform.WEB:
+            return screen_kind in {LiveScreenKind.REEL, LiveScreenKind.FEED}
+        return screen_kind == LiveScreenKind.REEL
+
     async def emit_display(self, display: LiveDisplay, *, force: bool = False) -> None:
-        if force or display != self.last_sent_display:
+        source_changed = (
+            self.platform == LivePlatform.WEB
+            and self.current_source_app != self.last_sent_source_app
+        )
+        if force or display != self.last_sent_display or source_changed:
             self.last_sent_display = display
-            await self.services.send_display(display)
+            self.last_sent_source_app = self.current_source_app
+            await self.services.send_display(
+                display,
+                self.current_source_app,
+                self.current_screen_kind,
+            )
 
     async def send_keepalive(self) -> None:
-        await self.services.send_display(self.last_sent_display)
+        await self.services.send_display(
+            self.last_sent_display,
+            self.current_source_app,
+            self.current_screen_kind,
+        )
 
     def spawn_task(self, coroutine: Awaitable[None]) -> None:
         task = asyncio.create_task(self._run_safely(coroutine))
@@ -168,7 +200,11 @@ class LiveSession:
 
     async def apply_classification(self, classification: ScreenClassification) -> None:
         self.current_screen_kind = classification.screen_kind
-        if classification.screen_kind != LiveScreenKind.REEL or not classification.reel_identity:
+        self.current_source_app = classification.source_app
+        if (
+            not self.is_checkable_surface(classification.screen_kind)
+            or not classification.reel_identity
+        ):
             self.current_reel_id = ""
             self.current_visible_text = ""
             self.pcm_buffer.clear()
@@ -191,7 +227,7 @@ class LiveSession:
 
     async def handle_audio(self, pcm_chunk: bytes) -> None:
         if (
-            self.current_screen_kind != LiveScreenKind.REEL
+            not self.is_checkable_surface(self.current_screen_kind)
             or not self.current_reel_id
             or self.current_reel_id in self.verdict_cache
         ):

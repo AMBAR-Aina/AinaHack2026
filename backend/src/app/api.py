@@ -37,7 +37,9 @@ from .domain import (
     FactCheckError,
     LiveBinaryFrame,
     LiveDisplay,
+    LivePlatform,
     LiveProtocolError,
+    LiveScreenKind,
     ScreenAction,
     ScreenApp,
     ScreenCandidate,
@@ -486,6 +488,8 @@ def build_screen_classifier(settings: Settings) -> Callable[[bytes], ScreenClass
 def build_live_services(
     settings: Settings,
     websocket: WebSocket,
+    *,
+    platform: LivePlatform,
 ) -> LiveSessionServices:
     bsc_key = settings.bsc_api_key.get_secret_value()
     bsc_config = BscConfig(base_url=settings.bsc_api_base_url, api_key=bsc_key) if bsc_key else None
@@ -520,9 +524,20 @@ def build_live_services(
 
     send_lock = asyncio.Lock()
 
-    async def send_display(display: LiveDisplay) -> None:
+    async def send_display(
+        display: LiveDisplay,
+        source_app: str,
+        screen_kind: LiveScreenKind,
+    ) -> None:
         async with send_lock:
-            await websocket.send_json(display_to_payload(display))
+            await websocket.send_json(
+                display_to_payload(
+                    display,
+                    platform=platform,
+                    source_app=source_app,
+                    screen_kind=screen_kind,
+                )
+            )
 
     return LiveSessionServices(
         classify_screen=build_screen_classifier(settings),
@@ -565,7 +580,7 @@ async def live_capture_socket(websocket: WebSocket) -> None:
 
     try:
         platform = parse_hello(await receive_live_hello(websocket))
-        services = build_live_services(settings, websocket)
+        services = build_live_services(settings, websocket, platform=platform)
     except WebSocketDisconnect:
         return
     except (LiveProtocolError, HTTPException) as error:

@@ -1,0 +1,472 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  buildLiveWebSocketUrl,
+  encodeLiveBinaryFrame,
+  type LiveDisplayMessage,
+  parseLiveDisplayMessage,
+} from "./api";
+import { BubbleDemo } from "./BubbleDemo";
+import { VerdictTag } from "./VerdictTag";
+
+type CaptureStatus = "idle" | "connecting" | "live" | "error";
+
+const SCREENSHOT_INTERVAL_MS = 1000;
+const SCREENSHOT_TARGET_WIDTH = 400;
+const SCREENSHOT_QUALITY = 0.6;
+const TARGET_SAMPLE_RATE = 16000;
+const PCM_CHUNK_SAMPLES = 3200;
+const STALE_TIMEOUT_MS = 5000;
+
+function downsampleToPcm16(
+  input: Float32Array,
+  inputSampleRate: number,
+): Int16Array {
+  if (inputSampleRate === TARGET_SAMPLE_RATE) {
+    const out = new Int16Array(input.length);
+    for (let i = 0; i < input.length; i += 1) {
+      const sample = Math.max(-1, Math.min(1, input[i] ?? 0));
+      out[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+    }
+    return out;
+  }
+  const ratio = inputSampleRate / TARGET_SAMPLE_RATE;
+  const outputLength = Math.floor(input.length / ratio);
+  const out = new Int16Array(outputLength);
+  for (let i = 0; i < outputLength; i += 1) {
+    const start = Math.floor(i * ratio);
+    const end = Math.min(input.length, Math.floor((i + 1) * ratio));
+    let sum = 0;
+    let count = 0;
+    for (let j = start; j < end; j += 1) {
+      sum += input[j] ?? 0;
+      count += 1;
+    }
+    const average = count > 0 ? sum / count : 0;
+    const clamped = Math.max(-1, Math.min(1, average));
+    out[i] = clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff;
+  }
+  return out;
+}
+
+function surfaceLabel(kind: string | undefined): string {
+  if (kind === "reel") return "Vídeo curt / Reel";
+  if (kind === "feed") return "Feed / Notícies";
+  if (kind === "story") return "Story";
+  if (kind === "messages") return "Missatges (privat)";
+  return "Pantalla";
+}
+
+function statusBadgeText(
+  captureStatus: CaptureStatus,
+  display: LiveDisplayMessage,
+): string {
+  if (captureStatus === "connecting") return "Connectant…";
+  if (captureStatus !== "live") return "Inactiu";
+  if (display.state === "listening") return "Analitzant en directe…";
+  if (display.state === "verdict") return "Veredicte actiu";
+  return "En espera (sense afirmacions)";
+}
+
+export function LiveWidget() {
+  const [mode, setMode] = useState<"pc" | "demo">("pc");
+  const [captureStatus, setCaptureStatus] = useState<CaptureStatus>("idle");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [display, setDisplay] = useState<LiveDisplayMessage>({
+    type: "display",
+    state: "hidden",
+  });
+  const [hasTabAudio, setHasTabAudio] = useState(false);
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const socketRef = useRef<WebSocket | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const frameTimerRef = useRef<number | null>(null);
+  const staleTimerRef = useRef<number | null>(null);
+  const startedAtRef = useRef<number>(0);
+
+  const stopCapture = useCallback(() => {
+    if (frameTimerRef.current !== null) {
+      window.clearInterval(frameTimerRef.current);
+      frameTimerRef.current = null;
+    }
+    if (staleTimerRef.current !== null) {
+      window.clearTimeout(staleTimerRef.current);
+      staleTimerRef.current = null;
+    }
+    if (socketRef.current) {
+      socketRef.current.close();
+      socketRef.current = null;
+    }
+    if (audioContextRef.current) {
+      void audioContextRef.current.close();
+      audioContextRef.current = null;
+    }
+    if (streamRef.current) {
+      for (const track of streamRef.current.getTracks()) {
+        track.stop();
+      }
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setHasTabAudio(false);
+    setCaptureStatus("idle");
+    setDisplay({ type: "display", state: "hidden" });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopCapture();
+    };
+  }, [stopCapture]);
+
+  async function startCapture() {
+    setErrorMessage("");
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      setErrorMessage(
+        "Aquest navegador no suporta captura de pantalla. Prova Chrome o Edge a l'ordinador.",
+      );
+      setCaptureStatus("error");
+      return;
+    }
+
+    setCaptureStatus("connecting");
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { width: { ideal: 1280 }, frameRate: { ideal: 5 } },
+        audio: true,
+      });
+      streamRef.current = stream;
+
+      const videoTrack = stream.getVideoTracks()[0];
+      if (videoTrack) {
+        videoTrack.onended = () => {
+          stopCapture();
+        };
+      }
+      const audioTracks = stream.getAudioTracks();
+      setHasTabAudio(audioTracks.length > 0);
+
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      }
+
+      const socket = new WebSocket(buildLiveWebSocketUrl());
+      socketRef.current = socket;
+      startedAtRef.current = Date.now();
+
+      const resetStaleWatchdog = () => {
+        if (staleTimerRef.current !== null) {
+          window.clearTimeout(staleTimerRef.current);
+        }
+        staleTimerRef.current = window.setTimeout(() => {
+          setDisplay((previous) => ({
+            type: "display",
+            state: "hidden",
+            source_app: previous.source_app,
+            screen_kind: previous.screen_kind,
+          }));
+        }, STALE_TIMEOUT_MS);
+      };
+
+      socket.onopen = () => {
+        socket.send(
+          JSON.stringify({ type: "hello", protocol: 1, platform: "web" }),
+        );
+        setCaptureStatus("live");
+        resetStaleWatchdog();
+
+        const canvas = document.createElement("canvas");
+        const captureFrame = () => {
+          const video = videoRef.current;
+          if (
+            !video ||
+            video.videoWidth === 0 ||
+            video.videoHeight === 0 ||
+            socket.readyState !== WebSocket.OPEN
+          ) {
+            return;
+          }
+          const scale = Math.min(1, SCREENSHOT_TARGET_WIDTH / video.videoWidth);
+          canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+          canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+          const context = canvas.getContext("2d");
+          if (!context) return;
+          context.drawImage(video, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob(
+            (blob) => {
+              if (!blob || socket.readyState !== WebSocket.OPEN) return;
+              void blob.arrayBuffer().then((buffer) => {
+                if (socket.readyState !== WebSocket.OPEN) return;
+                const frame = encodeLiveBinaryFrame(
+                  2,
+                  Date.now() - startedAtRef.current,
+                  new Uint8Array(buffer),
+                );
+                socket.send(frame);
+              });
+            },
+            "image/jpeg",
+            SCREENSHOT_QUALITY,
+          );
+        };
+
+        captureFrame();
+        frameTimerRef.current = window.setInterval(
+          captureFrame,
+          SCREENSHOT_INTERVAL_MS,
+        );
+
+        if (audioTracks.length > 0) {
+          const audioStream = new MediaStream(audioTracks);
+          const audioContext = new AudioContext();
+          audioContextRef.current = audioContext;
+          const source = audioContext.createMediaStreamSource(audioStream);
+          const processor = audioContext.createScriptProcessor(4096, 1, 1);
+          const pendingSamples: number[] = [];
+
+          processor.onaudioprocess = (event) => {
+            if (socket.readyState !== WebSocket.OPEN) return;
+            const channel = event.inputBuffer.getChannelData(0);
+            const pcm = downsampleToPcm16(channel, audioContext.sampleRate);
+            for (let i = 0; i < pcm.length; i += 1) {
+              pendingSamples.push(pcm[i] ?? 0);
+            }
+            while (pendingSamples.length >= PCM_CHUNK_SAMPLES) {
+              const chunk = new Int16Array(
+                pendingSamples.splice(0, PCM_CHUNK_SAMPLES),
+              );
+              const bytes = new Uint8Array(
+                chunk.buffer,
+                chunk.byteOffset,
+                chunk.byteLength,
+              );
+              const frame = encodeLiveBinaryFrame(
+                1,
+                Date.now() - startedAtRef.current,
+                bytes,
+              );
+              socket.send(frame);
+            }
+          };
+
+          source.connect(processor);
+          processor.connect(audioContext.destination);
+        }
+      };
+
+      socket.onmessage = (event) => {
+        if (typeof event.data !== "string") return;
+        try {
+          const parsed = parseLiveDisplayMessage(event.data);
+          setDisplay(parsed);
+          resetStaleWatchdog();
+        } catch {
+          setErrorMessage("Resposta inesperada del servidor en directe.");
+        }
+      };
+
+      socket.onerror = () => {
+        setErrorMessage("Error de connexió amb /v1/live.");
+        setCaptureStatus("error");
+      };
+
+      socket.onclose = () => {
+        if (socketRef.current === socket) {
+          stopCapture();
+        }
+      };
+    } catch {
+      stopCapture();
+      setErrorMessage(
+        "No s'ha iniciat la captura de pantalla (permís cancel·lat o no disponible).",
+      );
+      setCaptureStatus("error");
+    }
+  }
+
+  return (
+    <section aria-labelledby="live-widget-heading" className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="eyebrow">Widget en directe · PC i navegador</p>
+          <h1 id="live-widget-heading" className="screen-title">
+            Un semàfor sobre la teva pantalla.
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-700">
+            Comparteix una pestanya de Twitter/X, 3Cat, YouTube o Reels. Àmbar
+            detecta quina app mires, filtra converses privades o bromes i mostra
+            el veredicte només quan hi ha una afirmació verificable.
+          </p>
+        </div>
+        <fieldset aria-label="Mode del widget" className="pill-toggle">
+          <button
+            aria-pressed={mode === "pc"}
+            onClick={() => setMode("pc")}
+            type="button"
+          >
+            Pantalla real (PC)
+          </button>
+          <button
+            aria-pressed={mode === "demo"}
+            onClick={() => {
+              stopCapture();
+              setMode("demo");
+            }}
+            type="button"
+          >
+            Demo mòbil
+          </button>
+        </fieldset>
+      </div>
+
+      {mode === "demo" ? (
+        <div className="max-w-md">
+          <BubbleDemo />
+        </div>
+      ) : (
+        <div className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
+          <div className="editor-card space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className="status-chip"
+                  data-live={captureStatus === "live" ? "true" : "false"}
+                >
+                  <span aria-hidden="true" className="status-dot" />
+                  {statusBadgeText(captureStatus, display)}
+                </span>
+                {display.source_app && (
+                  <span className="meta-chip">
+                    {display.source_app} · {surfaceLabel(display.screen_kind)}
+                  </span>
+                )}
+                {captureStatus === "live" && (
+                  <span className="meta-chip">
+                    {hasTabAudio ? "Àudio + pantalla" : "Només pantalla"}
+                  </span>
+                )}
+              </div>
+              {captureStatus === "live" || captureStatus === "connecting" ? (
+                <button
+                  className="secondary-button"
+                  onClick={stopCapture}
+                  type="button"
+                >
+                  Atura captura
+                </button>
+              ) : (
+                <button
+                  className="primary-button"
+                  onClick={() => void startCapture()}
+                  type="button"
+                >
+                  Comparteix pantalla o pestanya
+                </button>
+              )}
+            </div>
+
+            {errorMessage && (
+              <p
+                className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800"
+                role="alert"
+              >
+                {errorMessage}
+              </p>
+            )}
+
+            <div className="live-stage">
+              <video
+                aria-label="Previsualització de pantalla compartida"
+                className="live-video"
+                muted
+                playsInline
+                ref={videoRef}
+              />
+              {captureStatus !== "live" && (
+                <div className="live-placeholder">
+                  <p className="text-base font-black text-slate-900">
+                    Comparteix una pestanya amb notícies, X/Twitter o un vídeo
+                  </p>
+                  <p className="mt-1 max-w-sm text-xs text-slate-600">
+                    Marca &ldquo;Comparteix també l'àudio de la pestanya&rdquo;
+                    si mires vídeos (YouTube, 3Cat, Reels). Els fotogrames i
+                    l'àudio només viuen a la memòria.
+                  </p>
+                </div>
+              )}
+              {captureStatus === "live" && display.state === "verdict" && (
+                <div
+                  className="floating-overlay"
+                  data-verdict={display.verdict}
+                >
+                  <VerdictTag verdict={display.verdict} />
+                  <p className="mt-1.5 text-sm font-bold leading-snug text-slate-950">
+                    {display.claim}
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-700">
+                    {display.reason}
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <aside className="space-y-4">
+            <div className="editor-card space-y-3">
+              <p className="eyebrow mb-0">Semàfor actiu</p>
+              {display.state === "verdict" ? (
+                <div className="space-y-2.5">
+                  <VerdictTag verdict={display.verdict} />
+                  <p className="text-base font-black leading-snug text-slate-950">
+                    {display.claim}
+                  </p>
+                  <p className="text-sm leading-relaxed text-slate-700">
+                    {display.reason}
+                  </p>
+                </div>
+              ) : display.state === "listening" ? (
+                <div className="space-y-1.5">
+                  <p className="text-sm font-bold text-slate-900">
+                    Escoltant i analitzant{" "}
+                    {display.source_app || "el contingut visible"}…
+                  </p>
+                  <p className="text-xs leading-relaxed text-slate-600">
+                    `catdecide-1` filtra bromes o opinió i només activa el
+                    veredicte si detecta una afirmació comprovable.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <p className="text-sm font-bold text-slate-900">
+                    Bombolla en repòs
+                  </p>
+                  <p className="text-xs leading-relaxed text-slate-600">
+                    Quan obris X/Twitter, 3Cat, YouTube o Reels, el widget
+                    identificarà l'app automàticament. Els xats privats
+                    (`Missatges`) sempre s'ignoren.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="editor-card space-y-2 text-xs leading-relaxed text-slate-600">
+              <p className="font-extrabold tracking-wide text-slate-900 uppercase">
+                Mateix protocol que iOS i Android
+              </p>
+              <p>
+                Aquest widget usa <code>/v1/live</code> (1 fps JPEG 400 px + PCM
+                16 kHz) amb Gemini 2.5 Flash per entendre l'app en pantalla,
+                Whisper-ca + <code>catdecide-1</code> per filtrar i OpenAI +
+                3Cat RSS per verificar.
+              </p>
+            </div>
+          </aside>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -220,3 +220,126 @@ summary {
   font-size: 0.875rem;
   line-height: 1.5;
 }
+
+.pill-toggle {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 0.85rem;
+  background: #ede9df;
+}
+
+.pill-toggle button {
+  border-radius: 0.65rem;
+  padding: 0.45rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 750;
+  color: #334155;
+}
+
+.pill-toggle button[aria-pressed="true"] {
+  background: #0f172a;
+  color: #fff;
+}
+
+.news-chip {
+  border: 1px solid #e7e1d6;
+  border-radius: 999px;
+  background: #faf8f2;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.72rem;
+  font-weight: 650;
+  color: #1e293b;
+}
+
+.news-chip:hover {
+  border-color: #d4a640;
+  background: #fff8e6;
+}
+
+.history-card {
+  border: 1px solid #e7e1d6;
+  border-radius: 1rem;
+  background: white;
+  padding: 0.75rem;
+  transition: border-color 120ms ease;
+}
+
+.history-card:hover {
+  border-color: #d4a640;
+}
+
+.status-chip,
+.meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 999px;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.72rem;
+  font-weight: 750;
+}
+
+.status-chip {
+  background: #ede9df;
+  color: #334155;
+}
+
+.status-chip[data-live="true"] {
+  background: #d9f7e5;
+  color: #12613f;
+}
+
+.status-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.meta-chip {
+  border: 1px solid #e7e1d6;
+  background: #faf8f2;
+  color: #334155;
+}
+
+.live-stage {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid #e7e1d6;
+  border-radius: 1rem;
+  background: #f1ede4;
+}
+
+.live-video {
+  height: 100%;
+  width: 100%;
+  object-fit: contain;
+  background: #0f172a;
+}
+
+.live-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  text-align: center;
+  background: #f5f1e8;
+}
+
+.floating-overlay {
+  position: absolute;
+  right: 0.85rem;
+  bottom: 0.85rem;
+  max-width: 22rem;
+  border: 1px solid #e7e1d6;
+  border-radius: 1rem;
+  padding: 0.8rem 0.9rem;
+  background: #fffffff2;
+  box-shadow: 0 1rem 2.5rem #0f172a33;
+}
