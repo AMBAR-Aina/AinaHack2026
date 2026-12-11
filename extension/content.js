@@ -1,13 +1,13 @@
 (() => {
   const STUDIO_URL = "https://fals.cat/studio";
-  const STORAGE_CACHE_KEY = "falsVerdictCacheV2";
+  const STORAGE_CACHE_KEY = "falsVerdictCacheV3";
   const CACHE_CLEARED_AT_KEY = "falsCacheClearedAt";
   const MIN_FILTERED_CHARS = 20;
   const MIN_FILTERED_WORDS = 4;
   const PREFETCH_ROOT_MARGIN = "900px 0px";
   const MAX_CONCURRENT = 6;
   const SLASH_DURATION_MS = 640;
-  const SHIELD_MIN_HEIGHT_PX = 176;
+  const SHIELD_MIN_HEIGHT_PX = 204;
   const SVG_NS = "http://www.w3.org/2000/svg";
 
   const SLASH_TRAIL_PATH =
@@ -59,6 +59,26 @@
     },
   };
 
+  const TOPIC_LABELS = {
+    health: "SALUT",
+    nutrition: "NUTRICIÓ",
+    politics: "POLÍTICA",
+    economy: "ECONOMIA",
+    climate: "CIÈNCIA I CLIMA",
+    society: "SOCIETAT",
+    technology: "TECNOLOGIA",
+    sports: "ESPORT I CULTURA",
+    other: "ALTRES",
+  };
+
+  const DANGER_META = {
+    critical: { label: "PERILL CRÍTIC", tone: "critical" },
+    high: { label: "PERILL ALT", tone: "high" },
+    moderate: { label: "RISC MODERAT", tone: "moderate" },
+    low: { label: "RISC BAIX", tone: "low" },
+    none: { label: "RISC NUL", tone: "none" },
+  };
+
   let enabled = true;
   let engine = "openai";
   let activeCount = 0;
@@ -72,6 +92,69 @@
 
   function normalizeCacheKey(text, activeEngine) {
     return `${activeEngine}:${text.trim().replace(/\s+/g, " ").toLowerCase()}`;
+  }
+
+  function toSentenceCase(value) {
+    let formatted = "";
+    if (value.length > 0) {
+      formatted = value.charAt(0) + value.slice(1).toLowerCase();
+    }
+    return formatted;
+  }
+
+  function normalizeResult(rawData) {
+    const source = rawData && typeof rawData === "object" ? rawData : {};
+    const claims = Array.isArray(source.claims) ? source.claims : [];
+    const topic =
+      typeof source.topic === "string" && source.topic.trim().length > 0
+        ? source.topic.trim().toLowerCase()
+        : "none";
+    const dangerLevel =
+      typeof source.danger_level === "string" && source.danger_level.trim().length > 0
+        ? source.danger_level.trim().toLowerCase()
+        : "none";
+    const rawScore = source.danger_score;
+    const dangerScore =
+      typeof rawScore === "number" && Number.isFinite(rawScore)
+        ? Math.round(Math.min(100, Math.max(0, rawScore)))
+        : 0;
+    return {
+      claims,
+      topic,
+      danger_level: dangerLevel,
+      danger_score: dangerScore,
+    };
+  }
+
+  function buildMetaBadges(result) {
+    const badges = [];
+    const topicLabel = TOPIC_LABELS[result.topic];
+    if (topicLabel) {
+      const topicChip = document.createElement("span");
+      topicChip.className = "fals-meta-chip fals-topic-chip";
+      topicChip.textContent = topicLabel;
+      badges.push(topicChip);
+    }
+    if (result.claims.length > 0) {
+      const dangerMeta = DANGER_META[result.danger_level];
+      if (dangerMeta) {
+        const dangerChip = document.createElement("span");
+        dangerChip.className = `fals-meta-chip fals-danger-chip fals-danger-${dangerMeta.tone}`;
+        dangerChip.textContent = `${dangerMeta.label} · ${result.danger_score}/100`;
+        badges.push(dangerChip);
+      }
+    }
+    return badges;
+  }
+
+  function resolveCutHeadline(dangerLevel) {
+    let headline = "No t'ho creguis · Tallat per la falç";
+    if (dangerLevel === "critical") {
+      headline = "Perill crític · Tallat per la falç";
+    } else if (dangerLevel === "high") {
+      headline = "Perill alt · Tallat per la falç";
+    }
+    return headline;
   }
 
   function extractTweetText(article) {
@@ -294,7 +377,59 @@
     insertAtAnchor(findInsertAnchor(article), [bar]);
   }
 
-  function buildDrawer(claims, primaryVerdict) {
+  function buildDrawerSummary(result) {
+    const topicLabel = TOPIC_LABELS[result.topic];
+    const topicTitle = topicLabel ? toSentenceCase(topicLabel) : "General";
+    const dangerMeta = DANGER_META[result.danger_level] || DANGER_META.none;
+    const dangerLabel = toSentenceCase(dangerMeta.label);
+    const score = result.danger_score;
+
+    const summary = document.createElement("div");
+    summary.className = "fals-drawer-summary";
+
+    const row = document.createElement("div");
+    row.className = "fals-drawer-summary-row";
+
+    const topicItem = document.createElement("span");
+    topicItem.className = "fals-drawer-metric";
+    const topicKey = document.createElement("span");
+    topicKey.className = "fals-drawer-metric-label";
+    topicKey.textContent = "Àmbit: ";
+    const topicValue = document.createElement("strong");
+    topicValue.className = "fals-drawer-metric-value";
+    topicValue.textContent = topicTitle;
+    topicItem.append(topicKey, topicValue);
+
+    const dangerItem = document.createElement("span");
+    dangerItem.className = "fals-drawer-metric";
+    const dangerKey = document.createElement("span");
+    dangerKey.className = "fals-drawer-metric-label";
+    dangerKey.textContent = "Índex de perill: ";
+    const dangerValue = document.createElement("strong");
+    dangerValue.className = `fals-drawer-metric-value fals-danger-text-${dangerMeta.tone}`;
+    dangerValue.textContent = `${score}/100 (${dangerLabel})`;
+    dangerItem.append(dangerKey, dangerValue);
+
+    row.append(topicItem, dangerItem);
+
+    const meter = document.createElement("div");
+    meter.className = "fals-danger-meter";
+    meter.setAttribute("role", "meter");
+    meter.setAttribute("aria-label", "Índex de perill");
+    meter.setAttribute("aria-valuemin", "0");
+    meter.setAttribute("aria-valuemax", "100");
+    meter.setAttribute("aria-valuenow", String(score));
+
+    const fill = document.createElement("div");
+    fill.className = `fals-danger-meter-fill fals-danger-fill-${dangerMeta.tone}`;
+    fill.style.width = `${score}%`;
+
+    meter.append(fill);
+    summary.append(row, meter);
+    return summary;
+  }
+
+  function buildDrawer(result, primaryVerdict) {
     const primaryMeta = VERDICT_META[primaryVerdict] || VERDICT_META.amber;
     const drawer = document.createElement("div");
     drawer.className = `fals-drawer fals-drawer-${primaryVerdict}`;
@@ -315,9 +450,9 @@
     title.textContent = primaryMeta.drawerTitle;
 
     titleRow.append(titleDot, title);
-    drawer.append(titleRow);
+    drawer.append(titleRow, buildDrawerSummary(result));
 
-    for (const claim of claims) {
+    for (const claim of result.claims) {
       const claimVerdict = VERDICT_META[claim.verdict] ? claim.verdict : "amber";
       const meta = VERDICT_META[claimVerdict];
       const item = document.createElement("div");
@@ -451,10 +586,10 @@
     }, SLASH_DURATION_MS);
   }
 
-  function renderRedVerdict(article, claims, primary, cacheKey) {
+  function renderRedVerdict(article, result, primary, cacheKey) {
     article.classList.add("fals-tweet-red", "fals-tweet-shielded");
 
-    const drawer = buildDrawer(claims, "red");
+    const drawer = buildDrawer(result, "red");
 
     const bar = document.createElement("div");
     bar.className = "fals-bar fals-bar-red";
@@ -467,15 +602,20 @@
     const barLeft = document.createElement("div");
     barLeft.className = "fals-bar-left";
 
+    const barTags = document.createElement("div");
+    barTags.className = "fals-bar-tags";
+
     const barPill = document.createElement("span");
     barPill.className = "fals-pill fals-pill-red";
     barPill.textContent = VERDICT_META.red.label;
+
+    barTags.append(barPill, ...buildMetaBadges(result));
 
     const barSummary = document.createElement("span");
     barSummary.className = "fals-bar-summary";
     barSummary.textContent = primary.reason || "";
 
-    barLeft.append(barPill, barSummary);
+    barLeft.append(barTags, barSummary);
 
     const barActions = document.createElement("div");
     barActions.className = "fals-bar-actions";
@@ -494,8 +634,11 @@
     barActions.append(barWhyButton, reslashButton);
     bar.append(barLeft, barActions);
 
+    const isUrgentDanger = result.danger_level === "critical" || result.danger_level === "high";
     const shield = document.createElement("div");
-    shield.className = "fals-cut-shield";
+    shield.className = isUrgentDanger
+      ? "fals-cut-shield fals-cut-shield-critical"
+      : "fals-cut-shield";
     shield.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -523,7 +666,7 @@
 
     const cardHeadline = document.createElement("span");
     cardHeadline.className = "fals-cut-headline";
-    cardHeadline.textContent = "No t'ho creguis · Tallat per la falç";
+    cardHeadline.textContent = resolveCutHeadline(result.danger_level);
 
     cardHead.append(cardSickle, cardPill, cardHeadline);
 
@@ -546,7 +689,15 @@
     revealButton.textContent = "Veure el tuit";
 
     cardActions.append(shieldWhyButton, revealButton);
-    card.append(cardHead, cardReason, cardActions);
+    const shieldBadges = buildMetaBadges(result);
+    if (shieldBadges.length > 0) {
+      const cardMeta = document.createElement("div");
+      cardMeta.className = "fals-cut-meta";
+      cardMeta.append(...shieldBadges);
+      card.append(cardHead, cardMeta, cardReason, cardActions);
+    } else {
+      card.append(cardHead, cardReason, cardActions);
+    }
     shield.append(halfTop, halfBottom, seam, card);
 
     function syncDrawerButtons(isOpen) {
@@ -626,7 +777,7 @@
     }
   }
 
-  function renderStandardVerdict(article, claims, primary) {
+  function renderStandardVerdict(article, result, primary) {
     const verdict = primary.verdict;
     const meta = VERDICT_META[verdict];
     article.classList.add(`fals-tweet-${verdict}`);
@@ -641,15 +792,20 @@
     const left = document.createElement("div");
     left.className = "fals-bar-left";
 
+    const tags = document.createElement("div");
+    tags.className = "fals-bar-tags";
+
     const stamp = document.createElement("span");
     stamp.className = `fals-pill fals-pill-${verdict}`;
     stamp.textContent = meta.label;
+
+    tags.append(stamp, ...buildMetaBadges(result));
 
     const preview = document.createElement("span");
     preview.className = "fals-bar-summary";
     preview.textContent = primary.reason || "";
 
-    left.append(stamp, preview);
+    left.append(tags, preview);
 
     const toggle = document.createElement("button");
     toggle.type = "button";
@@ -657,7 +813,7 @@
     toggle.textContent = meta.button;
     toggle.setAttribute("aria-expanded", "false");
 
-    const drawer = buildDrawer(claims, verdict);
+    const drawer = buildDrawer(result, verdict);
 
     toggle.addEventListener("click", (event) => {
       event.preventDefault();
@@ -672,15 +828,15 @@
     insertAtAnchor(findInsertAnchor(article), [bar, drawer]);
   }
 
-  function renderResult(article, claims, cacheKey) {
+  function renderResult(article, result, cacheKey) {
     clearArticleUI(article);
-    const primary = pickPrimaryVerdict(claims);
+    const primary = pickPrimaryVerdict(result.claims);
     if (!primary) {
       renderNonFactualTag(article);
     } else if (primary.verdict === "red") {
-      renderRedVerdict(article, claims, primary, cacheKey);
+      renderRedVerdict(article, result, primary, cacheKey);
     } else {
-      renderStandardVerdict(article, claims, primary);
+      renderStandardVerdict(article, result, primary);
     }
   }
 
@@ -730,10 +886,10 @@
               processedKeys.delete(job.article);
             }
           } else {
-            const claims = Array.isArray(response.data.claims) ? response.data.claims : [];
-            pageVerdictCache.set(job.cacheKey, claims);
+            const result = normalizeResult(response.data);
+            pageVerdictCache.set(job.cacheKey, result);
             if (job.article.isConnected && enabled) {
-              renderResult(job.article, claims, job.cacheKey);
+              renderResult(job.article, result, job.cacheKey);
             }
           }
         }

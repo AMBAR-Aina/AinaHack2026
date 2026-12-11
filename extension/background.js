@@ -1,7 +1,7 @@
 const API_URL = "https://fals.cat/v1/fact-checks";
 const HEALTH_URL = "https://fals.cat/v1/health";
-const STORAGE_CACHE_KEY = "falsVerdictCacheV2";
-const LEGACY_STORAGE_CACHE_KEY = "falcVerdictCacheV1";
+const STORAGE_CACHE_KEY = "falsVerdictCacheV3";
+const LEGACY_STORAGE_CACHE_KEYS = ["falsVerdictCacheV2", "falcVerdictCacheV1"];
 const CACHE_CLEARED_AT_KEY = "falsCacheClearedAt";
 const MAX_CACHE_ENTRIES = 400;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -19,6 +19,34 @@ function normalizeCacheKey(text, engine) {
   return `${engine}:${text.trim().replace(/\s+/g, " ").toLowerCase()}`;
 }
 
+function clampDangerScore(rawScore) {
+  let score = 0;
+  if (typeof rawScore === "number" && Number.isFinite(rawScore)) {
+    score = Math.round(Math.min(100, Math.max(0, rawScore)));
+  }
+  return score;
+}
+
+function normalizeFactCheckData(payload) {
+  const source = payload && typeof payload === "object" ? payload : {};
+  const claims = Array.isArray(source.claims) ? source.claims : [];
+  const topic =
+    typeof source.topic === "string" && source.topic.trim().length > 0
+      ? source.topic.trim().toLowerCase()
+      : "none";
+  const dangerLevel =
+    typeof source.danger_level === "string" && source.danger_level.trim().length > 0
+      ? source.danger_level.trim().toLowerCase()
+      : "none";
+  const dangerScore = clampDangerScore(source.danger_score);
+  return {
+    claims,
+    topic,
+    danger_level: dangerLevel,
+    danger_score: dangerScore,
+  };
+}
+
 function loadPersistentCache() {
   if (!cacheLoadedPromise) {
     cacheLoadedPromise = new Promise((resolve) => {
@@ -32,9 +60,16 @@ function loadPersistentCache() {
               typeof entry.savedAt === "number" &&
               nowMs - entry.savedAt < CACHE_TTL_MS &&
               entry.data &&
-              Array.isArray(entry.data.claims)
+              Array.isArray(entry.data.claims) &&
+              typeof entry.data.topic === "string" &&
+              typeof entry.data.danger_level === "string" &&
+              typeof entry.data.danger_score === "number" &&
+              Number.isFinite(entry.data.danger_score)
             ) {
-              resultCache.set(key, entry);
+              resultCache.set(key, {
+                savedAt: entry.savedAt,
+                data: normalizeFactCheckData(entry.data),
+              });
             }
           }
         }
@@ -86,7 +121,7 @@ function resetMemoryCache() {
 async function clearAllCaches() {
   resetMemoryCache();
   await new Promise((resolve) => {
-    chrome.storage.local.remove([STORAGE_CACHE_KEY, LEGACY_STORAGE_CACHE_KEY], () => {
+    chrome.storage.local.remove([STORAGE_CACHE_KEY, ...LEGACY_STORAGE_CACHE_KEYS], () => {
       chrome.storage.local.set({ [CACHE_CLEARED_AT_KEY]: Date.now() }, () => {
         resolve();
       });
@@ -140,8 +175,7 @@ async function runFactCheck(text, engine) {
       throw new Error(`HTTP ${response.status}`);
     }
     const payload = await response.json();
-    const claims = Array.isArray(payload.claims) ? payload.claims : [];
-    const data = { claims };
+    const data = normalizeFactCheckData(payload);
     storeInCache(cacheKey, data, requestEpoch);
     return data;
   })();
