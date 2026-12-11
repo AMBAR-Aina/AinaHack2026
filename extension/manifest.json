@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Falç · Verificador en directe",
   "description": "Abans de creure-t'ho, passa-ho per la falç. Etiqueta cada tuit a X en català i talla les afirmacions falses amb fonts.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "icons": {
     "48": "icons/icon-48.png",
     "144": "icons/icon-144.png"
