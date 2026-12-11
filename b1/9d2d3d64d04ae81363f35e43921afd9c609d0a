@@ -1,0 +1,51 @@
+backend/src/app/api.py
+  ai_agent 28-30,51,56-59,64,91,171-178,535-539,699-747
+frontend/src/api.ts
+  s_1be8a0897d1410::t_c5fb7a5f4c07fe 86-119,126-128,247-294
+frontend/package.json
+  s_1be8a0897d1410::t_bfaa83c0a947cc 16
+frontend/src/analytics.ts
+  s_1be8a0897d1410::t_ecfbb2c2444596 97,100-103
+  s_1be8a0897d1410::t_92da74bf7b0adc 1-54,70-79,82-96,98-99,104-108
+  s_1be8a0897d1410::t_f0d78b70766124 55-69,80-81
+frontend/src/index.css
+  s_1be8a0897d1410::t_cb2b579ae48cb8 17-18
+frontend/src/Dashboard.tsx
+  s_1be8a0897d1410::t_df7110684fcd71 69-72,82-86,175-176
+  s_1be8a0897d1410::t_af44a0af79144c 1-68,73-81,87-174,177-202
+backend/src/app/application.py
+  ai_agent 4-17,20,61-98
+frontend/pnpm-lock.yaml
+  ai_agent 20-22,126-139,233-238,337-363,372-374,514-560,569-574,592-598,767-781,786-808,828-830,840-847,952-964,1012-1015,1091-1114,1123-1124,1192-1231,1239-1242,1252-1255,1377-1387,1390-1417,1447-1448,1477-1496
+frontend/src/App.tsx
+  s_1be8a0897d1410::t_cb2b579ae48cb8 20-22,41,56-62,72,74-76
+  s_1be8a0897d1410::t_95099f5611aae1 2,9-12,77-81
+frontend/src/AnalyticsChart.tsx
+  s_1be8a0897d1410::t_ecfbb2c2444596 28-31,89,99,133
+  s_1be8a0897d1410::t_1b1dc83872a382 1-27,32-82,90-93,95-98,100-120,122-132,134-160,162-207
+  s_1be8a0897d1410::t_cb2b579ae48cb8 84-87
+  s_1be8a0897d1410::t_0198e5003911a7 83,88
+  s_1be8a0897d1410::t_0ade87243602b0 94,121,161
+backend/src/app/db.py
+  ai_agent 8-11,18,77-93,295-362
+backend/src/app/domain.py
+  ai_agent 180-350
+backend/src/app/openai_analytics_planner.py
+  ai_agent 1-157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "b19d2d3d64d04ae81363f35e43921afd9c609d0a",
+  "prompts": {},
+  "sessions": {
+    "s_1be8a0897d1410": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4ce856f6-d361-4fbe-866d-d1c3ebd1c50c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}
