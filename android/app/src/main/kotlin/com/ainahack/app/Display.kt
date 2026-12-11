@@ -11,7 +11,11 @@ sealed interface Display {
 
     data object Listening : Display
 
-    data class Checked(val verdict: Verdict, val claim: String, val reason: String) : Display
+    data class Checked(
+        val verdict: Verdict,
+        val claim: String,
+        val reason: String,
+    ) : Display
 
     companion object {
         fun parse(json: String): Display {
@@ -20,11 +24,12 @@ sealed interface Display {
             return when (val state = message.getString("state")) {
                 "hidden" -> Hidden
                 "listening" -> Listening
-                "verdict" -> Checked(
-                    verdict = Verdict.valueOf(message.getString("verdict").uppercase()),
-                    claim = message.getString("claim"),
-                    reason = message.getString("reason"),
-                )
+                "verdict" ->
+                    Checked(
+                        verdict = Verdict.valueOf(message.getString("verdict").uppercase()),
+                        claim = message.getString("claim"),
+                        reason = message.getString("reason"),
+                    )
                 else -> throw IllegalArgumentException("Unknown display state: $state")
             }
         }

@@ -23,7 +23,13 @@ import {
 } from "./analytics";
 import type { AnalyticsPanel } from "./api";
 
-const axisTick = { fill: "#6B6A66", fontSize: 11 };
+const axisTick = { fill: "var(--falc-grey)", fontSize: 11 };
+const tooltipStyle = {
+  backgroundColor: "var(--falc-white)",
+  borderColor: "var(--falc-line)",
+  borderRadius: "10px",
+  fontSize: "13px",
+};
 
 function legendText(value: string) {
   return <span className="text-xs text-ink">{displayLabel(value)}</span>;
@@ -70,7 +76,7 @@ function PanelPlot({ panel }: { panel: AnalyticsPanel }) {
     return (
       <ResponsiveContainer height={260} width="100%">
         <LineChart data={rows} margin={{ left: -8, right: 12, top: 8 }}>
-          <CartesianGrid stroke="#E2E0DA" vertical={false} />
+          <CartesianGrid stroke="var(--falc-line)" vertical={false} />
           <XAxis dataKey="label" tick={axisTick} tickLine={false} />
           <YAxis
             axisLine={false}
@@ -79,6 +85,7 @@ function PanelPlot({ panel }: { panel: AnalyticsPanel }) {
             tickLine={false}
           />
           <Tooltip
+            contentStyle={tooltipStyle}
             formatter={(value, name) => [
               format(value),
               displayLabel(String(name)),
@@ -120,14 +127,14 @@ function PanelPlot({ panel }: { panel: AnalyticsPanel }) {
             nameKey="name"
             outerRadius="85%"
             paddingAngle={1}
-            stroke="#ffffff"
+            stroke="var(--falc-white)"
             strokeWidth={2}
           >
             {rows.map((row) => (
               <Cell fill={seriesColor(row.key)} key={row.key} />
             ))}
           </Pie>
-          <Tooltip formatter={format} />
+          <Tooltip contentStyle={tooltipStyle} formatter={format} />
           <Legend formatter={(value: string) => legendText(value)} />
         </PieChart>
       </ResponsiveContainer>
@@ -137,7 +144,7 @@ function PanelPlot({ panel }: { panel: AnalyticsPanel }) {
   return (
     <ResponsiveContainer height={Math.max(160, rows.length * 34)} width="100%">
       <BarChart data={rows} layout="vertical" margin={{ left: 8, right: 16 }}>
-        <CartesianGrid horizontal={false} stroke="#E2E0DA" />
+        <CartesianGrid horizontal={false} stroke="var(--falc-line)" />
         <XAxis
           axisLine={false}
           tick={axisTick}
@@ -152,7 +159,11 @@ function PanelPlot({ panel }: { panel: AnalyticsPanel }) {
           type="category"
           width={92}
         />
-        <Tooltip cursor={{ fill: "#EFEEE9" }} formatter={format} />
+        <Tooltip
+          contentStyle={tooltipStyle}
+          cursor={{ fill: "var(--falc-paper-2)" }}
+          formatter={format}
+        />
         <Bar
           dataKey="value"
           fill={singleSeriesColor}
@@ -178,20 +189,24 @@ export function AnalyticsChart({ panel }: { panel: AnalyticsPanel }) {
         <summary className="cursor-pointer font-semibold">Dades i SQL</summary>
         <table className="mt-2 w-full text-left">
           <thead>
-            <tr>
-              <th scope="col">Etiqueta</th>
-              <th scope="col">Sèrie</th>
-              <th className="text-right" scope="col">
+            <tr className="border-b border-line">
+              <th className="py-1.5" scope="col">
+                Etiqueta
+              </th>
+              <th className="py-1.5" scope="col">
+                Sèrie
+              </th>
+              <th className="py-1.5 text-right" scope="col">
                 Valor
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="divide-y divide-line">
             {panel.points.map((point) => (
               <tr key={`${point.label}-${point.series}`}>
-                <td>{displayLabel(point.label)}</td>
-                <td>{displayLabel(point.series)}</td>
-                <td className="text-right tabular-nums">
+                <td className="py-1.5">{displayLabel(point.label)}</td>
+                <td className="py-1.5">{displayLabel(point.series)}</td>
+                <td className="py-1.5 text-right tabular-nums">
                   {formatValue(point.value, metric)}
                 </td>
               </tr>

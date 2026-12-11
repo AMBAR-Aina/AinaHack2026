@@ -21,6 +21,7 @@ from .domain import (
 )
 
 TIMEOUT = httpx.Timeout(10.0, connect=5.0)
+RECENT_LIVE_VERDICT_LIMIT = 50
 HTTP_CLIENT = httpx.Client(
     timeout=TIMEOUT,
     limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
@@ -32,6 +33,12 @@ class SupabaseConfig:
     url: str
     service_role_key: str
     anon_key: str
+
+
+@dataclass(frozen=True)
+class CachedLiveVerdict:
+    reel_identity: str
+    display: VerdictDisplay
 
 
 class StoredSourceRow(BaseModel, extra="forbid"):
@@ -249,6 +256,38 @@ def get_cached_live_verdict(
         row = rows[0]
         return VerdictDisplay(verdict=row.verdict, claim=row.claim, reason=row.reason)
     return None
+
+
+def list_recent_cached_live_verdicts(
+    config: SupabaseConfig,
+    *,
+    limit: int = RECENT_LIVE_VERDICT_LIMIT,
+) -> tuple[CachedLiveVerdict, ...]:
+    base_url = config.url.rstrip("/")
+    try:
+        response = HTTP_CLIENT.get(
+            f"{base_url}/rest/v1/live_verdict_cache",
+            headers=supabase_headers(config),
+            params={
+                "select": "reel_identity,verdict,claim,reason",
+                "order": "updated_at.desc",
+                "limit": str(limit),
+            },
+            timeout=TIMEOUT,
+        )
+        response.raise_for_status()
+        rows = LIVE_VERDICT_ROWS_ADAPTER.validate_json(response.content)
+    except httpx.HTTPError as error:
+        raise StorageError("Failed to list cached live verdicts from Supabase.") from error
+    except ValidationError as error:
+        raise StorageError("Supabase returned invalid cached live verdict rows.") from error
+    return tuple(
+        CachedLiveVerdict(
+            reel_identity=row.reel_identity,
+            display=VerdictDisplay(verdict=row.verdict, claim=row.claim, reason=row.reason),
+        )
+        for row in rows
+    )
 
 
 def save_cached_live_verdict(

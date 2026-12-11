@@ -23,7 +23,11 @@ import java.util.concurrent.Executors
 
 // Studio tab: the creator reads a draft aloud. Each phrase is transcribed and shown as soon as they
 // pause, then fact-checked with the same speech-to-text and fact check as reel audio.
-class StudioPanel(private val activity: Activity, root: View, private val requestMicrophone: () -> Unit) {
+class StudioPanel(
+    private val activity: Activity,
+    root: View,
+    private val requestMicrophone: () -> Unit,
+) {
     private val inflater = LayoutInflater.from(activity)
     private val recordButton = root.findViewById<ImageButton>(R.id.studio_record_button)
     private val pulse = root.findViewById<View>(R.id.studio_record_pulse)
@@ -37,25 +41,28 @@ class StudioPanel(private val activity: Activity, root: View, private val reques
     private val noClaims = root.findViewById<View>(R.id.studio_no_claims)
     private val handler = Handler(Looper.getMainLooper())
     private val requestExecutor = Executors.newFixedThreadPool(PARALLEL_REQUESTS)
-    private val pulseAnimator = ObjectAnimator.ofPropertyValuesHolder(
-        pulse,
-        PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, PULSE_SCALE),
-        PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, PULSE_SCALE),
-        PropertyValuesHolder.ofFloat(View.ALPHA, PULSE_ALPHA, 0f),
-    ).apply {
-        duration = PULSE_DURATION_MILLISECONDS
-        repeatCount = ValueAnimator.INFINITE
-    }
+    private val pulseAnimator =
+        ObjectAnimator
+            .ofPropertyValuesHolder(
+                pulse,
+                PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, PULSE_SCALE),
+                PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, PULSE_SCALE),
+                PropertyValuesHolder.ofFloat(View.ALPHA, PULSE_ALPHA, 0f),
+            ).apply {
+                duration = PULSE_DURATION_MILLISECONDS
+                repeatCount = ValueAnimator.INFINITE
+            }
     private var recorder: DraftRecorder? = null
     private var pendingPhraseCount = 0
-    private val showRecordedTime = object : Runnable {
-        override fun run() {
-            recorder?.let {
-                timer.text = formatSeconds(it.recordedSeconds)
-                handler.postDelayed(this, TIMER_INTERVAL_MILLISECONDS)
+    private val showRecordedTime =
+        object : Runnable {
+            override fun run() {
+                recorder?.let {
+                    timer.text = formatSeconds(it.recordedSeconds)
+                    handler.postDelayed(this, TIMER_INTERVAL_MILLISECONDS)
+                }
             }
         }
-    }
 
     init {
         recordButton.setOnClickListener {
@@ -73,10 +80,11 @@ class StudioPanel(private val activity: Activity, root: View, private val reques
 
     // Pre: the app holds RECORD_AUDIO.
     fun startRecording() {
-        val draftRecorder = DraftRecorder(
-            onPhrase = { wav -> activity.runOnUiThread { addPhrase(wav) } },
-            onFinished = { activity.runOnUiThread(::showFinishing) },
-        )
+        val draftRecorder =
+            DraftRecorder(
+                onPhrase = { wav -> activity.runOnUiThread { addPhrase(wav) } },
+                onFinished = { activity.runOnUiThread(::showFinishing) },
+            )
         recorder = draftRecorder
         draftRecorder.start()
         transcript.removeAllViews()
@@ -107,23 +115,34 @@ class StudioPanel(private val activity: Activity, root: View, private val reques
     }
 
     // Runs on a request thread. Failures are caught to show on the phrase: the other phrases go on.
-    private fun transcribe(wav: ByteArray, phrase: TextView) {
-        val text = try {
-            StudioClient.transcribe(wav).trim()
-        } catch (error: Exception) {
-            Log.e(TAG, "Transcription of a ${wav.size} byte phrase failed", error)
-            null
-        }
+    private fun transcribe(
+        wav: ByteArray,
+        phrase: TextView,
+    ) {
+        val text =
+            try {
+                StudioClient.transcribe(wav).trim()
+            } catch (error: Exception) {
+                Log.e(TAG, "Transcription of a ${wav.size} byte phrase failed", error)
+                null
+            }
         when {
-            text == null -> activity.runOnUiThread {
-                showPhraseState(phrase, activity.getString(R.string.studio_transcription_failed), R.color.grey, R.color.verdict_red_background)
-                finishPhrase()
-            }
-            text.isEmpty() -> activity.runOnUiThread {
-                transcript.removeView(phrase)
-                if (transcript.childCount == 0) transcriptCard.visibility = View.GONE
-                finishPhrase()
-            }
+            text == null ->
+                activity.runOnUiThread {
+                    showPhraseState(
+                        phrase,
+                        activity.getString(R.string.studio_transcription_failed),
+                        R.color.grey,
+                        R.color.verdict_red_background,
+                    )
+                    finishPhrase()
+                }
+            text.isEmpty() ->
+                activity.runOnUiThread {
+                    transcript.removeView(phrase)
+                    if (transcript.childCount == 0) transcriptCard.visibility = View.GONE
+                    finishPhrase()
+                }
             else -> {
                 activity.runOnUiThread { showPhraseState(phrase, text, R.color.ink, R.color.paper_2) }
                 checkPhrase(text, phrase)
@@ -132,13 +151,17 @@ class StudioPanel(private val activity: Activity, root: View, private val reques
     }
 
     // Runs on a request thread.
-    private fun checkPhrase(text: String, phrase: TextView) {
-        val outcome = try {
-            FactCheckOutcome.Checked(StudioClient.checkText(text, SessionStore.freshAccessToken(activity)))
-        } catch (error: Exception) {
-            Log.e(TAG, "Fact check of \"$text\" failed", error)
-            FactCheckOutcome.Failed(error.toString())
-        }
+    private fun checkPhrase(
+        text: String,
+        phrase: TextView,
+    ) {
+        val outcome =
+            try {
+                FactCheckOutcome.Checked(StudioClient.checkText(text, SessionStore.freshAccessToken(activity)))
+            } catch (error: Exception) {
+                Log.e(TAG, "Fact check of \"$text\" failed", error)
+                FactCheckOutcome.Failed(error.toString())
+            }
         activity.runOnUiThread {
             when (outcome) {
                 is FactCheckOutcome.Checked -> showPhraseCheck(phrase, text, outcome.factCheck)
@@ -148,7 +171,11 @@ class StudioPanel(private val activity: Activity, root: View, private val reques
         }
     }
 
-    private fun showPhraseCheck(phrase: TextView, text: String, factCheck: FactCheck) {
+    private fun showPhraseCheck(
+        phrase: TextView,
+        text: String,
+        factCheck: FactCheck,
+    ) {
         val mostSevereClaim = factCheck.claims.maxByOrNull { it.verdict.ordinal }
         if (mostSevereClaim == null) {
             showPhraseState(phrase, text, R.color.ink, R.color.paper)
@@ -159,7 +186,12 @@ class StudioPanel(private val activity: Activity, root: View, private val reques
         if (factCheck.claims.isNotEmpty()) claimsHeading.visibility = View.VISIBLE
     }
 
-    private fun showPhraseState(phrase: TextView, text: String, textColorId: Int, backgroundColorId: Int) {
+    private fun showPhraseState(
+        phrase: TextView,
+        text: String,
+        textColorId: Int,
+        backgroundColorId: Int,
+    ) {
         phrase.text = text
         phrase.setTextColor(activity.getColor(textColorId))
         (phrase.background.mutate() as GradientDrawable).setColor(activity.getColor(backgroundColorId))
@@ -232,13 +264,18 @@ class StudioPanel(private val activity: Activity, root: View, private val reques
         return "%d:%02d".format(wholeSeconds / 60, wholeSeconds % 60)
     }
 
-    private class VerdictStyle(val labelId: Int, val foregroundColorId: Int, val backgroundColorId: Int)
+    private class VerdictStyle(
+        val labelId: Int,
+        val foregroundColorId: Int,
+        val backgroundColorId: Int,
+    )
 
-    private fun verdictStyle(verdict: Verdict): VerdictStyle = when (verdict) {
-        Verdict.GREEN -> VerdictStyle(R.string.verdict_green, R.color.verdict_green, R.color.verdict_green_background)
-        Verdict.AMBER -> VerdictStyle(R.string.verdict_amber, R.color.verdict_amber, R.color.verdict_amber_background)
-        Verdict.RED -> VerdictStyle(R.string.verdict_red, R.color.verdict_red, R.color.verdict_red_background)
-    }
+    private fun verdictStyle(verdict: Verdict): VerdictStyle =
+        when (verdict) {
+            Verdict.GREEN -> VerdictStyle(R.string.verdict_green, R.color.verdict_green, R.color.verdict_green_background)
+            Verdict.AMBER -> VerdictStyle(R.string.verdict_amber, R.color.verdict_amber, R.color.verdict_amber_background)
+            Verdict.RED -> VerdictStyle(R.string.verdict_red, R.color.verdict_red, R.color.verdict_red_background)
+        }
 
     private companion object {
         const val TAG = "Studio"

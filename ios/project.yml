@@ -1,4 +1,4 @@
-name: Ambar
+name: Fals
 options:
   deploymentTarget:
     iOS: "27.0"
@@ -10,7 +10,7 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: 7J38XYS6ZC
 targets:
-  Ambar:
+  Fals:
     type: application
     platform: iOS
     sources:
@@ -21,6 +21,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ainahack.ambar
         LIVE_URL: "wss://ainahack2026.vercel.app/v1/live"
+        API_URL: "https://ainahack2026.vercel.app/v1"
     info:
       path: App/Info.plist
       properties:
@@ -28,19 +29,22 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
-        UILaunchScreen: {}
+        UILaunchScreen:
+          UIColorName: Paper
         LIVE_URL: $(LIVE_URL)
+        API_URL: $(API_URL)
         NSSupportsLiveActivities: true
         ITSAppUsesNonExemptEncryption: false
         NSScreenCaptureUsageDescription: Falç envia l’àudio i captures de la pantalla que comparteixes per comprovar afirmacions.
+        NSMicrophoneUsageDescription: Falç escolta el micròfon només mentre graves un esborrany a Studio per comprovar-ne les afirmacions.
         NSLocalNetworkUsageDescription: Falç es connecta amb el servidor de verificació de la teva xarxa.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         UIBackgroundModes: [screen-capture, audio]
     dependencies:
-      - target: AmbarWidget
+      - target: FalsWidget
         embed: true
-  AmbarWidget:
+  FalsWidget:
     type: app-extension
     platform: iOS
     sources:

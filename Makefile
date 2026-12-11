@@ -44,21 +44,21 @@ dev-api:
 dev-web:
 	cd frontend && pnpm dev
 
-# Unsigned Release build packaged as ios/Ambar.ipa; needs Xcode 27 and xcodegen.
+# Unsigned Release build packaged as ios/Fals.ipa; needs Xcode 27 and xcodegen.
 ios-ipa:
-	cd ios && xcodegen && xcodebuild -project Ambar.xcodeproj -scheme Ambar -configuration Release \
+	cd ios && xcodegen && xcodebuild -project Fals.xcodeproj -scheme Fals -configuration Release \
 		-destination generic/platform=iOS -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
-	cd ios && rm -rf Payload Ambar.ipa && mkdir Payload && cp -R build/Build/Products/Release-iphoneos/Ambar.app Payload/ \
-		&& zip -qry Ambar.ipa Payload
+	cd ios && rm -rf Payload Fals.ipa && mkdir Payload && cp -R build/Build/Products/Release-iphoneos/Fals.app Payload/ \
+		&& zip -qry Fals.ipa Payload
 
 # Signs with the App Store Connect API key in ~/.appstoreconnect/private_keys and uploads to TestFlight.
 BUILD_NUMBER ?= $(shell date -u +%Y%m%d%H%M)
 ASC_AUTH = -allowProvisioningUpdates -authenticationKeyPath $(HOME)/.appstoreconnect/private_keys/AuthKey_$(ASC_KEY_ID).p8 \
 	-authenticationKeyID $(ASC_KEY_ID) -authenticationKeyIssuerID $(ASC_ISSUER_ID)
 ios-testflight:
-	cd ios && xcodegen && xcodebuild archive -project Ambar.xcodeproj -scheme Ambar -configuration Release \
-		-destination generic/platform=iOS -archivePath build/Ambar.xcarchive CURRENT_PROJECT_VERSION=$(BUILD_NUMBER) $(ASC_AUTH)
-	cd ios && xcodebuild -exportArchive -archivePath build/Ambar.xcarchive -exportOptionsPlist ExportOptions.plist \
+	cd ios && xcodegen && xcodebuild archive -project Fals.xcodeproj -scheme Fals -configuration Release \
+		-destination generic/platform=iOS -archivePath build/Fals.xcarchive CURRENT_PROJECT_VERSION=$(BUILD_NUMBER) $(ASC_AUTH)
+	cd ios && xcodebuild -exportArchive -archivePath build/Fals.xcarchive -exportOptionsPlist ExportOptions.plist \
 		-exportPath build/export $(ASC_AUTH)
 
 # Once, by a repo admin with gh logged in.

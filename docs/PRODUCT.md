@@ -1,5 +1,12 @@
 # Product context
 
+## Name
+
+The brand is Falç (the meme spelling, what users see); the code name is `fals` for files, types,
+targets and identifiers; the domain is fals.cat. The iOS bundle ids keep `com.ainahack.ambar` on
+purpose so TestFlight and App Store Connect keep working.
+
+
 A smartphone fact-checker for Catalan content, for both viewers and creators.
 
 ## Planned surfaces
@@ -26,7 +33,7 @@ Use ElevenLabs for speech-to-text and incorporate the Catalan Whisper model from
 | Area | Directory or module | Ownership |
 | --- | --- | --- |
 | Background Instagram video and audio capture | `android/` (existing Instagram watcher; capture planned) | Laia (`laiamp`) |
-| iOS fact-check mode and Live Activity | `ios/` (device verification pending) | Lluc (`Lluc24`) |
+| iOS fact-check mode, Studio and Live Activity | `ios/` (device verification pending) | Lluc (`Lluc24`) |
 | Fact engine: LLM, speech-to-text, evidence data sources | `backend/src/app/` (fact engine planned) | Lluc (`Lluc24`) |
 | Studio and background bubble UI | `frontend/` (Studio UI planned), `android/` (bubble UI planned) | Shared frontend work |
 | Shared contracts | [`docs/LIVE_PROTOCOL.md`](LIVE_PROTOCOL.md), `backend/src/app/domain.py` (planned), `frontend/src/api.ts`, `supabase/migrations/` | See [Contributing](../CONTRIBUTING.md) |

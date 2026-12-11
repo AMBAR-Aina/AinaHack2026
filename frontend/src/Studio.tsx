@@ -313,7 +313,7 @@ export function Studio({
               El teu guió
             </label>
             <textarea
-              className="min-h-40 w-full resize-y rounded-[14px] border border-line bg-paper p-4 text-[15px]/[22px] placeholder:text-grey focus:border-ampolla-2 focus:outline-none"
+              className="min-h-40 w-full resize-y rounded-[14px] border border-line bg-paper p-4 text-[15px]/[22px] placeholder:text-grey focus:border-ampolla-2"
               id="script"
               onChange={(event) => setScript(event.target.value)}
               placeholder="Escriu o enganxa el teu text…"

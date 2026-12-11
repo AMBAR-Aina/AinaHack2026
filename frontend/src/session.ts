@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { refreshSession, type Session, sessionSchema } from "./api";
 
-const STORAGE_KEY = "ambar-session";
+const STORAGE_KEY = "falc-session";
 const REFRESH_MARGIN_MS = 60_000;
 
 function readStoredSession(): Session | null {

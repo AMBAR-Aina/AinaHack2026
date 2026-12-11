@@ -5,9 +5,9 @@ enum Verdict: String, Codable, Hashable {
 
     var label: String {
         switch self {
-        case .green: "Confirmat"
-        case .amber: "No concloent"
-        case .red: "Contradit"
+        case .green: "Cert"
+        case .amber: "Enganyós"
+        case .red: "Fals"
         }
     }
 }

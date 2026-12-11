@@ -4,7 +4,6 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  // A real studio/index.html, because Vercel serves the build as static files without an index.html fallback.
   build: {
     rolldownOptions: {
       input: { landing: "index.html", studio: "studio/index.html" },

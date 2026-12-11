@@ -29,7 +29,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="ios-${GITHUB_SHA::7}"
-          gh release create "$tag" ios/Ambar.ipa --target "$GITHUB_SHA" --title "iOS $tag" \
+          gh release create "$tag" ios/Fals.ipa --target "$GITHUB_SHA" --title "iOS $tag" \
             --notes "Unsigned build of $GITHUB_SHA. Install with Sideloadly or AltStore using your own Apple ID."
       - if: github.event_name != 'pull_request'
         env:

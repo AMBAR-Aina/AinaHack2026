@@ -108,7 +108,7 @@ export function FalcPill({
   isOpen: boolean;
 }) {
   return (
-    <span className="inline-flex items-center gap-2 rounded-full bg-[rgb(20_20_20/0.72)] py-1.5 pr-3 pl-2.5 text-white backdrop-blur">
+    <span className="inline-flex items-center gap-2 rounded-full bg-(--falc-overlay-pill) py-1.5 pr-3 pl-2.5 text-white backdrop-blur">
       <img alt="" className="h-[17px] w-auto" src={symbolOnDarkUrl} />
       <span className="font-display text-[13px] font-bold">falç</span>
       {isOpen ? (

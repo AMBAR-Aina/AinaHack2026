@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import symbolOnDark from "../../Brand/logo/symbol/svg/falc-symbol-on-dark.svg";
+import symbolOnDarkNoDot from "../../Brand/logo/symbol/svg/falc-symbol-on-dark-nodot.svg";
 import type { Source, Verdict } from "./landingCopy";
 
 type VerdictTone = {
@@ -23,7 +23,8 @@ type VerdictTone = {
 
 const verdictTones = {
   fals: {
-    onLight: "text-fals",
+    onLight:
+      "text-[color-mix(in_oklab,var(--color-fals)_75%,var(--color-ink))]",
     onVideo: "text-fals",
     dot: "bg-fals",
     dotOnVideo: "bg-fals",
@@ -33,7 +34,8 @@ const verdictTones = {
     highlight: "bg-fals",
   },
   enganyos: {
-    onLight: "text-enganyos",
+    onLight:
+      "text-[color-mix(in_oklab,var(--color-enganyos)_75%,var(--color-ink))]",
     onVideo: "text-enganyos-video",
     dot: "bg-enganyos",
     dotOnVideo: "bg-enganyos-video",
@@ -43,7 +45,8 @@ const verdictTones = {
     highlight: "bg-enganyos-video",
   },
   cert: {
-    onLight: "text-cert",
+    onLight:
+      "text-[color-mix(in_oklab,var(--color-cert)_75%,var(--color-ink))]",
     onVideo: "text-cert-video",
     dot: "bg-cert",
     dotOnVideo: "bg-cert-video",
@@ -53,7 +56,8 @@ const verdictTones = {
     highlight: "bg-cert-video",
   },
   context: {
-    onLight: "text-context",
+    onLight:
+      "text-[color-mix(in_oklab,var(--color-context)_75%,var(--color-ink))]",
     onVideo: "text-context",
     dot: "bg-context",
     dotOnVideo: "bg-context",
@@ -140,15 +144,12 @@ export function ButtonLink({
   children: ReactNode;
 }) {
   const toneClass = {
-    primary: "bg-ampolla text-white hover:bg-ampolla-2",
-    secondary: "bg-white text-ink border border-line hover:bg-paper-2",
-    ink: "bg-ink text-white hover:bg-ampolla-3",
+    primary: "button-primary",
+    secondary: "button-secondary",
+    ink: "button-dark hover:bg-ampolla-3",
   }[tone];
   return (
-    <a
-      className={`inline-flex items-center gap-2 rounded-button px-5 py-[13px] text-[15px] font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fusta ${toneClass}`}
-      href={href}
-    >
+    <a className={toneClass} href={href}>
       <Icon aria-hidden="true" size={16} strokeWidth={2} />
       {children}
     </a>
@@ -167,7 +168,7 @@ export function VerdictChip({
   const tone = verdictTones[verdict];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-chip px-2.5 py-[5px] text-[11px] font-bold tracking-[1px] uppercase ${onVideo ? `${tone.chipOnVideo} ${tone.onVideo}` : `${tone.chipOnLight} ${tone.onLight}`}`}
+      className={`label inline-flex items-center gap-1.5 rounded-chip px-2.5 py-[5px] whitespace-nowrap ${onVideo ? `${tone.chipOnVideo} ${tone.onVideo}` : `${tone.chipOnLight} ${tone.onLight}`}`}
     >
       <span
         aria-hidden="true"
@@ -182,7 +183,7 @@ export function TrafficLight({ verdict }: { verdict: Verdict }) {
   return (
     <span
       aria-hidden="true"
-      className="flex shrink-0 flex-col gap-1 rounded-full bg-black px-1.5 py-2"
+      className="flex shrink-0 flex-col gap-1 rounded-full bg-black px-1 py-[5px]"
     >
       {trafficLightOrder.map((light) => (
         <span
@@ -238,7 +239,7 @@ export function ClaimCard({
   return (
     <figure className="flex w-fit flex-col gap-2.5 rounded-card bg-glass px-[18px] py-3.5 shadow-float backdrop-blur-xl">
       <figcaption className="flex items-center gap-2">
-        <img alt="" className="h-[17px] w-auto" src={symbolOnDark} />
+        <img alt="" className="h-[17px] w-auto" src={symbolOnDarkNoDot} />
         <span className="font-display text-[13px] font-bold text-white">
           falç
         </span>

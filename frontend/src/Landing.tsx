@@ -1,5 +1,6 @@
 import {
   Apple,
+  BarChart3,
   Bell,
   Database,
   Download,
@@ -11,6 +12,7 @@ import {
   Music2,
   Play,
   Plus,
+  Radio,
   ScanSearch,
   Search,
   Settings,
@@ -40,6 +42,8 @@ import {
 import { copy, type Verdict } from "./landingCopy";
 
 const studioPath = "/studio";
+const livePath = "/studio?tab=live";
+const dashboardPath = "/studio?tab=tauler";
 const navTargets = ["#com-funciona", "#base-de-fets", "#escriptori", "#peu"];
 const heroCardPositions = [
   { left: "6.3%", top: "610px" },
@@ -47,8 +51,15 @@ const heroCardPositions = [
   { left: "63.2%", top: "585px" },
 ];
 const storeIcons = [Apple, Play, Monitor];
+const storeTargets = ["#descarrega", "#descarrega", livePath];
+const footerLinkTargets: Record<string, string> = {
+  App: "#descarrega",
+  Escriptori: livePath,
+  "Base de fets": "#base-de-fets",
+  "Com verifiquem": "#com-funciona",
+  Contacte: "mailto:hola@falc.cat",
+};
 
-// Text from the Brand Kit board, section 09; copy.json does not cover these mock-ups.
 const contrastStepSources = [
   {
     icon: Database,
@@ -151,7 +162,10 @@ function Nav() {
           ))}
         </ul>
       </nav>
-      <div className="ml-auto md:ml-0">
+      <div className="ml-auto flex items-center gap-2.5 md:ml-0">
+        <ButtonLink href={studioPath} icon={ScanSearch} tone="secondary">
+          Studio
+        </ButtonLink>
         <ButtonLink href="#descarrega" icon={Download} tone="primary">
           {copy.nav.cta}
         </ButtonLink>
@@ -192,7 +206,7 @@ function Hero() {
           {hero.sub}
         </p>
         <div className="relative mt-6 flex flex-wrap justify-center gap-3">
-          <ButtonLink href={studioPath} icon={Download} tone="primary">
+          <ButtonLink href={studioPath} icon={ScanSearch} tone="primary">
             {hero.primaryCta}
           </ButtonLink>
           <ButtonLink href="#com-funciona" icon={Play} tone="secondary">
@@ -690,11 +704,21 @@ function Desktop() {
   return (
     <section aria-labelledby="escriptori" className="bg-paper-2">
       <div className={`${pageGutter} flex flex-col gap-12 py-20 md:py-[120px]`}>
-        <SectionHeader
-          eyebrow={copy.desktop.eyebrow}
-          id="escriptori"
-          title={copy.desktop.title}
-        />
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <SectionHeader
+            eyebrow={copy.desktop.eyebrow}
+            id="escriptori"
+            title={copy.desktop.title}
+          />
+          <div className="flex flex-wrap gap-3">
+            <ButtonLink href={livePath} icon={Radio} tone="primary">
+              Obre en directe
+            </ButtonLink>
+            <ButtonLink href={dashboardPath} icon={BarChart3} tone="secondary">
+              Explora el tauler
+            </ButtonLink>
+          </div>
+        </div>
         <DesktopWindow />
       </div>
     </section>
@@ -770,19 +794,21 @@ function FinalCta() {
         >
           {finalCta.title}
         </h2>
-        <ul className="flex flex-wrap justify-center gap-3">
+        <div className="flex flex-wrap justify-center gap-3">
+          <ButtonLink href={studioPath} icon={ScanSearch} tone="primary">
+            Obre Falç Studio
+          </ButtonLink>
           {finalCta.stores.map((store, index) => (
-            <li key={store}>
-              <ButtonLink
-                href="#descarrega"
-                icon={storeIcons[index] ?? Download}
-                tone="ink"
-              >
-                {store}
-              </ButtonLink>
-            </li>
+            <ButtonLink
+              href={storeTargets[index] ?? "#descarrega"}
+              icon={storeIcons[index] ?? Download}
+              key={store}
+              tone="ink"
+            >
+              {store}
+            </ButtonLink>
           ))}
-        </ul>
+        </div>
       </div>
     </section>
   );
@@ -809,9 +835,23 @@ function Footer() {
                   {column.title}
                 </p>
                 <ul className="flex flex-col gap-2 text-[15px] text-white/80">
-                  {column.links.map((link) => (
-                    <li key={link}>{link}</li>
-                  ))}
+                  {column.links.map((link) => {
+                    const href = footerLinkTargets[link];
+                    return (
+                      <li key={link}>
+                        {href === undefined ? (
+                          link
+                        ) : (
+                          <a
+                            className="transition-colors hover:text-white"
+                            href={href}
+                          >
+                            {link}
+                          </a>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             ))}
