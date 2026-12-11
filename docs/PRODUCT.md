@@ -24,6 +24,7 @@ Use ElevenLabs for speech-to-text and incorporate the Catalan Whisper model from
 | Area | Directory or module | Ownership |
 | --- | --- | --- |
 | Background Instagram video and audio capture | `android/` (existing Instagram watcher; capture planned) | Laia (`laiamp`) |
+| iOS fact-check mode and Live Activity | `ios/` (device verification pending) | Lluc (`Lluc24`) |
 | Fact engine: LLM, speech-to-text, evidence data sources | `backend/src/app/` (fact engine planned) | Lluc (`Lluc24`) |
 | Studio and background bubble UI | `frontend/` (Studio UI planned), `android/` (bubble UI planned) | Shared frontend work |
 | Shared contracts | `backend/src/app/domain.py` (planned), `frontend/src/api.ts`, `supabase/migrations/` | See [Contributing](../CONTRIBUTING.md) |

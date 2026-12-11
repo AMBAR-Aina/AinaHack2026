@@ -10,3 +10,9 @@ dist/
 .vercel
 _uv/
 supabase/.temp/
+*.xcodeproj/
+DerivedData/
+xcuserdata/
+/ios/App/Info.plist
+/ios/App/Ambar.entitlements
+/ios/Widget/Info.plist

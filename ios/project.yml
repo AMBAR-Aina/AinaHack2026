@@ -1,0 +1,57 @@
+name: Ambar
+options:
+  deploymentTarget:
+    iOS: "27.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Ambar:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes: [Info.plist, Ambar.entitlements]
+      - Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ainahack.ambar
+        API_BASE_URL: "http://localhost:8000"
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Àmbar
+        UILaunchScreen: {}
+        API_BASE_URL: $(API_BASE_URL)
+        NSSupportsLiveActivities: true
+        NSScreenCaptureUsageDescription: Àmbar analitza l’àudio que comparteixes per comprovar afirmacions.
+        NSLocalNetworkUsageDescription: Àmbar es connecta amb el servidor de verificació de la teva xarxa.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        UIBackgroundModes: [screen-capture, audio]
+    entitlements:
+      path: App/Ambar.entitlements
+      properties:
+        com.apple.developer.screen-recording: true
+    dependencies:
+      - target: AmbarWidget
+        embed: true
+  AmbarWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget
+        excludes: [Info.plist]
+      - Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ainahack.ambar.widget
+        APPLICATION_EXTENSION_API_ONLY: true
+    info:
+      path: Widget/Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
