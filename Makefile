@@ -1,4 +1,4 @@
-.PHONY: setup check check-backend check-frontend fix dev-api dev-web repo-bootstrap
+.PHONY: setup check check-backend check-frontend fix dev-api dev-web ios-ipa repo-bootstrap
 
 setup:
 	uv sync --all-packages
@@ -27,6 +27,13 @@ dev-api:
 
 dev-web:
 	cd frontend && pnpm dev
+
+# Unsigned Release build packaged as ios/Ambar.ipa; needs Xcode 27 and xcodegen.
+ios-ipa:
+	cd ios && xcodegen && xcodebuild -project Ambar.xcodeproj -scheme Ambar -configuration Release \
+		-destination generic/platform=iOS -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+	cd ios && rm -rf Payload Ambar.ipa && mkdir Payload && cp -R build/Build/Products/Release-iphoneos/Ambar.app Payload/ \
+		&& zip -qry Ambar.ipa Payload
 
 # Once, by a repo admin with gh logged in.
 repo-bootstrap:
