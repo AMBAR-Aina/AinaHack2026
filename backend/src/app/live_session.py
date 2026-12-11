@@ -5,6 +5,7 @@ import re
 import struct
 import unicodedata
 import wave
+from collections import deque
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Annotated, Literal
@@ -348,7 +349,9 @@ class LiveSession:
     checked_visible_text: str = ""
     remote_cache_checked_reel_id: str = ""
     last_jpeg: bytes = b""
-    pending_screenshot: bytes = b""
+    pending_classifications: deque[asyncio.Task[ScreenClassification]] = field(
+        default_factory=deque
+    )
     screenshot_event: asyncio.Event = field(default_factory=asyncio.Event)
     pcm_buffer: bytearray = field(default_factory=bytearray)
     verdict_cache: dict[str, CachedVerdictRecord] = field(default_factory=dict)
@@ -407,36 +410,41 @@ class LiveSession:
             await self.handle_audio(frame.payload)
 
     def enqueue_screenshot(self, jpeg_bytes: bytes) -> None:
-        self.pending_screenshot = jpeg_bytes
-        self.screenshot_event.set()
+        if has_frame_changed(self.last_jpeg, jpeg_bytes):
+            self.last_jpeg = jpeg_bytes
+            self.pending_classifications.append(
+                asyncio.create_task(asyncio.to_thread(self.services.classify_screen, jpeg_bytes))
+            )
+            self.screenshot_event.set()
 
     async def run_screenshot_worker(self) -> None:
         while True:
             await self.screenshot_event.wait()
             self.screenshot_event.clear()
-            jpeg_bytes = self.pending_screenshot
-            self.pending_screenshot = b""
-            if jpeg_bytes:
-                await self.handle_screenshot(jpeg_bytes)
+            while self.pending_classifications:
+                await self.handle_classification(self.pending_classifications[0])
+                del self.pending_classifications[0]
 
-    async def handle_screenshot(self, jpeg_bytes: bytes) -> None:
-        if has_frame_changed(self.last_jpeg, jpeg_bytes):
-            try:
-                classification = await asyncio.to_thread(self.services.classify_screen, jpeg_bytes)
-            except FactCheckError as error:
-                self.consecutive_classifier_errors += 1
-                LOGGER.warning(
-                    "Screen classification failed (%d/%d): %s",
-                    self.consecutive_classifier_errors,
-                    MAX_CONSECUTIVE_CLASSIFIER_ERRORS,
-                    error,
-                )
-                if self.consecutive_classifier_errors >= MAX_CONSECUTIVE_CLASSIFIER_ERRORS:
-                    raise
-            else:
-                self.consecutive_classifier_errors = 0
-                self.last_jpeg = jpeg_bytes
-                await self.apply_classification(classification)
+    async def handle_classification(
+        self,
+        classification_task: asyncio.Task[ScreenClassification],
+    ) -> None:
+        try:
+            classification = await classification_task
+        except FactCheckError as error:
+            self.consecutive_classifier_errors += 1
+            self.last_jpeg = b""
+            LOGGER.warning(
+                "Screen classification failed (%d/%d): %s",
+                self.consecutive_classifier_errors,
+                MAX_CONSECUTIVE_CLASSIFIER_ERRORS,
+                error,
+            )
+            if self.consecutive_classifier_errors >= MAX_CONSECUTIVE_CLASSIFIER_ERRORS:
+                raise
+        else:
+            self.consecutive_classifier_errors = 0
+            await self.apply_classification(classification)
 
     def find_local_cached_verdict(
         self,
@@ -621,7 +629,8 @@ class LiveSession:
         if local is not None:
             return local
         if should_check_remote and self.remote_cache_checked_reel_id != reel_id:
-            self.remote_cache_checked_reel_id = reel_id
+            if len(visible_text) >= MIN_VISIBLE_TEXT_CHARS:
+                self.remote_cache_checked_reel_id = reel_id
             return await asyncio.to_thread(
                 self.services.load_cached_verdict,
                 reel_id,
@@ -649,7 +658,19 @@ class LiveSession:
             display=display,
             visible_text=visible_text,
         )
-        should_emit = self.current_reel_id == reel_id or (
+        is_current_reel = is_same_content(
+            reel_id,
+            visible_text,
+            self.current_reel_id,
+            self.current_visible_text,
+        )
+        if is_current_reel:
+            self.verdict_cache[self.current_reel_id] = CachedVerdictRecord(
+                reel_identity=self.current_reel_id,
+                display=display,
+                visible_text=self.current_visible_text,
+            )
+        should_emit = is_current_reel or (
             self.platform == LivePlatform.WEB
             and self.current_screen_kind != LiveScreenKind.MESSAGES
         )
@@ -738,5 +759,7 @@ class LiveSession:
         if self.background_tasks:
             await asyncio.gather(*self.background_tasks, return_exceptions=True)
         self.pcm_buffer.clear()
-        self.pending_screenshot = b""
+        for classification_task in self.pending_classifications:
+            classification_task.cancel()
+        self.pending_classifications.clear()
         self.last_jpeg = b""
