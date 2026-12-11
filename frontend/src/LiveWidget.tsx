@@ -1,4 +1,7 @@
+import { MonitorUp, PictureInPicture2, Square } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import halftoneCornerUrl from "../../Brand/graphics/svg/falc-halftone-corner.svg";
+import symbolOnDarkUrl from "../../Brand/logo/symbol/svg/falc-symbol-on-dark.svg";
 import {
   buildLiveWebSocketUrl,
   encodeLiveBinaryFrame,
@@ -6,7 +9,15 @@ import {
   parseLiveDisplayMessage,
 } from "./api";
 import { BubbleDemo } from "./BubbleDemo";
-import { VerdictTag } from "./VerdictTag";
+import { PageHeader } from "./PageHeader";
+import {
+  FalcPill,
+  semaphoreUrl,
+  VerdictBanner,
+  VerdictChip,
+  verdictTitle,
+  verdictVideoColor,
+} from "./Verdict";
 
 type CaptureStatus = "idle" | "connecting" | "live" | "error";
 
@@ -18,102 +29,90 @@ type SessionVerdict = {
   sourceApp: string;
 };
 
-const VERDICT_COLORS: Record<"green" | "amber" | "red", string> = {
-  green: "#12613f",
-  amber: "#714800",
-  red: "#9c2929",
-};
-
-const VERDICT_BG: Record<"green" | "amber" | "red", string> = {
-  green: "#d9f7e5",
-  amber: "#ffedbf",
-  red: "#ffe0db",
-};
-
-const VERDICT_TITLES: Record<"green" | "amber" | "red", string> = {
-  green: "Confirmat",
-  amber: "No clar",
-  red: "Contradit",
-};
-
 function renderPopupWindow(
   popup: Window,
   display: LiveDisplayMessage,
   captureStatus: CaptureStatus,
 ) {
   const doc = popup.document;
-  doc.title = "Àmbar · Semàfor en directe";
+  doc.title = "Falç · En directe";
   doc.body.style.margin = "0";
-  doc.body.style.padding = "14px";
-  doc.body.style.fontFamily =
-    "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-  doc.body.style.background = "#faf8f2";
-  doc.body.style.color = "#0f172a";
+  doc.body.style.padding = "16px";
+  doc.body.style.fontFamily = "'Aribau Grotesk', system-ui, sans-serif";
+  doc.body.style.background = "#141414";
+  doc.body.style.color = "#FFFFFF";
   doc.body.replaceChildren();
 
   const header = doc.createElement("div");
   header.style.display = "flex";
   header.style.justifyContent = "space-between";
   header.style.alignItems = "center";
-  header.style.marginBottom = "10px";
+  header.style.marginBottom = "12px";
   const brand = doc.createElement("strong");
-  brand.textContent = "Àmbar · En directe";
-  brand.style.fontSize = "13px";
+  brand.textContent = "falç";
+  brand.style.fontFamily = "Ciutadella, system-ui, sans-serif";
+  brand.style.fontSize = "15px";
   const appTag = doc.createElement("span");
   appTag.textContent =
     display.source_app || statusBadgeText(captureStatus, display);
   appTag.style.fontSize = "11px";
-  appTag.style.color = "#475569";
+  appTag.style.color = "rgb(255 255 255 / 0.6)";
   header.append(brand, appTag);
   doc.body.append(header);
 
+  const card = doc.createElement("div");
+  card.style.borderRadius = "16px";
+  card.style.padding = "12px 14px";
+  card.style.background = "rgb(255 255 255 / 0.06)";
+
   if (display.state === "verdict") {
-    const pill = doc.createElement("div");
-    pill.textContent = VERDICT_TITLES[display.verdict];
-    pill.style.display = "inline-block";
-    pill.style.padding = "4px 10px";
-    pill.style.borderRadius = "999px";
-    pill.style.fontWeight = "800";
-    pill.style.fontSize = "12px";
-    pill.style.color = VERDICT_COLORS[display.verdict];
-    pill.style.background = VERDICT_BG[display.verdict];
+    card.style.outline = `2px solid ${verdictVideoColor[display.verdict]}`;
+    card.style.outlineOffset = "-1px";
+
+    const title = doc.createElement("p");
+    title.textContent = verdictTitle[display.verdict];
+    title.style.color = verdictVideoColor[display.verdict];
+    title.style.fontWeight = "700";
+    title.style.fontSize = "14px";
+    title.style.margin = "0";
 
     const claim = doc.createElement("p");
     claim.textContent = display.claim;
-    claim.style.fontWeight = "800";
-    claim.style.fontSize = "14px";
-    claim.style.margin = "10px 0 6px";
+    claim.style.fontWeight = "700";
+    claim.style.fontSize = "15px";
+    claim.style.lineHeight = "1.4";
+    claim.style.margin = "8px 0 4px";
 
     const reason = doc.createElement("p");
     reason.textContent = display.reason;
-    reason.style.fontSize = "13px";
+    reason.style.fontSize = "12.5px";
     reason.style.lineHeight = "1.45";
     reason.style.margin = "0";
-    reason.style.color = "#334155";
+    reason.style.color = "rgb(255 255 255 / 0.85)";
 
-    doc.body.append(pill, claim, reason);
+    card.append(title, claim, reason);
   } else {
     const info = doc.createElement("p");
     info.textContent =
       display.state === "listening"
-        ? `Analitzant ${display.source_app || "la pantalla"}…`
+        ? `Escoltant ${display.source_app || "la pantalla"}…`
         : "En repòs · obre una notícia, tuit o vídeo.";
     info.style.fontSize = "13px";
     info.style.fontWeight = "700";
-    info.style.margin = "6px 0";
-    doc.body.append(info);
+    info.style.margin = "0";
+    card.append(info);
 
     if (display.detected_text) {
       const preview = doc.createElement("p");
       preview.textContent = display.detected_text;
       preview.style.fontSize = "12px";
-      preview.style.color = "#475569";
-      preview.style.background = "#efeae0";
-      preview.style.padding = "8px";
-      preview.style.borderRadius = "8px";
-      doc.body.append(preview);
+      preview.style.lineHeight = "1.45";
+      preview.style.color = "rgb(255 255 255 / 0.7)";
+      preview.style.margin = "8px 0 0";
+      card.append(preview);
     }
   }
+  doc.body.append(card);
 }
 
 const SCREENSHOT_INTERVAL_MS = 2000;
@@ -234,7 +233,7 @@ export function LiveWidget({ accessToken }: { accessToken: string }) {
   function openFloatingWindow() {
     const popup = window.open(
       "",
-      "ambar-live-widget",
+      "falc-live-widget",
       "popup,width=380,height=300",
     );
     if (popup) {
@@ -440,21 +439,18 @@ export function LiveWidget({ accessToken }: { accessToken: string }) {
     }
   }
 
+  const lightState =
+    display.state === "verdict" ? display.verdict : "listening";
+
   return (
-    <section aria-labelledby="live-widget-heading" className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="eyebrow">Widget en directe · PC i navegador</p>
-          <h1 id="live-widget-heading" className="screen-title">
-            Un semàfor sobre la teva pantalla.
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-700">
-            Comparteix una pestanya de Twitter/X, 3Cat, YouTube o Reels. Àmbar
-            detecta quina app mires, filtra converses privades o bromes i mostra
-            el veredicte només quan hi ha una afirmació verificable.
-          </p>
-        </div>
-        <fieldset aria-label="Mode del widget" className="pill-toggle">
+    <section aria-labelledby="live-widget-heading" className="space-y-10">
+      <PageHeader
+        description="Comparteix una pestanya de Twitter/X, 3Cat, YouTube o Reels. Falç detecta quina app mires, filtra converses privades o bromes i mostra el veredicte només quan hi ha una afirmació verificable."
+        eyebrow="Widget en directe · PC i navegador"
+        title="Un semàfor sobre la teva pantalla."
+        titleId="live-widget-heading"
+      >
+        <fieldset aria-label="Mode del widget" className="segmented">
           <button
             aria-pressed={mode === "pc"}
             onClick={() => setMode("pc")}
@@ -473,31 +469,33 @@ export function LiveWidget({ accessToken }: { accessToken: string }) {
             Demo mòbil
           </button>
         </fieldset>
-      </div>
+      </PageHeader>
 
       {mode === "demo" ? (
-        <div className="max-w-md">
-          <BubbleDemo />
-        </div>
+        <BubbleDemo />
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
-          <div className="editor-card space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="card-large space-y-4 p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span
-                  className="status-chip"
-                  data-live={captureStatus === "live" ? "true" : "false"}
-                >
-                  <span aria-hidden="true" className="status-dot" />
+                <span className="inline-flex items-center gap-2 rounded-full border border-line bg-paper-2 px-3 py-1.5 text-xs font-medium">
+                  <span
+                    aria-hidden="true"
+                    className={`size-2 rounded-full ${
+                      captureStatus === "live"
+                        ? "pixel-pulse bg-ampolla-2"
+                        : "bg-grey/50"
+                    }`}
+                  />
                   {statusBadgeText(captureStatus, display)}
                 </span>
                 {display.source_app && (
-                  <span className="meta-chip">
+                  <span className="rounded-full border border-line px-3 py-1.5 text-xs text-grey">
                     {display.source_app} · {surfaceLabel(display.screen_kind)}
                   </span>
                 )}
                 {captureStatus === "live" && (
-                  <span className="meta-chip">
+                  <span className="rounded-full border border-line px-3 py-1.5 text-xs text-grey">
                     {hasTabAudio ? "Àudio + pantalla" : "Només pantalla"}
                   </span>
                 )}
@@ -505,27 +503,30 @@ export function LiveWidget({ accessToken }: { accessToken: string }) {
               <div className="flex flex-wrap gap-2">
                 {captureStatus === "live" && (
                   <button
-                    className="secondary-button"
+                    className="button-secondary"
                     onClick={openFloatingWindow}
                     type="button"
                   >
+                    <PictureInPicture2 aria-hidden="true" className="size-4" />
                     Finestra flotant
                   </button>
                 )}
                 {captureStatus === "live" || captureStatus === "connecting" ? (
                   <button
-                    className="secondary-button"
+                    className="button-dark"
                     onClick={stopCapture}
                     type="button"
                   >
+                    <Square aria-hidden="true" className="size-4" />
                     Atura captura
                   </button>
                 ) : (
                   <button
-                    className="primary-button"
+                    className="button-primary"
                     onClick={() => void startCapture()}
                     type="button"
                   >
+                    <MonitorUp aria-hidden="true" className="size-4" />
                     Comparteix pantalla o pestanya
                   </button>
                 )}
@@ -534,76 +535,98 @@ export function LiveWidget({ accessToken }: { accessToken: string }) {
 
             {errorMessage && (
               <p
-                className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800"
+                className="rounded-[14px] border border-line bg-paper p-3 text-sm font-medium"
                 role="alert"
               >
                 {errorMessage}
               </p>
             )}
 
-            <div className="live-stage">
+            <div className="relative aspect-[16/10] w-full overflow-hidden rounded-card bg-ink">
               <video
                 aria-label="Previsualització de pantalla compartida"
-                className="live-video"
+                className="size-full object-contain"
                 muted
                 playsInline
                 ref={videoRef}
               />
               {captureStatus !== "live" && (
-                <div className="live-placeholder">
-                  <p className="text-base font-black text-slate-900">
-                    Comparteix una pestanya amb notícies, X/Twitter o un vídeo
+                <div className="absolute inset-0 flex flex-col items-start justify-end overflow-hidden bg-ampolla p-6 sm:p-8">
+                  <img
+                    alt=""
+                    className="pointer-events-none absolute -top-16 -right-16 w-80 max-w-[70%] sm:w-[420px]"
+                    src={halftoneCornerUrl}
+                  />
+                  <img
+                    alt=""
+                    className="relative mb-auto h-12 w-auto"
+                    src={symbolOnDarkUrl}
+                  />
+                  <p className="relative max-w-md font-display text-[24px]/[28px] font-bold tracking-[-0.6px] text-white sm:text-[30px]/[34px]">
+                    Comparteix una pestanya amb notícies, X/Twitter o un vídeo.
                   </p>
-                  <p className="mt-1 max-w-sm text-xs text-slate-600">
+                  <p className="relative mt-2 max-w-md text-sm text-white/70">
                     Marca &ldquo;Comparteix també l'àudio de la pestanya&rdquo;
                     si mires vídeos (YouTube, 3Cat, Reels). Els fotogrames i
                     l'àudio només viuen a la memòria.
                   </p>
                 </div>
               )}
-              {captureStatus === "live" && display.state === "verdict" && (
-                <div
-                  className="floating-overlay"
-                  data-verdict={display.verdict}
-                >
-                  <VerdictTag verdict={display.verdict} />
-                  <p className="mt-1.5 text-sm font-bold leading-snug text-slate-950">
-                    {display.claim}
-                  </p>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-700">
-                    {display.reason}
-                  </p>
-                </div>
+              {captureStatus === "live" && (
+                <>
+                  <div className="absolute top-3 left-3">
+                    <FalcPill isOpen={false} state={lightState} />
+                  </div>
+                  {display.state === "verdict" && (
+                    <div className="absolute inset-x-3 bottom-3 mx-auto max-w-md space-y-3 sm:inset-x-6 sm:bottom-6">
+                      <p className="claim-caption text-center text-base/snug sm:text-lg/snug">
+                        {display.claim}
+                      </p>
+                      <VerdictBanner
+                        text={display.reason}
+                        verdict={display.verdict}
+                      />
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>
 
           <aside className="space-y-4">
-            <div className="editor-card space-y-3">
-              <p className="eyebrow mb-0">Semàfor actiu</p>
+            <div className="card space-y-3 p-5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="label text-grey">Semàfor actiu</p>
+                <span className="rounded-full bg-ink px-2.5 py-1.5">
+                  <img
+                    alt=""
+                    className={`h-3 ${display.state === "hidden" ? "opacity-50" : ""}`}
+                    src={semaphoreUrl[lightState]}
+                  />
+                </span>
+              </div>
               {display.state === "verdict" ? (
                 <div className="space-y-2.5">
-                  <VerdictTag verdict={display.verdict} />
-                  <p className="text-base font-black leading-snug text-slate-950">
+                  <VerdictChip verdict={display.verdict} />
+                  <p className="text-[18px]/[26px] font-bold">
                     {display.claim}
                   </p>
-                  <p className="text-sm leading-relaxed text-slate-700">
+                  <p className="text-[15px]/[22px] text-grey">
                     {display.reason}
                   </p>
                 </div>
               ) : display.state === "listening" ? (
-                <div className="space-y-1.5">
-                  <p className="text-sm font-bold text-slate-900">
-                    Escoltant i analitzant{" "}
-                    {display.source_app || "el contingut visible"}…
+                <div className="space-y-2">
+                  <p className="text-[15px] font-bold">
+                    Escoltant {display.source_app || "el contingut visible"}…
                   </p>
-                  <p className="text-xs leading-relaxed text-slate-600">
-                    `catdecide-1` filtra bromes o opinió i només activa el
-                    veredicte si detecta una afirmació comprovable.
+                  <p className="text-[13px]/[19px] text-grey">
+                    <code>catdecide-1</code> filtra bromes o opinió i només
+                    activa el veredicte si detecta una afirmació comprovable.
                   </p>
                   {display.detected_text && (
-                    <p className="rounded-xl bg-stone-100 p-2.5 text-xs text-slate-700">
-                      <strong className="block text-[11px] text-slate-500 uppercase">
+                    <p className="rounded-xl bg-paper p-3 text-[13px]/[19px]">
+                      <strong className="label mb-1 block text-grey">
                         Text detectat
                       </strong>
                       {display.detected_text}
@@ -611,46 +634,43 @@ export function LiveWidget({ accessToken }: { accessToken: string }) {
                   )}
                 </div>
               ) : (
-                <div className="space-y-1.5">
-                  <p className="text-sm font-bold text-slate-900">
-                    Bombolla en repòs
-                  </p>
-                  <p className="text-xs leading-relaxed text-slate-600">
+                <div className="space-y-2">
+                  <p className="text-[15px] font-bold">En repòs</p>
+                  <p className="text-[13px]/[19px] text-grey">
                     Quan obris X/Twitter, 3Cat, YouTube o Reels, el widget
                     identificarà l'app automàticament. Els xats privats
-                    (`Missatges`) sempre s'ignoren.
+                    (Missatges) sempre s'ignoren.
                   </p>
                 </div>
               )}
             </div>
 
             {sessionVerdicts.length > 0 && (
-              <div className="editor-card space-y-2.5">
-                <p className="eyebrow mb-0">Verificacions d'aquesta sessió</p>
-                {sessionVerdicts.map((item) => (
-                  <div
-                    className="rounded-xl border border-stone-200 bg-[#faf8f2] p-3"
-                    key={item.id}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <VerdictTag verdict={item.verdict} />
-                      <span className="text-[11px] font-semibold text-slate-500">
-                        {item.sourceApp}
-                      </span>
-                    </div>
-                    <p className="mt-1.5 text-xs font-bold text-slate-900">
-                      {item.claim}
-                    </p>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                      {item.reason}
-                    </p>
-                  </div>
-                ))}
+              <div className="card space-y-3 p-5">
+                <p className="label text-grey">
+                  Verificacions d'aquesta sessió
+                </p>
+                <ul className="space-y-2">
+                  {sessionVerdicts.map((item) => (
+                    <li className="rounded-xl bg-paper p-3" key={item.id}>
+                      <div className="flex items-center justify-between gap-2">
+                        <VerdictChip verdict={item.verdict} />
+                        <span className="text-xs text-grey">
+                          {item.sourceApp}
+                        </span>
+                      </div>
+                      <p className="mt-2 text-sm font-medium">{item.claim}</p>
+                      <p className="mt-1 text-[13px]/[18px] text-grey">
+                        {item.reason}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
 
-            <div className="editor-card space-y-2 text-xs leading-relaxed text-slate-600">
-              <p className="font-extrabold tracking-wide text-slate-900 uppercase">
+            <div className="space-y-2 rounded-card bg-paper-2 p-5 text-[13px]/[19px] text-grey">
+              <p className="label text-ink">
                 Mateix protocol que iOS i Android
               </p>
               <p>

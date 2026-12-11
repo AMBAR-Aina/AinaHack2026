@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import wordmarkUrl from "../../Brand/logo/wordmark/svg/falc-wordmark-on-light.svg";
 import { fetchMe, type Session } from "./api";
 import { LiveWidget } from "./LiveWidget";
 import { SignIn } from "./SignIn";
@@ -22,45 +23,54 @@ function SignedInApp({
 
   return (
     <>
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <p className="flex items-center gap-2 text-xl font-black tracking-tight">
-            <span aria-hidden="true" className="brand-dot" />
-            Àmbar
-          </p>
-          <span className="text-xs font-semibold text-slate-600">
-            Verificació en directe i Studio
-          </span>
-        </div>
-        <nav aria-label="Eines" className="screen-switch w-full sm:w-80">
-          <button
-            aria-pressed={screen === "studio"}
-            onClick={() => setScreen("studio")}
-            type="button"
+      <header className="sticky top-0 z-20 border-b border-line bg-paper/90 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-8">
+          <a className="inline-block" href="/">
+            <img alt="Falç" className="h-10 w-auto" src={wordmarkUrl} />
+          </a>
+          <nav
+            aria-label="Eines"
+            className="segmented order-last w-full md:order-none md:w-auto"
           >
-            Studio
-          </button>
-          <button
-            aria-pressed={screen === "live"}
-            onClick={() => setScreen("live")}
-            type="button"
-          >
-            Widget en directe
-          </button>
-        </nav>
-        <div className="flex w-full items-center justify-end gap-2 text-xs text-slate-600">
-          {isAdmin && <span className="meta-chip">Admin</span>}
-          <span>{session.user.email}</span>
-          <button className="underline" onClick={onSignOut} type="button">
-            Surt
-          </button>
+            <button
+              aria-pressed={screen === "studio"}
+              onClick={() => setScreen("studio")}
+              type="button"
+            >
+              Studio
+            </button>
+            <button
+              aria-pressed={screen === "live"}
+              onClick={() => setScreen("live")}
+              type="button"
+            >
+              Widget en directe
+            </button>
+          </nav>
+          <div className="flex items-center gap-3 text-sm text-grey">
+            {isAdmin && (
+              <span className="label rounded-chip bg-salvia px-2.5 py-[5px] text-ampolla">
+                Admin
+              </span>
+            )}
+            <span className="hidden sm:inline">{session.user.email}</span>
+            <button
+              className="font-medium text-ink underline underline-offset-4"
+              onClick={onSignOut}
+              type="button"
+            >
+              Surt
+            </button>
+          </div>
         </div>
       </header>
-      {screen === "studio" ? (
-        <Studio accessToken={session.access_token} isAdmin={isAdmin} />
-      ) : (
-        <LiveWidget accessToken={session.access_token} />
-      )}
+      <main className="mx-auto max-w-6xl px-4 pt-10 pb-20 sm:px-8 sm:pt-14">
+        {screen === "studio" ? (
+          <Studio accessToken={session.access_token} isAdmin={isAdmin} />
+        ) : (
+          <LiveWidget accessToken={session.access_token} />
+        )}
+      </main>
     </>
   );
 }
@@ -70,10 +80,10 @@ export function App() {
   const queryClient = useQueryClient();
 
   return (
-    <main className="app-shell mx-auto min-h-dvh max-w-[460px] bg-[#faf8f2] px-5 pt-6 pb-10 sm:px-7 lg:max-w-5xl">
+    <div className="min-h-dvh">
       {session === null && <SignIn onSignedIn={changeSession} />}
       {session !== null && isExpired && (
-        <p className="text-sm text-slate-600">Reconnectant…</p>
+        <p className="p-8 text-sm text-grey">Reconnectant…</p>
       )}
       {session !== null && !isExpired && (
         <SignedInApp
@@ -84,6 +94,6 @@ export function App() {
           session={session}
         />
       )}
-    </main>
+    </div>
   );
 }
