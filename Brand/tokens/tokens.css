@@ -1,0 +1,56 @@
+/* Falç — design tokens */
+:root {
+  /* Base */
+  --falc-paper: #F6F5F1;
+  --falc-paper-2: #EFEEE9;
+  --falc-line: #E2E0DA;
+  --falc-ink: #141414;
+  --falc-grey: #6B6A66;
+  --falc-white: #FFFFFF;
+
+  /* Signature: Ampolla (bottle green) */
+  --falc-ampolla: #173F33;
+  --falc-ampolla-2: #2F6B55;
+  --falc-ampolla-3: #0E2A21;
+  --falc-salvia-light: #D3E2D8;
+
+  /* Accent: Fusta (wood, from the handle) */
+  --falc-fusta: #C8742A;
+  --falc-fusta-light: #E9A866;
+  --falc-fusta-dark: #8C4D17;
+
+  /* Verdicts — on light surfaces */
+  --falc-fals: #E5484D;
+  --falc-enganyos: #E08A1E;
+  --falc-cert: #2E9E6E;
+  --falc-context: #5B74E8;
+  --falc-verificant: #6B6A66;
+
+  /* Verdicts — on top of video */
+  --falc-fals-video: #E5484D;
+  --falc-enganyos-video: #F0A23B;
+  --falc-cert-video: #35B37E;
+  --falc-overlay-glass: rgba(20, 20, 20, 0.90);
+  --falc-overlay-pill: rgba(20, 20, 20, 0.72);
+
+  /* Type */
+  --falc-font-display: "Ciutadella", system-ui, sans-serif;
+  --falc-font-ui: "Aribau Grotesk", system-ui, sans-serif;
+
+  /* Spacing */
+  --falc-space-1: 4px;
+  --falc-space-2: 8px;
+  --falc-space-3: 12px;
+  --falc-space-4: 16px;
+  --falc-space-6: 24px;
+  --falc-space-8: 32px;
+  --falc-space-12: 48px;
+
+  /* Radius */
+  --falc-radius-s: 8px;
+  --falc-radius-button: 10px;
+  --falc-radius-m: 14px;
+  --falc-radius-l: 20px;
+  --falc-radius-xl: 28px;
+  --falc-radius-pill: 999px;
+}
