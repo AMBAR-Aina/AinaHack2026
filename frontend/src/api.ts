@@ -15,6 +15,8 @@ const factCheckResponse = z.object({
   claims: z.array(claimSchema),
 });
 
+const transcriptionResponse = z.object({ text: z.string() });
+
 const storedFactCheckSchema = z.object({
   id: z.string(),
   input_text: z.string(),
@@ -198,6 +200,8 @@ export async function createFactCheck(
       text,
       engine: options.engine,
       use_rss_context: true,
+      fast: true,
+      fast_gate: true,
     }),
   });
   if (!response.ok) {
@@ -229,6 +233,23 @@ export async function createAudioFactCheck(
     throw new Error(`POST /v1/fact-checks/audio answered ${response.status}`);
   }
   return factCheckResponse.parse(await response.json());
+}
+
+export async function createTranscription(
+  media: Blob,
+  stt: SttKind,
+): Promise<string> {
+  const body = new FormData();
+  body.append("audio", media, "phrase");
+  const params = new URLSearchParams({ stt });
+  const response = await fetch(`/v1/transcriptions?${params.toString()}`, {
+    method: "POST",
+    body,
+  });
+  if (!response.ok) {
+    throw new Error(`POST /v1/transcriptions answered ${response.status}`);
+  }
+  return transcriptionResponse.parse(await response.json()).text;
 }
 
 export async function fetchRecentFactChecks(
