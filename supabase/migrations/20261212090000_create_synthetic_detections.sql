@@ -161,7 +161,7 @@ create policy "Analytics reader reads synthetic_detections"
     to analytics_reader
     using (true);
 
--- Runs one read-only statement as analytics_reader, at most 500 rows; the authenticator
+-- Runs one read-only statement as analytics_reader, at most 2000 rows; the authenticator
 -- session's statement_timeout (8s) bounds it. Only send SQL compiled from a typed spec, never
 -- raw LLM text: the session user can still set_config('role', ...) to any API role.
 create function public.run_analytics_query(query text)
@@ -177,7 +177,7 @@ begin
     set local transaction_read_only = on;
     execute format(
         'select coalesce(json_agg(row_to_json(limited)), ''[]''::json) '
-        'from (select * from (%s) as answer limit 500) as limited',
+        'from (select * from (%s) as answer limit 2000) as limited',
         query
     ) into result;
     return result;
