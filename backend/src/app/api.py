@@ -69,6 +69,8 @@ MIN_SCREEN_VISIBILITY = 0.25
 MIN_SCREEN_TEXT_CHARS = 20
 LIVE_KEEPALIVE_SECONDS = 2.0
 WS_POLICY_VIOLATION_CODE = 1008
+WS_INTERNAL_ERROR_CODE = 1011
+WS_MAX_REASON_CHARS = 120
 
 type EngineKind = Literal["openai", "bsc"]
 type SttKind = Literal["elevenlabs", "bsc-ca", "bsc"]
@@ -607,7 +609,15 @@ async def live_capture_socket(websocket: WebSocket) -> None:
     except WebSocketDisconnect:
         pass
     except LiveProtocolError as error:
-        await websocket.close(code=WS_POLICY_VIOLATION_CODE, reason=str(error))
+        await websocket.close(
+            code=WS_POLICY_VIOLATION_CODE,
+            reason=str(error)[:WS_MAX_REASON_CHARS],
+        )
+    except (FactCheckError, StorageError) as error:
+        await websocket.close(
+            code=WS_INTERNAL_ERROR_CODE,
+            reason=str(error)[:WS_MAX_REASON_CHARS],
+        )
     finally:
         keepalive_task.cancel()
         await asyncio.gather(keepalive_task, return_exceptions=True)

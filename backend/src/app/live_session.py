@@ -33,6 +33,7 @@ from .screen_classifier import has_frame_changed
 LOGGER = logging.getLogger(__name__)
 TOKEN_PATTERN = re.compile(r"[a-z0-9]{3,}")
 SAME_CONTENT_OVERLAP_THRESHOLD = 0.40
+MAX_CONSECUTIVE_CLASSIFIER_ERRORS = 3
 
 BINARY_HEADER_FORMAT = ">BQ"
 BINARY_HEADER_BYTES = 9
@@ -185,6 +186,7 @@ class LiveSession:
     last_sent_display: LiveDisplay = field(default_factory=HiddenDisplay)
     last_sent_source_app: str = ""
     last_sent_detected_text: str = ""
+    consecutive_classifier_errors: int = 0
     background_tasks: set[asyncio.Task[None]] = field(default_factory=set)
 
     def is_checkable_surface(self, screen_kind: LiveScreenKind) -> bool:
@@ -236,8 +238,21 @@ class LiveSession:
 
     async def handle_screenshot(self, jpeg_bytes: bytes) -> None:
         if has_frame_changed(self.last_jpeg, jpeg_bytes):
+            try:
+                classification = await asyncio.to_thread(self.services.classify_screen, jpeg_bytes)
+            except FactCheckError as error:
+                self.consecutive_classifier_errors += 1
+                LOGGER.warning(
+                    "Screen classification failed (%d/%d): %s",
+                    self.consecutive_classifier_errors,
+                    MAX_CONSECUTIVE_CLASSIFIER_ERRORS,
+                    error,
+                )
+                if self.consecutive_classifier_errors >= MAX_CONSECUTIVE_CLASSIFIER_ERRORS:
+                    raise
+                return
+            self.consecutive_classifier_errors = 0
             self.last_jpeg = jpeg_bytes
-            classification = await asyncio.to_thread(self.services.classify_screen, jpeg_bytes)
             await self.apply_classification(classification)
 
     async def apply_classification(self, classification: ScreenClassification) -> None:
