@@ -7,8 +7,8 @@
   display messages, reconnect with backoff.
 - VerdictOverlayService.kt: accessibility service that only hosts ReelPopup
   (TYPE_ACCESSIBILITY_OVERLAY); reads no screen content.
-- ReelPopup.kt: shows the last Display exactly; hides after 5 s without one. DisplayBridge.kt
-  links the two services.
+- ReelPopup.kt shows the last Display (verdict, claim, reason); LiveConnection hides it after
+  5 s silent. DisplayBridge.kt holds the live state for the popup, notification and live tab.
 - MainActivity.kt: sign-in (AuthClient.kt; SessionStore.kt keeps and refreshes the token), then
   Studio and live tabs; asks for accessibility, microphone and screen capture consent.
 - StudioPanel.kt: the creator taps record; DraftRecorder cuts the microphone at pauses, each phrase

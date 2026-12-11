@@ -94,6 +94,16 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/verdict_claim"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:maxWidth="260dp"
+                android:textColor="@color/white"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
                 android:id="@+id/verdict_reason"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
