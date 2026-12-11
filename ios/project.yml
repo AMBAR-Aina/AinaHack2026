@@ -19,15 +19,15 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ainahack.ambar
-        API_BASE_URL: "http://localhost:8000"
+        LIVE_URL: "ws://Llucs-MacBook-Pro.local:8000/v1/live"
     info:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Àmbar
         UILaunchScreen: {}
-        API_BASE_URL: $(API_BASE_URL)
+        LIVE_URL: $(LIVE_URL)
         NSSupportsLiveActivities: true
-        NSScreenCaptureUsageDescription: Àmbar analitza l’àudio que comparteixes per comprovar afirmacions.
+        NSScreenCaptureUsageDescription: Àmbar envia l’àudio i captures de la pantalla que comparteixes per comprovar afirmacions.
         NSLocalNetworkUsageDescription: Àmbar es connecta amb el servidor de verificació de la teva xarxa.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
