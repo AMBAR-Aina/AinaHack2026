@@ -135,8 +135,10 @@ struct AmbarApp: App {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Falç").font(.largeTitle.bold())
                 Text("Mode de verificació").font(.title2)
-                Text("S'envien l'àudio i captures de pantalla al servidor de verificació; no es desen. Pots aturar la captura en qualsevol moment.")
-                    .foregroundStyle(.secondary)
+                Text(
+                    "S'envien l'àudio i captures de pantalla al servidor de verificació; no es desen. Pots aturar la captura en qualsevol moment."
+                )
+                .foregroundStyle(.secondary)
                 Button(mode.phase == .idle ? "Inicia la verificació" : "Atura la verificació") {
                     if mode.phase == .idle {
                         mode.start()

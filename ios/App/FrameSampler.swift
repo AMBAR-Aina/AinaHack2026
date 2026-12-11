@@ -25,10 +25,14 @@ final class FrameSampler {
             throw SamplerError.missingImage
         }
         let image = CIImage(cvPixelBuffer: pixelBuffer)
-        guard let jpeg = context.jpegRepresentation(
-            of: image, colorSpace: colorSpace,
-            options: [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.6]
-        ) else { throw SamplerError.cannotEncode }
+        guard
+            let jpeg = context.jpegRepresentation(
+                of: image, colorSpace: colorSpace,
+                options: [
+                    CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.6
+                ]
+            )
+        else { throw SamplerError.cannotEncode }
         lastKeptMilliseconds = milliseconds
         hasKeptFrame = true
         return jpeg

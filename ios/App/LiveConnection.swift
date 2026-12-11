@@ -14,7 +14,8 @@ func liveMessage(kind: MediaKind, capturedAtMilliseconds: UInt64, payload: Data)
 
 final class LiveConnection: @unchecked Sendable {
     enum ConnectionError: LocalizedError {
-        case missingServer, invalidMessage(String)
+        case missingServer
+        case invalidMessage(String)
 
         var errorDescription: String? {
             switch self {
@@ -40,9 +41,10 @@ final class LiveConnection: @unchecked Sendable {
 
     init() throws {
         guard let value = Bundle.main.object(forInfoDictionaryKey: "LIVE_URL") as? String,
-              let url = URL(string: value),
-              let scheme = url.scheme, ["ws", "wss"].contains(scheme),
-              url.host != nil else { throw ConnectionError.missingServer }
+            let url = URL(string: value),
+            let scheme = url.scheme, ["ws", "wss"].contains(scheme),
+            url.host != nil
+        else { throw ConnectionError.missingServer }
         self.url = url
     }
 
@@ -55,7 +57,8 @@ final class LiveConnection: @unchecked Sendable {
     }
 
     func stop() {
-        let handles = lock.withLock { () -> (URLSessionWebSocketTask?, Task<Void, Never>?, Task<Void, Never>?, Task<Void, Never>?) in
+        let handles = lock.withLock {
+            () -> (URLSessionWebSocketTask?, Task<Void, Never>?, Task<Void, Never>?, Task<Void, Never>?) in
             stopped = true
             let current = (task, receiveTask, watchdogTask, reconnectTask)
             task = nil
@@ -162,7 +165,8 @@ final class LiveConnection: @unchecked Sendable {
 
     private func decode(_ text: String) throws -> DisplayState {
         guard let wire = try? JSONDecoder().decode(DisplayWire.self, from: Data(text.utf8)),
-              wire.type == "display" else {
+            wire.type == "display"
+        else {
             throw ConnectionError.invalidMessage(text.prefix(80).description)
         }
         switch wire.state {
@@ -170,7 +174,8 @@ final class LiveConnection: @unchecked Sendable {
         case "listening": return .listening
         case "verdict":
             guard let raw = wire.verdict, let verdict = Verdict(rawValue: raw),
-                  let claim = wire.claim, let reason = wire.reason else {
+                let claim = wire.claim, let reason = wire.reason
+            else {
                 throw ConnectionError.invalidMessage(text.prefix(80).description)
             }
             return .verdict(verdict, claim: claim, reason: reason)
