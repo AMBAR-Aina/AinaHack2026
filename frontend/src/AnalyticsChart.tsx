@@ -181,7 +181,7 @@ export function AnalyticsChart({ panel }: { panel: AnalyticsPanel }) {
   const metric = panel.query.metric;
   return (
     <article className="card space-y-3 p-5">
-      <h3 className="text-[15px] font-bold leading-snug">
+      <h3 className="text-[14px] font-bold leading-snug">
         {panel.query.title}
       </h3>
       <PanelPlot panel={panel} />

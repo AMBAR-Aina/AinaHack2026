@@ -71,12 +71,12 @@ export function SignIn({
       <div>
         <p className="eyebrow">Falç Studio</p>
         <h1
-          className="mt-3 font-display text-[28px]/[32px] font-bold tracking-[-0.8px]"
+          className="mt-3 font-display text-[24px]/[28px] font-bold tracking-[-0.6px]"
           id="sign-in-heading"
         >
           {mode === "sign-in" ? "Entra." : "Crea un compte."}
         </h1>
-        <p className="mt-3 text-[15px]/[22px] text-grey">
+        <p className="mt-3 text-[14px]/[20px] text-grey">
           Accedeix a Studio, al widget en directe i al tauler d'anàlisi.
         </p>
       </div>
@@ -94,7 +94,7 @@ export function SignIn({
         </label>
         <input
           autoComplete="email"
-          className="w-full rounded-[14px] border border-line bg-paper p-3 text-[15px] focus:border-ampolla-2"
+          className="w-full rounded-[14px] border border-line bg-paper p-3 text-[14px] focus:border-ampolla-2"
           id="email"
           onChange={(event) => setEmail(event.target.value)}
           required
@@ -108,7 +108,7 @@ export function SignIn({
           autoComplete={
             mode === "sign-in" ? "current-password" : "new-password"
           }
-          className="w-full rounded-[14px] border border-line bg-paper p-3 text-[15px] focus:border-ampolla-2"
+          className="w-full rounded-[14px] border border-line bg-paper p-3 text-[14px] focus:border-ampolla-2"
           id="password"
           minLength={mode === "sign-up" ? 6 : 1}
           onChange={(event) => setPassword(event.target.value)}

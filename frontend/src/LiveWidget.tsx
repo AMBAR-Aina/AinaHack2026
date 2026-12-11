@@ -593,7 +593,7 @@ export function LiveWidget({ accessToken }: { accessToken: string }) {
                     className="relative mb-auto h-12 w-auto"
                     src={symbolOnDarkUrl}
                   />
-                  <p className="relative max-w-md font-display text-[22px]/[26px] font-bold tracking-[-0.5px] text-white sm:text-[26px]/[30px]">
+                  <p className="relative max-w-md font-display text-[19px]/[24px] font-bold tracking-[-0.4px] text-white sm:text-[22px]/[26px]">
                     Comparteix una pestanya amb notícies, X/Twitter o un vídeo.
                   </p>
                   <p className="relative mt-2 max-w-md text-sm text-white/70">
@@ -639,16 +639,16 @@ export function LiveWidget({ accessToken }: { accessToken: string }) {
               {display.state === "verdict" ? (
                 <div className="space-y-2.5">
                   <VerdictChip verdict={display.verdict} />
-                  <p className="text-[16px]/[24px] font-bold">
+                  <p className="text-[15px]/[22px] font-bold">
                     {display.claim}
                   </p>
-                  <p className="text-[15px]/[22px] text-grey">
+                  <p className="text-[14px]/[20px] text-grey">
                     {display.reason}
                   </p>
                 </div>
               ) : display.state === "listening" ? (
                 <div className="space-y-2">
-                  <p className="text-[15px] font-bold">
+                  <p className="text-[14px] font-bold">
                     Escoltant {display.source_app || "el contingut visible"}…
                   </p>
                   <p className="text-[13px]/[19px] text-grey">
@@ -666,7 +666,7 @@ export function LiveWidget({ accessToken }: { accessToken: string }) {
                 </div>
               ) : (
                 <div className="space-y-2">
-                  <p className="text-[15px] font-bold">En repòs</p>
+                  <p className="text-[14px] font-bold">En repòs</p>
                   <p className="text-[13px]/[19px] text-grey">
                     Quan obris X/Twitter, 3Cat, YouTube o Reels, el widget
                     identificarà l'app automàticament. Els xats privats

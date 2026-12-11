@@ -79,7 +79,7 @@ function ClaimCard({ claim }: { claim: FactCheck["claims"][number] }) {
       <summary className="flex list-none items-start gap-4 p-5 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1 space-y-3">
           <VerdictChip verdict={claim.verdict} />
-          <span className="block text-[16px]/[24px] font-bold">
+          <span className="block text-[15px]/[22px] font-bold">
             {claim.text}
           </span>
         </span>
@@ -88,7 +88,7 @@ function ClaimCard({ claim }: { claim: FactCheck["claims"][number] }) {
           className="mt-0.5 size-5 shrink-0 text-grey transition-transform group-open:rotate-180"
         />
       </summary>
-      <div className="space-y-4 border-t border-line px-5 pt-4 pb-5 text-[15px]/[22px]">
+      <div className="space-y-4 border-t border-line px-5 pt-4 pb-5 text-[14px]/[20px]">
         <p>{claim.reason}</p>
         {claim.suggested_rewrite && (
           <div className="rounded-[14px] bg-salvia/60 p-4">
@@ -313,7 +313,7 @@ export function Studio({
               El teu guió
             </label>
             <textarea
-              className="min-h-40 w-full resize-y rounded-[14px] border border-line bg-paper p-4 text-[15px]/[22px] placeholder:text-grey focus:border-ampolla-2"
+              className="min-h-40 w-full resize-y rounded-[14px] border border-line bg-paper p-4 text-[14px]/[20px] placeholder:text-grey focus:border-ampolla-2"
               id="script"
               onChange={(event) => setScript(event.target.value)}
               placeholder="Escriu o enganxa el teu text…"
@@ -448,7 +448,7 @@ export function Studio({
                 />
                 <div className="space-y-2">
                   <VerdictChip verdict="checking" />
-                  <p className="text-[15px]/[22px] text-grey">
+                  <p className="text-[14px]/[20px] text-grey">
                     Cercant fonts i comprovant afirmacions amb{" "}
                     {engineLabel[engine]}.
                   </p>
@@ -471,7 +471,7 @@ export function Studio({
               <section aria-labelledby="claims-heading" className="space-y-4">
                 <div className="flex items-baseline justify-between gap-3">
                   <h2
-                    className="font-display text-[22px]/[26px] font-bold tracking-[-0.5px]"
+                    className="font-display text-[19px]/[24px] font-bold tracking-[-0.4px]"
                     id="claims-heading"
                   >
                     Afirmacions
@@ -481,7 +481,7 @@ export function Studio({
                   </span>
                 </div>
                 {factCheck.data.claims.length === 0 && (
-                  <p className="card p-5 text-[15px] text-grey">
+                  <p className="card p-5 text-[14px] text-grey">
                     No s'han trobat afirmacions verificables.
                   </p>
                 )}

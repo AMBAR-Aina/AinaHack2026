@@ -152,7 +152,7 @@ function Nav() {
         <img alt="Falç" className="h-10 w-auto" src={wordmarkOnLight} />
       </a>
       <nav aria-label="Principal" className="ml-auto hidden md:block">
-        <ul className="flex items-center gap-8 text-[15px]">
+        <ul className="flex items-center gap-8 text-[14px]">
           {copy.nav.links.map((label, index) => (
             <li key={label}>
               <a className="hover:text-ampolla-2" href={navTargets[index]}>
@@ -190,19 +190,19 @@ function Hero() {
           className="relative flex items-end gap-2 pt-9 pb-7 md:gap-4"
           id="hero-title"
         >
-          <span className="font-display text-[clamp(60px,9vw,128px)] leading-[0.82] font-bold tracking-[-0.045em] whitespace-nowrap">
+          <span className="font-display text-[clamp(52px,7.8vw,112px)] leading-[0.82] font-bold tracking-[-0.045em] whitespace-nowrap">
             {hero.headline}
           </span>
           <img
             alt="?"
-            className="mb-[0.5%] h-[clamp(44px,6.65vw,94px)] w-auto"
+            className="mb-[0.5%] h-[clamp(38px,5.75vw,82px)] w-auto"
             src={questionMarkBold}
           />
         </h1>
-        <p className="relative max-w-[900px] font-display text-[22px] leading-[1.15] font-bold tracking-[-0.5px] md:text-[26px] md:tracking-[-0.7px]">
+        <p className="relative max-w-[900px] font-display text-[19px] leading-[1.2] font-bold tracking-[-0.5px] md:text-[22px] md:tracking-[-0.5px]">
           {hero.slogan}
         </p>
-        <p className="relative mt-4 max-w-[520px] text-[17px] leading-[26px] text-grey">
+        <p className="relative mt-4 max-w-[520px] text-[15px] leading-[23px] text-grey">
           {hero.sub}
         </p>
         <div className="relative mt-6 flex flex-wrap justify-center gap-3">
@@ -326,9 +326,9 @@ function Stats() {
             key={stat.value}
             style={delayStyle(index * statStaggerMs)}
           >
-            <dt className="order-2 text-[15px] text-white/70">{stat.label}</dt>
+            <dt className="order-2 text-[14px] text-white/70">{stat.label}</dt>
             <dd
-              className={`order-1 font-display text-[30px] font-bold tracking-[-1px] md:text-[38px] ${stat.accent ? "text-fusta-light" : "text-white"}`}
+              className={`order-1 font-display text-[26px] font-bold tracking-[-0.8px] md:text-[32px] ${stat.accent ? "text-fusta-light" : "text-white"}`}
             >
               <CountUpValue
                 delayMs={index * statStaggerMs}
@@ -411,10 +411,10 @@ function HowItWorks() {
               <p className="text-[13px] font-bold tracking-[1.5px] text-fusta">
                 {step.number}
               </p>
-              <h3 className="font-display text-[22px] font-bold tracking-[-0.5px]">
+              <h3 className="font-display text-[19px] font-bold tracking-[-0.4px]">
                 {step.title}
               </h3>
-              <p className="text-[15px] leading-[22px] text-grey">
+              <p className="text-[14px] leading-[20px] text-grey">
                 {step.text}
               </p>
             </div>
@@ -449,7 +449,7 @@ function Verdicts() {
             onDark
             title={verdicts.title}
           />
-          <p className="text-lg leading-[27px] text-white/75">
+          <p className="text-base leading-[24px] text-white/75">
             {verdicts.text}
           </p>
         </div>
@@ -494,10 +494,10 @@ function FactBase() {
       <div className="grid gap-5 md:grid-cols-2">
         <article className="flex flex-col gap-5 rounded-panel border border-line bg-white p-8">
           <Database aria-hidden="true" className="text-ampolla" size={28} />
-          <h3 className="font-display text-[22px] font-bold tracking-[-0.5px]">
+          <h3 className="font-display text-[19px] font-bold tracking-[-0.4px]">
             {base.title}
           </h3>
-          <p className="text-[15px] leading-[22px] text-grey">{base.text}</p>
+          <p className="text-[14px] leading-[20px] text-grey">{base.text}</p>
           <ul className="flex flex-col gap-2.5">
             {base.sources.map((source) => (
               <SourceRow
@@ -511,15 +511,15 @@ function FactBase() {
         </article>
         <article className="flex flex-col gap-5 rounded-panel bg-ampolla p-8 text-white">
           <Search aria-hidden="true" className="text-fusta-light" size={28} />
-          <h3 className="font-display text-[22px] font-bold tracking-[-0.5px]">
+          <h3 className="font-display text-[19px] font-bold tracking-[-0.4px]">
             {search.title}
           </h3>
-          <p className="text-[15px] leading-[22px] text-white/75">
+          <p className="text-[14px] leading-[20px] text-white/75">
             {search.text}
           </p>
           <div className="flex items-center gap-3 rounded-xl bg-white p-2 pl-4 text-ink">
             <Link aria-hidden="true" className="shrink-0 text-grey" size={18} />
-            <p className="min-w-0 flex-1 truncate text-[15px] text-grey">
+            <p className="min-w-0 flex-1 truncate text-[14px] text-grey">
               {search.placeholder}
             </p>
             <ButtonLink href={studioPath} icon={ScanSearch} tone="primary">
@@ -535,7 +535,7 @@ function FactBase() {
               />
               <p className="text-[13px] text-white/60">{search.result.meta}</p>
             </div>
-            <p className="text-[15px] leading-[22px]">{search.result.text}</p>
+            <p className="text-[14px] leading-[20px]">{search.result.text}</p>
           </div>
         </article>
       </div>
@@ -659,7 +659,7 @@ function DesktopWindow() {
                   verdict={detail.verdict}
                 />
               )}
-              <p className="font-display text-xl font-bold tracking-[-0.4px]">
+              <p className="font-display text-base font-bold tracking-[-0.4px]">
                 La xifra del 40% és inventada
               </p>
               <div className="flex flex-col gap-1 rounded-xl bg-paper p-4">
@@ -734,7 +734,7 @@ function Faq() {
     >
       <div className="flex flex-col gap-6 lg:w-[420px] lg:shrink-0">
         <SectionHeader eyebrow={faq.eyebrow} id="preguntes" title={faq.title} />
-        <p className="text-lg leading-[27px] text-grey">{faq.text}</p>
+        <p className="text-base leading-[24px] text-grey">{faq.text}</p>
       </div>
       <ul className="flex-1 border-t border-line">
         {faq.items.map((item) => (
@@ -789,7 +789,7 @@ function FinalCta() {
       >
         <img alt="" className="h-20 w-auto" src={symbolOnLight} />
         <h2
-          className="max-w-[640px] font-display text-[30px] leading-[1.06] font-bold tracking-[-1px] md:text-[42px] md:tracking-[-1.4px]"
+          className="max-w-[640px] font-display text-[26px] leading-[1.08] font-bold tracking-[-0.8px] md:text-[34px] md:tracking-[-1.1px]"
           id="descarrega"
         >
           {finalCta.title}
@@ -826,7 +826,7 @@ function Footer() {
               className="h-14 w-auto self-start"
               src={wordmarkOnDark}
             />
-            <p className="text-[15px] text-white/70">{footer.tagline}</p>
+            <p className="text-[14px] text-white/70">{footer.tagline}</p>
           </div>
           <div className="grid grid-cols-2 gap-10 sm:grid-cols-3 lg:gap-20">
             {footer.columns.map((column) => (
@@ -834,7 +834,7 @@ function Footer() {
                 <p className="text-[13px] font-bold tracking-[1.5px] text-fusta-light uppercase">
                   {column.title}
                 </p>
-                <ul className="flex flex-col gap-2 text-[15px] text-white/80">
+                <ul className="flex flex-col gap-2 text-[14px] text-white/80">
                   {column.links.map((link) => {
                     const href = footerLinkTargets[link];
                     return (
