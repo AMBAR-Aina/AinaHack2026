@@ -1,0 +1,33 @@
+backend/src/app/application.py
+  s_1be8a0897d1410::t_c04d3d620ee4eb 4-17,20,61-62,66,70-98
+  s_1be8a0897d1410::t_6317fac2bc0e07 63-65,67-69
+backend/src/app/openai_analytics_planner.py
+  s_1be8a0897d1410::t_93d64e6046104d 1-157
+backend/src/app/db.py
+  s_1be8a0897d1410::t_27d8aee4c8bf1e 302
+  s_1be8a0897d1410::t_1dec513c5e2ce5 8-11,18,77-93,295-301,303-315,317,319-362
+  s_1be8a0897d1410::t_6317fac2bc0e07 316
+  s_1be8a0897d1410::t_96eb46a953d78e 318
+backend/src/app/api.py
+  s_1be8a0897d1410::t_6317fac2bc0e07 28-30,51,56-59,64,91,171-178,535-539,699-747
+backend/src/app/domain.py
+  s_1be8a0897d1410::t_27d8aee4c8bf1e 237-243
+  s_1be8a0897d1410::t_542fe8cd4cc749 180-236,244-251,258-303,308-309,313,317-319,323-325,329-330,334-336,340-343,347-350
+  s_1be8a0897d1410::t_0c1012427c7ac9 252-257,304-307,310-312,314-316,320-322,326-328,331-333,337-339,344-346
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "80912a70c6f495250bea16417ce23e212dac3d82",
+  "prompts": {},
+  "sessions": {
+    "s_1be8a0897d1410": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4ce856f6-d361-4fbe-866d-d1c3ebd1c50c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Laia MP <laiamogasp@gmail.com>"
+    }
+  }
+}
