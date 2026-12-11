@@ -1,7 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 
-const healthResponse = z.object({ status: z.literal("ok") });
 const factCheckResponse = z.object({
   claims: z.array(
     z.object({
@@ -14,20 +12,7 @@ const factCheckResponse = z.object({
   ),
 });
 
-export type Health = z.infer<typeof healthResponse>;
 export type FactCheck = z.infer<typeof factCheckResponse>;
-
-async function fetchHealth(): Promise<Health> {
-  const response = await fetch("/v1/health");
-  if (!response.ok) {
-    throw new Error(`GET /v1/health answered ${response.status}`);
-  }
-  return healthResponse.parse(await response.json());
-}
-
-export function useHealth() {
-  return useQuery({ queryKey: ["health"], queryFn: fetchHealth });
-}
 
 export async function createFactCheck(text: string): Promise<FactCheck> {
   const response = await fetch("/v1/fact-checks", {
@@ -37,6 +22,19 @@ export async function createFactCheck(text: string): Promise<FactCheck> {
   });
   if (!response.ok) {
     throw new Error(`POST /v1/fact-checks answered ${response.status}`);
+  }
+  return factCheckResponse.parse(await response.json());
+}
+
+export async function createAudioFactCheck(audio: Blob): Promise<FactCheck> {
+  const body = new FormData();
+  body.append("audio", audio, "recording");
+  const response = await fetch("/v1/fact-checks/audio", {
+    method: "POST",
+    body,
+  });
+  if (!response.ok) {
+    throw new Error(`POST /v1/fact-checks/audio answered ${response.status}`);
   }
   return factCheckResponse.parse(await response.json());
 }
