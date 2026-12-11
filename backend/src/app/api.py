@@ -30,7 +30,13 @@ from .bsc_client import (
     rerank_texts,
     transcribe_with_bsc,
 )
-from .db import SupabaseConfig, list_fact_checks, save_fact_check
+from .db import (
+    SupabaseConfig,
+    get_cached_live_verdict,
+    list_fact_checks,
+    save_cached_live_verdict,
+    save_fact_check,
+)
 from .domain import (
     AudioRecording,
     EvidenceLink,
@@ -49,6 +55,7 @@ from .domain import (
     SourceKind,
     StorageError,
     StoredFactCheck,
+    VerdictDisplay,
 )
 from .elevenlabs_transcription import transcribe_with_elevenlabs
 from .live_session import (
@@ -69,6 +76,8 @@ RSS_CONTEXT_LIMIT = 4
 MIN_SCREEN_VISIBILITY = 0.25
 MIN_SCREEN_TEXT_CHARS = 20
 LIVE_KEEPALIVE_SECONDS = 2.0
+LIVE_VERDICT_CACHE_TTL = timedelta(minutes=30)
+LIVE_VERDICT_CACHE_MAX_ITEMS = 256
 WS_POLICY_VIOLATION_CODE = 1008
 WS_INTERNAL_ERROR_CODE = 1011
 WS_MAX_REASON_CHARS = 120
@@ -86,6 +95,7 @@ class FactCheckRequest(BaseModel):
     engine: EngineKind = "openai"
     fast_gate: bool = False
     use_rss_context: bool = True
+    fast: bool = False
 
 
 class AudioCheckOptions(BaseModel):
@@ -152,14 +162,39 @@ class NewsCache:
 
 
 _NEWS_CACHE: list[NewsCache] = []
+_LIVE_VERDICT_CACHE: dict[str, tuple[datetime, VerdictDisplay]] = {}
+
+
+def get_warm_news_articles(now: datetime) -> tuple[NewsArticle, ...]:
+    if _NEWS_CACHE and now - _NEWS_CACHE[0].fetched_at < RSS_CACHE_TTL:
+        return _NEWS_CACHE[0].articles
+    return ()
 
 
 def get_cached_news_articles(now: datetime) -> tuple[NewsArticle, ...]:
-    if _NEWS_CACHE and now - _NEWS_CACHE[0].fetched_at < RSS_CACHE_TTL:
-        return _NEWS_CACHE[0].articles
+    warm = get_warm_news_articles(now)
+    if warm:
+        return warm
     articles = fetch_news_articles()
     _NEWS_CACHE[:] = [NewsCache(fetched_at=now, articles=articles)]
     return articles
+
+
+def get_memory_live_verdict(reel_identity: str, now: datetime) -> VerdictDisplay | None:
+    entry = _LIVE_VERDICT_CACHE.get(reel_identity)
+    if entry is not None:
+        cached_at, display = entry
+        if now - cached_at < LIVE_VERDICT_CACHE_TTL:
+            return display
+        _LIVE_VERDICT_CACHE.pop(reel_identity, None)
+    return None
+
+
+def put_memory_live_verdict(reel_identity: str, display: VerdictDisplay, now: datetime) -> None:
+    if len(_LIVE_VERDICT_CACHE) >= LIVE_VERDICT_CACHE_MAX_ITEMS:
+        oldest_key = min(_LIVE_VERDICT_CACHE, key=lambda key: _LIVE_VERDICT_CACHE[key][0])
+        _LIVE_VERDICT_CACHE.pop(oldest_key, None)
+    _LIVE_VERDICT_CACHE[reel_identity] = (now, display)
 
 
 @cache
@@ -245,6 +280,7 @@ def build_fact_checker(
     engine: EngineKind,
     fast_gate: bool,
     use_rss_context: bool,
+    fast: bool = False,
 ) -> Callable[[str], FactCheck]:
     if engine == "bsc":
         bsc_config = get_bsc_config(settings)
@@ -276,8 +312,16 @@ def build_fact_checker(
         extra_evidence: tuple[EvidenceLink, ...] = ()
         extra_context = ""
         if use_rss_context:
-            articles = get_cached_news_articles(datetime.now(UTC))
-            matched = select_rss_articles(text, articles, settings)
+            if fast:
+                warm_articles = get_warm_news_articles(datetime.now(UTC))
+                matched = select_relevant_articles_by_keywords(
+                    text,
+                    warm_articles,
+                    limit=RSS_CONTEXT_LIMIT,
+                )
+            else:
+                articles = get_cached_news_articles(datetime.now(UTC))
+                matched = select_rss_articles(text, articles, settings)
             if matched:
                 extra_evidence, extra_context = format_rss_context(matched)
         return check_with_openai(
@@ -285,6 +329,7 @@ def build_fact_checker(
             api_key=openai_key,
             extra_evidence=extra_evidence,
             extra_context=extra_context,
+            fast=fast,
         )
 
     return run_openai
@@ -381,6 +426,7 @@ def create_fact_check(
         engine=request.engine,
         fast_gate=request.fast_gate,
         use_rss_context=request.use_rss_context,
+        fast=request.fast,
     )
     service_role_key = settings.supabase_service_role_key.get_secret_value()
     if settings.supabase_url and service_role_key:
@@ -533,13 +579,21 @@ def build_live_services(
 ) -> LiveSessionServices:
     bsc_key = settings.bsc_api_key.get_secret_value()
     bsc_config = BscConfig(base_url=settings.bsc_api_base_url, api_key=bsc_key) if bsc_key else None
-    stt_kind: SttKind = "bsc-ca" if bsc_config is not None else "elevenlabs"
+    has_elevenlabs = bool(settings.elevenlabs_api_key.get_secret_value())
+    stt_kind: SttKind = "elevenlabs" if has_elevenlabs else "bsc"
     transcribe = build_transcriber(settings, stt=stt_kind, language_code="")
     fact_checker = build_fact_checker(
         settings,
         engine="openai",
         fast_gate=False,
         use_rss_context=True,
+        fast=True,
+    )
+    service_role_key = settings.supabase_service_role_key.get_secret_value()
+    supabase_config = (
+        SupabaseConfig(url=settings.supabase_url, service_role_key=service_role_key)
+        if settings.supabase_url and service_role_key
+        else None
     )
 
     def has_checkable_claim(text: str) -> bool:
@@ -547,20 +601,41 @@ def build_live_services(
             return has_verifiable_claim(text, config=bsc_config)
         return True
 
-    def check_and_maybe_store(text: str) -> FactCheck:
-        service_role_key = settings.supabase_service_role_key.get_secret_value()
-        if settings.supabase_url and service_role_key:
-            config = SupabaseConfig(
-                url=settings.supabase_url,
-                service_role_key=service_role_key,
-            )
-            return check_and_store_facts(
-                text,
-                SourceKind.AUDIO,
-                fact_checker,
-                make_store(config),
-            )
+    def check_live_text(text: str) -> FactCheck:
         return check_facts(text, fact_checker)
+
+    def load_cached_verdict(reel_identity: str) -> VerdictDisplay | None:
+        now = datetime.now(UTC)
+        cached = get_memory_live_verdict(reel_identity, now)
+        if cached is not None:
+            return cached
+        if supabase_config is not None:
+            stored = get_cached_live_verdict(supabase_config, reel_identity=reel_identity)
+            if stored is not None:
+                put_memory_live_verdict(reel_identity, stored, now)
+                return stored
+        return None
+
+    def store_cached_verdict(reel_identity: str, display: VerdictDisplay) -> None:
+        now = datetime.now(UTC)
+        put_memory_live_verdict(reel_identity, display, now)
+        if supabase_config is not None:
+            save_cached_live_verdict(
+                supabase_config,
+                reel_identity=reel_identity,
+                display=display,
+                now=now,
+            )
+
+    def persist_fact_check(text: str, fact_check: FactCheck) -> None:
+        if supabase_config is not None:
+            save_fact_check(
+                supabase_config,
+                input_text=text,
+                source_kind=SourceKind.AUDIO,
+                fact_check=fact_check,
+                now=datetime.now(UTC),
+            )
 
     send_lock = asyncio.Lock()
 
@@ -585,7 +660,10 @@ def build_live_services(
         classify_screen=build_screen_classifier(settings),
         transcribe_audio=transcribe,
         has_checkable_claim=has_checkable_claim,
-        check_text=check_and_maybe_store,
+        check_text=check_live_text,
+        load_cached_verdict=load_cached_verdict,
+        store_cached_verdict=store_cached_verdict,
+        persist_fact_check=persist_fact_check,
         send_display=send_display,
     )
 
@@ -637,13 +715,26 @@ async def live_capture_socket(websocket: WebSocket) -> None:
             await asyncio.sleep(LIVE_KEEPALIVE_SECONDS)
             await session.send_keepalive()
 
-    keepalive_task = asyncio.create_task(keepalive_loop())
-    try:
+    async def receive_loop() -> None:
         while True:
             frame = await receive_live_binary_frame(websocket)
             if frame is None:
                 break
             await session.handle_frame(frame)
+
+    keepalive_task = asyncio.create_task(keepalive_loop())
+    screenshot_task = asyncio.create_task(session.run_screenshot_worker())
+    receive_task = asyncio.create_task(receive_loop())
+    try:
+        done, pending = await asyncio.wait(
+            {receive_task, screenshot_task},
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+        for task in done:
+            task.result()
     except WebSocketDisconnect:
         pass
     except LiveProtocolError as error:
@@ -657,8 +748,9 @@ async def live_capture_socket(websocket: WebSocket) -> None:
             reason=str(error)[:WS_MAX_REASON_CHARS],
         )
     finally:
-        keepalive_task.cancel()
-        await asyncio.gather(keepalive_task, return_exceptions=True)
+        for task in (keepalive_task, screenshot_task, receive_task):
+            task.cancel()
+        await asyncio.gather(keepalive_task, screenshot_task, receive_task, return_exceptions=True)
         await session.close()
 
 
