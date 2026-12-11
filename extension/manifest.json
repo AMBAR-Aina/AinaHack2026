@@ -1,14 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Falç · Verificador en directe",
-  "description": "Abans de creure-t'ho, passa-ho per la falç. Marca afirmacions falses o enganyoses a X i explica per què amb fonts.",
-  "version": "0.1.0",
+  "description": "Abans de creure-t'ho, passa-ho per la falç. Etiqueta cada tuit a X en català i talla les afirmacions falses amb fonts.",
+  "version": "0.2.0",
   "icons": {
     "48": "icons/icon-48.png",
     "144": "icons/icon-144.png"
   },
   "permissions": ["storage"],
-  "host_permissions": ["https://ainahack2026.vercel.app/*"],
+  "host_permissions": ["https://fals.cat/*", "https://ainahack2026.vercel.app/*"],
   "background": {
     "service_worker": "background.js"
   },
