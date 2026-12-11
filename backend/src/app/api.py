@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import cache
@@ -9,6 +9,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, UploadFile,
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from starlette.responses import Response
 from starlette.websockets import WebSocketDisconnect
 
 from .application import (
@@ -315,6 +316,18 @@ def read_media(upload: UploadFile) -> AudioRecording:
 
 
 app = FastAPI(title="AinaHack2026")
+
+
+@app.middleware("http")
+async def disable_html_cache(
+    request: Request,
+    call_next: Callable[[Request], Awaitable[Response]],
+) -> Response:
+    response = await call_next(request)
+    content_type = response.headers.get("content-type", "")
+    if "text/html" in content_type:
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.exception_handler(FactCheckError)
