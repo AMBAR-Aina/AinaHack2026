@@ -18,7 +18,7 @@ From the repository root, copy `.env.example` to the gitignored `.env` and fill 
 
 ## iOS
 
-On a Mac, run `brew install xcodegen`, then `cd ios && xcodegen generate`. Open `Fals.xcodeproj` in Xcode 27 (the signing team is preset) and run `Fals` on a physical iPhone with iOS 27. Teammates can instead install the app, Falç, via TestFlight (link to come) or the GitHub release IPA.
+On a Mac, run `brew install xcodegen`, then `cd ios && xcodegen generate`. Open `Fals.xcodeproj` in Xcode 27 (the signing team is preset) and run `Fals` on a physical iPhone with iOS 27. Teammates can instead install the app, Falç, via [TestFlight](https://testflight.apple.com/join/x5Rkqh9f) or the GitHub release IPA.
 
 For a local demo, configure `.env` as above and run `UVICORN_HOST=0.0.0.0 make dev-api` from the repository root. Set the app target's `LIVE_URL` to `ws://<your-Mac-LAN-IP>:8000/v1/live` and put both devices on the same Wi-Fi. `localhost` on the phone is the phone itself. Allow Local Network access when prompted.
 
