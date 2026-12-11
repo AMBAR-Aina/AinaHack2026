@@ -14,7 +14,7 @@ targets:
     platform: iOS
     sources:
       - path: App
-        excludes: [Info.plist, Ambar.entitlements]
+        excludes: [Info.plist]
       - Shared
     settings:
       base:
@@ -32,10 +32,6 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         UIBackgroundModes: [screen-capture, audio]
-    entitlements:
-      path: App/Ambar.entitlements
-      properties:
-        com.apple.developer.screen-recording: true
     dependencies:
       - target: AmbarWidget
         embed: true
