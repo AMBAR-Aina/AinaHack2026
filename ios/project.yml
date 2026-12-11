@@ -19,7 +19,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ainahack.ambar
-        LIVE_URL: "ws://Llucs-MacBook-Pro.local:8000/v1/live"
+        LIVE_URL: "wss://ainahack2026.vercel.app/v1/live"
     info:
       path: App/Info.plist
       properties:
