@@ -705,7 +705,8 @@ class LiveSession:
             transcript = await asyncio.to_thread(self.services.transcribe_audio, wav_recording)
         parts = [part.strip() for part in (visible_text, transcript) if part.strip()]
         combined_text = "\n".join(parts)
-        if combined_text and reel_id not in self.verdict_cache:
+        is_heard = bool(transcript.strip()) or self.platform == LivePlatform.WEB
+        if is_heard and combined_text and reel_id not in self.verdict_cache:
             triage = await asyncio.to_thread(
                 self.services.triage_claim,
                 combined_text,
