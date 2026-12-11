@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ca">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Falç</title>
+    <style>
+      body {
+        width: 280px;
+        margin: 0;
+        padding: 16px;
+        background: #f6f5f1;
+        color: #141414;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+      .head img {
+        width: 34px;
+        height: 34px;
+        border-radius: 8px;
+      }
+      .title {
+        font-size: 17px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        margin: 0;
+      }
+      .tagline {
+        font-size: 11.5px;
+        color: #6b6a66;
+        margin: 2px 0 0;
+      }
+      .card {
+        background: #efeee9;
+        border: 1px solid #e2e0da;
+        border-radius: 12px;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      select {
+        width: 100%;
+        margin-top: 6px;
+        padding: 7px 8px;
+        border-radius: 8px;
+        border: 1px solid #e2e0da;
+        background: #ffffff;
+        color: #141414;
+        font-size: 12.5px;
+      }
+      .btn {
+        display: block;
+        margin-top: 12px;
+        padding: 9px 12px;
+        border-radius: 10px;
+        background: #173f33;
+        color: #f6f5f1;
+        text-align: center;
+        text-decoration: none;
+        font-size: 13px;
+        font-weight: 700;
+      }
+      .btn:hover {
+        background: #2f6b55;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="head">
+      <img src="icons/icon-48.png" alt="Falç" />
+      <div>
+        <h1 class="title">Falç</h1>
+        <p class="tagline">Abans de creure-t'ho, passa-ho per la falç.</p>
+      </div>
+    </div>
+    <div class="card">
+      <label class="row">
+        <span>Actiu a X / Twitter</span>
+        <input id="enabled-toggle" type="checkbox" checked />
+      </label>
+      <div>
+        <div class="row"><span>Motor de verificació</span></div>
+        <select id="engine-select">
+          <option value="openai">Ràpid · OpenAI + 3Cat RSS</option>
+          <option value="bsc">BSC AINA (sobirà)</option>
+        </select>
+      </div>
+    </div>
+    <a class="btn" href="https://ainahack2026.vercel.app" target="_blank" rel="noopener noreferrer">
+      Obrir Falç Studio ↗
+    </a>
+    <script src="popup.js"></script>
+  </body>
+</html>
