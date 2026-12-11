@@ -18,8 +18,8 @@ KEEPALIVE_EXPIRY_SECONDS = 60.0
 HTTP_CLIENT = httpx.Client(
     timeout=httpx.Timeout(REQUEST_TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS),
     limits=httpx.Limits(
-        max_connections=10,
-        max_keepalive_connections=5,
+        max_connections=20,
+        max_keepalive_connections=15,
         keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS,
     ),
     follow_redirects=True,
@@ -70,8 +70,20 @@ class NewsArticle:
 
 
 DEFAULT_FEEDS: tuple[NewsFeed, ...] = (
+    NewsFeed(name="Verificat", url="https://www.verificat.cat/feed/"),
     NewsFeed(name="3CatInfo", url="https://api.3cat.cat/noticies?_format=rss&items_pagina=15"),
     NewsFeed(name="VilaWeb", url="https://www.vilaweb.cat/feed/"),
+    NewsFeed(name="Ara", url="https://www.ara.cat/rss/"),
+    NewsFeed(name="El Punt Avui", url="https://www.elpuntavui.cat/nacional.feed?type=rss"),
+    NewsFeed(name="NacióDigital", url="https://www.naciodigital.cat/rss"),
+    NewsFeed(name="betevé", url="https://beteve.cat/feed/"),
+    NewsFeed(name="El Periódico", url="https://www.elperiodico.cat/ca/rss/rss_portada.xml"),
+    NewsFeed(name="EFE Verifica", url="https://verifica.efe.com/feed/"),
+    NewsFeed(name="Maldita.es", url="https://maldita.es/feed/"),
+    NewsFeed(name="Newtral", url="https://www.newtral.es/feed/"),
+    NewsFeed(name="elDiario.es Catalunya", url="https://www.eldiario.es/rss/catalunya/"),
+    NewsFeed(name="La Vanguardia", url="https://www.lavanguardia.com/rss/home.xml"),
+    NewsFeed(name="RTVE", url="https://api2.rtve.es/rss/temas_noticias.xml"),
 )
 
 
@@ -257,7 +269,7 @@ def _fetch_feed_outcome(feed: NewsFeed, *, limit: int) -> tuple[tuple[NewsArticl
 def fetch_news_articles(
     feeds: tuple[NewsFeed, ...] = DEFAULT_FEEDS,
     *,
-    limit_per_feed: int = 15,
+    limit_per_feed: int = 12,
 ) -> tuple[NewsArticle, ...]:
     if len(feeds) > 1:
         with ThreadPoolExecutor(max_workers=len(feeds)) as executor:

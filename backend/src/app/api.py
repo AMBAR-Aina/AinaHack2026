@@ -42,9 +42,9 @@ from .application import (
 )
 from .bsc_client import (
     DEFAULT_BSC_BASE_URL,
+    BscCheckOptions,
     BscConfig,
     EvidenceSnippet,
-    TextTriage,
     check_with_bsc,
     choose_key_moment_and_slop,
     has_verifiable_claim,
@@ -80,7 +80,6 @@ from .domain import (
     LiveDisplay,
     LivePlatform,
     LiveProtocolError,
-    LiveScreenKind,
     ScreenAction,
     ScreenApp,
     ScreenCandidate,
@@ -89,11 +88,13 @@ from .domain import (
     SourceKind,
     StorageError,
     StoredFactCheck,
+    TextTriage,
     VerdictDisplay,
 )
 from .elevenlabs_transcription import transcribe_with_elevenlabs
 from .live_session import (
     CachedVerdictRecord,
+    LiveDisplayMeta,
     LiveSession,
     LiveSessionServices,
     display_to_payload,
@@ -116,7 +117,7 @@ from .supabase_auth import (
 
 LOGGER = logging.getLogger(__name__)
 MAX_AUDIO_BYTES = 4 * 1024 * 1024
-RSS_CACHE_TTL = timedelta(seconds=120)
+RSS_CACHE_TTL = timedelta(seconds=300)
 RSS_STALE_MAX_TTL = timedelta(minutes=30)
 RSS_RERANK_MIN_SCORE = 0.25
 RSS_CONTEXT_LIMIT = 4
@@ -149,6 +150,7 @@ class FactCheckerOptions:
     use_rss_context: bool = True
     fast: bool = False
     response_language: ResponseLanguage = "match"
+    include_triage: bool = True
 
 
 class HealthResponse(BaseModel):
@@ -162,6 +164,7 @@ class FactCheckRequest(BaseModel):
     use_rss_context: bool = True
     fast: bool = False
     response_language: ResponseLanguage = "match"
+    include_triage: bool = True
 
 
 class AudioCheckOptions(BaseModel):
@@ -267,6 +270,7 @@ class FactCheckCacheKey:
     fast: bool
     fast_gate: bool
     use_rss_context: bool
+    include_triage: bool
     response_language: ResponseLanguage
     stripped_text: str
 
@@ -397,6 +401,7 @@ def make_fact_check_cache_key(options: FactCheckerOptions, text: str) -> FactChe
         fast=options.fast,
         fast_gate=options.fast_gate,
         use_rss_context=options.use_rss_context,
+        include_triage=options.include_triage,
         response_language=options.response_language,
         stripped_text=text.strip(),
     )
@@ -668,8 +673,11 @@ def build_fact_checker(
             return check_with_bsc(
                 text,
                 config=bsc_config,
-                evidence_snippets=snippets,
-                response_language=options.response_language,
+                options=BscCheckOptions(
+                    evidence_snippets=snippets,
+                    response_language=options.response_language,
+                    include_triage=options.include_triage,
+                ),
             )
 
         return run_bsc
@@ -689,21 +697,24 @@ def build_fact_checker(
     def run_openai(text: str) -> FactCheck:
         if bsc_key:
             bsc_config = BscConfig(base_url=settings.bsc_api_base_url, api_key=bsc_key)
-            if options.fast_gate:
-                triage = triage_text_with_catdecide(text, config=bsc_config)
-                if triage.is_verifiable:
-                    return attach_triage(run_openai_check(text), triage)
+            if options.include_triage:
+                if options.fast_gate:
+                    triage = triage_text_with_catdecide(text, config=bsc_config)
+                    if triage.is_verifiable:
+                        return attach_triage(run_openai_check(text), triage)
+                    return FactCheck(claims=())
+                with ThreadPoolExecutor(max_workers=2) as executor:
+                    triage_future = executor.submit(
+                        triage_text_with_catdecide,
+                        text,
+                        config=bsc_config,
+                    )
+                    openai_future = executor.submit(run_openai_check, text)
+                    fact_check = openai_future.result()
+                    triage = triage_future.result()
+                return attach_triage(fact_check, triage)
+            if options.fast_gate and not has_verifiable_claim(text, config=bsc_config):
                 return FactCheck(claims=())
-            with ThreadPoolExecutor(max_workers=2) as executor:
-                triage_future = executor.submit(
-                    triage_text_with_catdecide,
-                    text,
-                    config=bsc_config,
-                )
-                openai_future = executor.submit(run_openai_check, text)
-                fact_check = openai_future.result()
-                triage = triage_future.result()
-            return attach_triage(fact_check, triage)
         return run_openai_check(text)
 
     return run_openai
@@ -914,6 +925,7 @@ def create_fact_check(
         use_rss_context=request.use_rss_context,
         fast=request.fast,
         response_language=request.response_language,
+        include_triage=request.include_triage,
     )
     result, cache_hit = run_single_flight_fact_check(request.text, settings, options)
     total_ms = (time.perf_counter() - started_at) * MILLISECONDS_PER_SECOND
@@ -1157,6 +1169,7 @@ def build_live_services(
     *,
     platform: LivePlatform,
     user_id: str | None,
+    include_triage: bool = True,
 ) -> LiveSessionServices:
     bsc_key = settings.bsc_api_key.get_secret_value()
     bsc_config = BscConfig(base_url=settings.bsc_api_base_url, api_key=bsc_key) if bsc_key else None
@@ -1168,6 +1181,7 @@ def build_live_services(
         fast_gate=False,
         use_rss_context=True,
         fast=True,
+        include_triage=False,
     )
     service_role_key = settings.supabase_service_role_key.get_secret_value()
     supabase_config = (
@@ -1180,10 +1194,12 @@ def build_live_services(
         else None
     )
 
-    def has_checkable_claim(text: str) -> bool:
+    def triage_claim(text: str) -> TextTriage:
         if bsc_config is not None:
-            return has_verifiable_claim(text, config=bsc_config)
-        return True
+            if include_triage:
+                return triage_text_with_catdecide(text, config=bsc_config)
+            return TextTriage(is_verifiable=has_verifiable_claim(text, config=bsc_config))
+        return TextTriage(is_verifiable=True)
 
     def check_live_text(text: str) -> FactCheck:
         return run_single_flight_fact_check(text, settings, live_checker_options)[0]
@@ -1254,25 +1270,22 @@ def build_live_services(
 
     async def send_display(
         display: LiveDisplay,
-        source_app: str,
-        screen_kind: LiveScreenKind,
-        detected_text: str,
+        meta: LiveDisplayMeta,
     ) -> None:
         async with send_lock:
             await websocket.send_json(
                 display_to_payload(
                     display,
                     platform=platform,
-                    source_app=source_app,
-                    screen_kind=screen_kind,
-                    detected_text=detected_text,
+                    meta=meta,
+                    include_triage=include_triage,
                 )
             )
 
     return LiveSessionServices(
         classify_screen=build_screen_classifier(settings),
         transcribe_audio=transcribe,
-        has_checkable_claim=has_checkable_claim,
+        triage_claim=triage_claim,
         check_text=check_live_text,
         lookup_memory_verdict=lookup_memory_verdict,
         load_cached_verdict=load_cached_verdict,
@@ -1327,7 +1340,13 @@ async def live_capture_socket(websocket: WebSocket) -> None:
             if hello.access_token
             else None
         )
-        services = build_live_services(settings, websocket, platform=platform, user_id=user_id)
+        services = build_live_services(
+            settings,
+            websocket,
+            platform=platform,
+            user_id=user_id,
+            include_triage=hello.include_triage,
+        )
     except WebSocketDisconnect:
         return
     except (LiveProtocolError, AuthenticationError, HTTPException) as error:

@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field, ValidationError
 from .domain import (
     AudioRecording,
     Claim,
+    ClaimTopic,
     FactCheck,
     FactCheckError,
     HiddenDisplay,
@@ -33,8 +34,10 @@ from .domain import (
     ScreenClassification,
     SourceKind,
     StorageError,
+    TextTriage,
     Verdict,
     VerdictDisplay,
+    links_to_json,
 )
 from .screen_classifier import has_frame_changed
 
@@ -140,6 +143,7 @@ class HelloMessage(BaseModel, extra="forbid"):
     protocol: Literal[1]
     platform: LivePlatform
     access_token: Annotated[str, Field(min_length=1)] | None = None
+    include_triage: bool = True
 
 
 def parse_hello(raw_text: str) -> LiveHello:
@@ -147,7 +151,11 @@ def parse_hello(raw_text: str) -> LiveHello:
         hello = HelloMessage.model_validate_json(raw_text)
     except ValidationError as error:
         raise LiveProtocolError("Expected hello message with protocol 1 and platform.") from error
-    return LiveHello(platform=hello.platform, access_token=hello.access_token)
+    return LiveHello(
+        platform=hello.platform,
+        access_token=hello.access_token,
+        include_triage=hello.include_triage,
+    )
 
 
 def parse_binary_frame(raw_bytes: bytes) -> LiveBinaryFrame:
@@ -312,15 +320,24 @@ def find_best_cached_verdict(
     return best_record
 
 
+@dataclass(frozen=True)
+class LiveDisplayMeta:
+    source_app: str = ""
+    screen_kind: LiveScreenKind = LiveScreenKind.OTHER
+    detected_text: str = ""
+
+
+DEFAULT_LIVE_DISPLAY_META = LiveDisplayMeta()
+
+
 def display_to_payload(
     display: LiveDisplay,
     *,
     platform: LivePlatform = LivePlatform.IOS,
-    source_app: str = "",
-    screen_kind: LiveScreenKind = LiveScreenKind.OTHER,
-    detected_text: str = "",
-) -> dict[str, str]:
-    payload: dict[str, str]
+    meta: LiveDisplayMeta = DEFAULT_LIVE_DISPLAY_META,
+    include_triage: bool = True,
+) -> dict[str, str | int | list[dict[str, str]]]:
+    payload: dict[str, str | int | list[dict[str, str]]]
     if isinstance(display, VerdictDisplay):
         payload = {
             "type": "display",
@@ -328,13 +345,18 @@ def display_to_payload(
             "verdict": display.verdict.value,
             "claim": display.claim,
             "reason": display.reason,
+            "sources": links_to_json(display.sources),
         }
+        if include_triage and display.topic != ClaimTopic.NONE:
+            payload["topic"] = display.topic.value
+            payload["danger_level"] = display.danger_level.value
+            payload["danger_score"] = display.danger_score
     else:
         payload = {"type": "display", "state": display.state}
     if platform == LivePlatform.WEB:
-        payload["source_app"] = source_app
-        payload["screen_kind"] = screen_kind.value
-        payload["detected_text"] = detected_text
+        payload["source_app"] = meta.source_app
+        payload["screen_kind"] = meta.screen_kind.value
+        payload["detected_text"] = meta.detected_text
     return payload
 
 
@@ -348,6 +370,10 @@ def pick_verdict_display(fact_check: FactCheck) -> LiveDisplay:
             verdict=primary.verdict,
             claim=primary.text,
             reason=primary.reason,
+            topic=fact_check.topic,
+            danger_level=fact_check.danger_level,
+            danger_score=fact_check.danger_score,
+            sources=primary.sources,
         )
     return ListeningDisplay()
 
@@ -356,13 +382,13 @@ def pick_verdict_display(fact_check: FactCheck) -> LiveDisplay:
 class LiveSessionServices:
     classify_screen: Callable[[bytes], ScreenClassification]
     transcribe_audio: Callable[[AudioRecording], str]
-    has_checkable_claim: Callable[[str], bool]
+    triage_claim: Callable[[str], TextTriage]
     check_text: Callable[[str], FactCheck]
     lookup_memory_verdict: Callable[[str, str], VerdictDisplay | None]
     load_cached_verdict: Callable[[str, str], VerdictDisplay | None]
     store_cached_verdict: Callable[[str, str, VerdictDisplay], None]
     persist_fact_check: Callable[[str, FactCheck, SourceKind], None]
-    send_display: Callable[[LiveDisplay, str, LiveScreenKind, str], Awaitable[None]]
+    send_display: Callable[[LiveDisplay, LiveDisplayMeta], Awaitable[None]]
 
 
 @dataclass
@@ -396,6 +422,13 @@ class LiveSession:
             return screen_kind in {LiveScreenKind.REEL, LiveScreenKind.FEED}
         return screen_kind == LiveScreenKind.REEL
 
+    def current_display_meta(self) -> LiveDisplayMeta:
+        return LiveDisplayMeta(
+            source_app=self.current_source_app,
+            screen_kind=self.current_screen_kind,
+            detected_text=self.current_visible_text,
+        )
+
     async def emit_display(self, display: LiveDisplay, *, force: bool = False) -> None:
         meta_changed = self.platform == LivePlatform.WEB and (
             self.current_source_app != self.last_sent_source_app
@@ -405,20 +438,10 @@ class LiveSession:
             self.last_sent_display = display
             self.last_sent_source_app = self.current_source_app
             self.last_sent_detected_text = self.current_visible_text
-            await self.services.send_display(
-                display,
-                self.current_source_app,
-                self.current_screen_kind,
-                self.current_visible_text,
-            )
+            await self.services.send_display(display, self.current_display_meta())
 
     async def send_keepalive(self) -> None:
-        await self.services.send_display(
-            self.last_sent_display,
-            self.current_source_app,
-            self.current_screen_kind,
-            self.current_visible_text,
-        )
+        await self.services.send_display(self.last_sent_display, self.current_display_meta())
 
     def spawn_task(self, coroutine: Awaitable[None]) -> None:
         task = asyncio.create_task(self._run_safely(coroutine))
@@ -777,16 +800,15 @@ class LiveSession:
         combined_text = "\n".join(parts)
         if combined_text and reel_id not in self.verdict_cache:
             gate_started = time.perf_counter()
-            is_checkable = await asyncio.to_thread(
-                self.services.has_checkable_claim,
+            triage = await asyncio.to_thread(
+                self.services.triage_claim,
                 combined_text,
             )
             gate_ms = (time.perf_counter() - gate_started) * MILLISECONDS_PER_SECOND
-            if is_checkable and reel_id not in self.verdict_cache:
+            if triage.is_verifiable and reel_id not in self.verdict_cache:
                 check_started = time.perf_counter()
                 result = await asyncio.to_thread(self.services.check_text, combined_text)
                 check_ms = (time.perf_counter() - check_started) * MILLISECONDS_PER_SECOND
-                display = pick_verdict_display(result)
                 total_ms = (time.perf_counter() - started_at) * MILLISECONDS_PER_SECOND
                 LOGGER.info(
                     "live_check platform=%s reel=%s source=%s stt_ms=%.1f gate_ms=%.1f check_ms=%.1f total_ms=%.1f claims=%d",
@@ -799,16 +821,29 @@ class LiveSession:
                     total_ms,
                     len(result.claims),
                 )
-                if isinstance(display, VerdictDisplay):
-                    record = CachedVerdictRecord(
-                        reel_identity=reel_id,
-                        display=display,
-                        visible_text=visible_text,
+                if result.claims:
+                    triaged_result = FactCheck(
+                        claims=result.claims,
+                        topic=triage.topic,
+                        danger_level=triage.danger_level,
+                        danger_score=triage.danger_score,
                     )
-                    await self.record_and_emit_verdict(reel_id, visible_text, display)
-                    self.spawn_task(
-                        self.persist_results(record, combined_text, result, source_kind)
-                    )
+                    display = pick_verdict_display(triaged_result)
+                    if isinstance(display, VerdictDisplay):
+                        record = CachedVerdictRecord(
+                            reel_identity=reel_id,
+                            display=display,
+                            visible_text=visible_text,
+                        )
+                        await self.record_and_emit_verdict(reel_id, visible_text, display)
+                        self.spawn_task(
+                            self.persist_results(
+                                record,
+                                combined_text,
+                                triaged_result,
+                                source_kind,
+                            )
+                        )
             else:
                 total_ms = (time.perf_counter() - started_at) * MILLISECONDS_PER_SECOND
                 LOGGER.info(
