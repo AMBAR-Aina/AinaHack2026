@@ -10,6 +10,27 @@ class Verdict(StrEnum):
     RED = "red"
 
 
+class ClaimTopic(StrEnum):
+    HEALTH = "health"
+    NUTRITION = "nutrition"
+    POLITICS = "politics"
+    ECONOMY = "economy"
+    CLIMATE = "climate"
+    SOCIETY = "society"
+    TECHNOLOGY = "technology"
+    SPORTS = "sports"
+    OTHER = "other"
+    NONE = "none"
+
+
+class DangerLevel(StrEnum):
+    NONE = "none"
+    LOW = "low"
+    MODERATE = "moderate"
+    HIGH = "high"
+    CRITICAL = "critical"
+
+
 class SourceKind(StrEnum):
     TEXT = "text"
     AUDIO = "audio"
@@ -62,6 +83,9 @@ class Claim:
 @dataclass(frozen=True)
 class FactCheck:
     claims: tuple[Claim, ...]
+    topic: ClaimTopic = ClaimTopic.NONE
+    danger_level: DangerLevel = DangerLevel.NONE
+    danger_score: int = 0
 
 
 @dataclass(frozen=True)
