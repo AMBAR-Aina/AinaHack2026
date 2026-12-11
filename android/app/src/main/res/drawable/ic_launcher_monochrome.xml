@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed icon (Android 13+): the traffic light body with its three lights cut out. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M48,26h12a8,8 0,0 1,8 8v40a8,8 0,0 1,-8 8h-12a8,8 0,0 1,-8 -8v-40a8,8 0,0 1,8 -8z M47,36a7,7 0,1 0,14 0a7,7 0,1 0,-14 0z M47,54a7,7 0,1 0,14 0a7,7 0,1 0,-14 0z M47,72a7,7 0,1 0,14 0a7,7 0,1 0,-14 0z" />
+</vector>
