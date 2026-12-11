@@ -29,6 +29,7 @@ final class LiveConnection: @unchecked Sendable {
     var onError: (@Sendable (Error) -> Void)?
 
     private let url: URL
+    private let accessToken: @Sendable () async throws -> String
     private let session = URLSession(configuration: .default)
     private var task: URLSessionWebSocketTask?
     private var receiveTask: Task<Void, Never>?
@@ -39,13 +40,14 @@ final class LiveConnection: @unchecked Sendable {
     private var backoffSeconds: UInt64 = 1
     private let lock = NSLock()
 
-    init() throws {
+    init(accessToken: @escaping @Sendable () async throws -> String) throws {
         guard let value = Bundle.main.object(forInfoDictionaryKey: "LIVE_URL") as? String,
             let url = URL(string: value),
             let scheme = url.scheme, ["ws", "wss"].contains(scheme),
             url.host != nil
         else { throw ConnectionError.missingServer }
         self.url = url
+        self.accessToken = accessToken
     }
 
     func start() {
@@ -96,7 +98,14 @@ final class LiveConnection: @unchecked Sendable {
             isScreenshotInFlight = false
         }
         socket.resume()
-        socket.send(.string(#"{"type":"hello","protocol":1,"platform":"ios"}"#)) { _ in }
+        Task { [weak self, socket] in
+            do {
+                if let self { try await self.sendHello(on: socket) }
+            } catch {
+                self?.onError?(error)
+                socket.cancel(with: .policyViolation, reason: nil)
+            }
+        }
         armWatchdog()
         let receiver = Task { [weak self, socket] in
             if let self { await self.receiveLoop(socket) }
@@ -155,12 +164,29 @@ final class LiveConnection: @unchecked Sendable {
         }
     }
 
+    private struct Hello: Encodable {
+        let type = "hello"
+        let `protocol` = 1
+        let platform = "ios"
+        let accessToken: String
+
+        enum CodingKeys: String, CodingKey {
+            case type, `protocol`, platform
+            case accessToken = "access_token"
+        }
+    }
+
+    private func sendHello(on socket: URLSessionWebSocketTask) async throws {
+        let hello = Hello(accessToken: try await accessToken())
+        try await socket.send(.string(String(decoding: try JSONEncoder().encode(hello), as: UTF8.self)))
+    }
+
     private struct DisplayWire: Decodable {
         let type: String
         let state: String
         let verdict: String?
-        let claim: String?
         let reason: String?
+        let sources: [SourceWire]?
     }
 
     private func decode(_ text: String) throws -> DisplayState {
@@ -171,14 +197,14 @@ final class LiveConnection: @unchecked Sendable {
         }
         switch wire.state {
         case "hidden": return .hidden
-        case "listening": return .listening
+        case "listening": return .listening(since: Date())
         case "verdict":
             guard let raw = wire.verdict, let verdict = Verdict(rawValue: raw),
-                let claim = wire.claim, let reason = wire.reason
+                let reason = wire.reason, let sources = wire.sources
             else {
                 throw ConnectionError.invalidMessage(text.prefix(80).description)
             }
-            return .verdict(verdict, claim: claim, reason: reason)
+            return .verdict(verdict, reason: reason, sources: Array(sources.webSources.prefix(1)))
         default:
             throw ConnectionError.invalidMessage(text.prefix(80).description)
         }
