@@ -1,0 +1,20 @@
+supabase/migrations/20261212090000_create_synthetic_detections.sql
+  s_1be8a0897d1410::t_8d5adf0d6589c0 164-166
+  s_1be8a0897d1410::t_894c11a25d1553 1-163,167-188
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "89bf0ecc59f6be7c7e4c49ac6fb82535f09fc628",
+  "prompts": {},
+  "sessions": {
+    "s_1be8a0897d1410": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4ce856f6-d361-4fbe-866d-d1c3ebd1c50c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Laia MP <laiamogasp@gmail.com>"
+    }
+  }
+}
