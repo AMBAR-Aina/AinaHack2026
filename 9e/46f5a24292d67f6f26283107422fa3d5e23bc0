@@ -1,0 +1,60 @@
+android/app/src/main/kotlin/com/ainahack/app/AudioCaptureService.kt
+  s_a1399c735d1aa6::t_00a794f615c132 28
+  s_a1399c735d1aa6::t_b858b0af1d4ab0 61,68,71-84
+  s_a1399c735d1aa6::t_3cde6f42931b51 1-19,21,23-27,29-60,62-67,69-70,85-96,98-111
+  s_a1399c735d1aa6::t_bd52af1d51f88c 97
+  s_a1399c735d1aa6::t_d3cbb2a9bdffb0 20,22
+android/app/src/main/AndroidManifest.xml
+  s_a1399c735d1aa6::t_f84296067278e5 21-24
+  s_a1399c735d1aa6::t_05f3db1f771655 4
+  s_a1399c735d1aa6::t_e233ba30271cc8 5-8
+android/app/src/main/kotlin/com/ainahack/app/FactCheckClient.kt
+  s_a1399c735d1aa6::t_679452b763dfc7 1-50
+android/AGENTS.md
+  s_a1399c735d1aa6::t_47d99c7dc9bca1 2-7
+android/app/src/main/res/values/strings.xml
+  s_a1399c735d1aa6::t_ec4cd9cd365507 7-9
+  s_a1399c735d1aa6::t_9a9d37a5036688 10-11
+android/app/src/main/kotlin/com/ainahack/app/InstagramWatcherService.kt
+  s_a1399c735d1aa6::t_277f98208189d2 24-25
+  s_a1399c735d1aa6::t_1c0f74b54e39f0 4-5
+  s_a1399c735d1aa6::t_c80c095e421ce7 14-15
+android/app/build.gradle.kts
+  s_a1399c735d1aa6::t_ee0251ff077d5b 12
+android/app/src/main/res/layout/activity_main.xml
+  s_a1399c735d1aa6::t_8e3167acd79e12 21-27
+android/app/src/main/kotlin/com/ainahack/app/ReelAudioRecorder.kt
+  s_a1399c735d1aa6::t_6c1d27cb0b9e92 1-5,8-10,12-17,19-22,29,32-33,35-43,49-50,52-53
+  s_a1399c735d1aa6::t_49ef24ddac1c0f 26-28,30-31
+  s_a1399c735d1aa6::t_251e010c400f0d 44
+  s_a1399c735d1aa6::t_fad307043b26e7 6-7,11,18,23-25,34,45-48,51
+android/app/src/main/kotlin/com/ainahack/app/WavFile.kt
+  s_a1399c735d1aa6::t_49c9d04c5f7b98 12,16-18
+  s_a1399c735d1aa6::t_4b263f36cfa92c 1-11,13-15,19-58
+android/app/src/main/kotlin/com/ainahack/app/ReelState.kt
+  s_a1399c735d1aa6::t_94ed0dbc2865cc 1-11
+android/app/src/main/res/layout/reel_popup.xml
+  s_a1399c735d1aa6::t_bda94550eca3fc 6
+android/app/src/main/kotlin/com/ainahack/app/MainActivity.kt
+  s_a1399c735d1aa6::t_e3ba00be15766d 3,6-7,19-39
+android/app/src/main/kotlin/com/ainahack/app/FactCheck.kt
+  s_a1399c735d1aa6::t_a9380f13d7a292 1-14
+android/app/src/main/kotlin/com/ainahack/app/ReelPopup.kt
+  s_a1399c735d1aa6::t_db81b4095ec8f3 5,10,15-16,31-36,42-68,72-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "9e46f5a24292d67f6f26283107422fa3d5e23bc0",
+  "prompts": {},
+  "sessions": {
+    "s_a1399c735d1aa6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8d3a86fe-1f08-4c3f-9daa-6283151512d2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Laia MP <laiamogasp@gmail.com>"
+    }
+  }
+}
