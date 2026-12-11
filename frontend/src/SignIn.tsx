@@ -66,7 +66,7 @@ export function SignIn({
           }
           className="rounded-xl border border-stone-200 bg-[#faf8f2] p-3"
           id="password"
-          minLength={6}
+          minLength={mode === "sign-up" ? 6 : 1}
           onChange={(event) => setPassword(event.target.value)}
           required
           type="password"
