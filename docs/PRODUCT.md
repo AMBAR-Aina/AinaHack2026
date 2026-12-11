@@ -17,6 +17,8 @@ A smartphone fact-checker for Catalan content, for both viewers and creators.
 
 Capture video and audio in the background or take a script or recording in Studio. Transcribe audio with speech-to-text; pasted text starts at claim extraction. Extract claims with the LLM, look up evidence in the targeted dataset, then return a verdict and short reason for each claim, plus a suggested rewrite in Studio where needed.
 
+Phones stream to the server through [the live protocol](LIVE_PROTOCOL.md); the server decides what they show.
+
 Use ElevenLabs for speech-to-text and incorporate the Catalan Whisper model from Projecte AINA. Benchmark AINA's Catalan models.
 
 ## Ownership
@@ -27,7 +29,7 @@ Use ElevenLabs for speech-to-text and incorporate the Catalan Whisper model from
 | iOS fact-check mode and Live Activity | `ios/` (device verification pending) | Lluc (`Lluc24`) |
 | Fact engine: LLM, speech-to-text, evidence data sources | `backend/src/app/` (fact engine planned) | Lluc (`Lluc24`) |
 | Studio and background bubble UI | `frontend/` (Studio UI planned), `android/` (bubble UI planned) | Shared frontend work |
-| Shared contracts | `backend/src/app/domain.py` (planned), `frontend/src/api.ts`, `supabase/migrations/` | See [Contributing](../CONTRIBUTING.md) |
+| Shared contracts | [`docs/LIVE_PROTOCOL.md`](LIVE_PROTOCOL.md), `backend/src/app/domain.py` (planned), `frontend/src/api.ts`, `supabase/migrations/` | See [Contributing](../CONTRIBUTING.md) |
 
 Teammates without a fixed area yet: `Miquel44`, `baltimira`, `miquelgonzalezDev`.
 
