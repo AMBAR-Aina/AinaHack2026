@@ -1,0 +1,147 @@
+android/app/src/main/kotlin/com/ainahack/app/StudioClient.kt
+  ai_agent 1-62
+android/app/src/main/kotlin/com/ainahack/app/FactCheck.kt
+  ai_agent 1-19
+CONTRIBUTING.md
+  ai_agent 8
+android/app/src/main/res/drawable/record_button_recording.xml
+  ai_agent 1-8
+android/app/src/main/res/drawable/primary_button.xml
+  ai_agent 1-9
+android/app/src/main/kotlin/com/ainahack/app/LiveConnection.kt
+  ai_agent 12,43-44,46-57,59,64,113-115
+android/app/src/main/kotlin/com/ainahack/app/MainActivity.kt
+  ai_agent 10,12,15-16,24-27,29-38,43-49,59-65,67,69
+android/app/src/main/res/layout/claim_source.xml
+  ai_agent 1-9
+.gitignore
+  ai_agent 19-21
+Brand/graphics/pixel-pulse/falc-pulse-frame-2.svg
+  ai_agent 1
+.github/workflows/ios.yml
+  ai_agent 1-32
+Brand/graphics/svg/falc-slash-trail.svg
+  ai_agent 1
+android/app/src/main/res/drawable/ic_mic.xml
+  ai_agent 1-10
+extension/background.js
+  ai_agent 2-4,8-9,15-59,63-64,68,72-73
+backend/src/app/bsc_client.py
+  ai_agent 34-36,151,304,328
+android/app/src/main/res/drawable/tab_switch_background.xml
+  ai_agent 1-5
+backend/src/app/openai_fact_checker.py
+  ai_agent 21-24,173
+android/app/src/main/kotlin/com/ainahack/app/StudioPanel.kt
+  ai_agent 1-253
+android/app/src/main/res/drawable/tab_background.xml
+  ai_agent 1-14
+Brand/graphics/svg/falc-halftone-corner.svg
+  ai_agent 1
+Brand/graphics/pixel-pulse/falc-pulse-frame-3.svg
+  ai_agent 1
+Brand/logo/question-mark/falc-question-mark-bold.svg
+  ai_agent 1
+android/app/src/main/res/drawable/phrase_background.xml
+  ai_agent 1-5
+android/app/src/main/res/values/themes.xml
+  ai_agent 1-68
+android/app/src/main/res/drawable/falc_symbol.xml
+  ai_agent 1-15
+Brand/graphics/pixel-light/falc-light-enganyos.svg
+  ai_agent 1
+android/app/src/main/res/drawable/brand_dot.xml
+  ai_agent 1-6
+android/app/src/main/res/drawable/verdict_dot.xml
+  ai_agent 1-5
+android/app/src/main/res/drawable/falc_wordmark.xml
+  ai_agent 1-30
+android/app/src/main/res/drawable/rewrite_background.xml
+  ai_agent 1-5
+android/AGENTS.md
+  ai_agent 7-9
+backend/src/app/api.py
+  ai_agent 2,9-18,87,97-98,206,241-296,588,593-602,610-623
+Brand/tokens/tailwind.css
+  ai_agent 1-37
+android/app/src/main/res/layout/transcript_phrase.xml
+  ai_agent 1-10
+docs/MESSAGES.md
+  ai_agent 3-7
+android/app/src/main/res/color/tab_text.xml
+  ai_agent 1-5
+Brand/graphics/pixel-light/falc-light-escoltant.svg
+  ai_agent 1
+Brand/graphics/pixel-pulse/falc-pulse-frame-5.svg
+  ai_agent 1
+Brand/graphics/pixel-light/falc-light-cert.svg
+  ai_agent 1
+Makefile
+  ai_agent 1,31-36
+android/app/src/main/kotlin/com/ainahack/app/Display.kt
+  ai_agent 5
+android/app/src/main/res/drawable/card_background.xml
+  ai_agent 1-6
+Brand/landing/copy.json
+  ai_agent 1-94
+android/app/src/main/res/layout/studio_panel.xml
+  ai_agent 1-159
+Brand/graphics/semaphore/falc-semaphore-escoltant.svg
+  ai_agent 1
+android/app/src/main/res/values/colors.xml
+  ai_agent 4-21
+backend/src/app/elevenlabs_transcription.py
+  ai_agent 6-10,26
+android/app/src/main/res/layout/claim_card.xml
+  ai_agent 1-90
+extension/content.js
+  ai_agent 4-5,280-281,288
+Brand/landing/LANDING.md
+  ai_agent 1-105
+Brand/graphics/pixel-light/falc-light-fals.svg
+  ai_agent 1
+Brand/graphics/semaphore/falc-semaphore-fals.svg
+  ai_agent 1
+android/app/src/main/kotlin/com/ainahack/app/DraftRecorder.kt
+  ai_agent 1-124
+android/app/src/main/res/drawable/record_pulse.xml
+  ai_agent 1-4
+backend/src/app/db.py
+  ai_agent 19-22,133,150,181,210,242,261
+Brand/landing/landing-reference.html
+  ai_agent 1-3296
+Brand/graphics/semaphore/falc-semaphore-cert.svg
+  ai_agent 1
+android/app/src/main/res/drawable/ic_stop.xml
+  ai_agent 1-10
+Brand/graphics/pixel-pulse/falc-pulse-frame-1.svg
+  ai_agent 1
+android/app/src/main/res/drawable/record_button_idle.xml
+  ai_agent 1-8
+android/app/src/main/AndroidManifest.xml
+  ai_agent 16-18
+backend/src/app/screen_classifier.py
+  ai_agent 11-14,109,146
+Brand/graphics/semaphore/falc-semaphore-enganyos.svg
+  ai_agent 1
+supabase/AGENTS.md
+  ai_agent 5
+supabase/migrations/20261211223000_add_users_and_admins_to_fact_checks.sql
+  ai_agent 1-47
+android/app/src/main/res/layout/activity_main.xml
+  ai_agent 5-6,8-9,11-14,16-39,41-42,44,46-101
+Brand/graphics/pixel-pulse/falc-pulse-frame-4.svg
+  ai_agent 1
+android/app/src/main/res/values/strings.xml
+  ai_agent 4-6,10-34
+android/app/src/main/res/drawable/verdict_tag_background.xml
+  ai_agent 1-5
+android/app/src/main/res/drawable/secondary_button.xml
+  ai_agent 1-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "0bbcbfde470f84790cb1acac9976d8e7af19ac86",
+  "prompts": {}
+}
