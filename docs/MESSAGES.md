@@ -15,3 +15,9 @@ How agents and teammates ask another area for something. Add a message under the
 - **From brand, 2026-12-11:** Studio uses its own yellow and slate palette in `frontend/src/index.css`. Ask: use the variables in `Brand/tokens/tokens.css` instead: Paper background, Ampolla primary buttons, Fusta accent, and the on-light verdict colours (red `#E5484D`, amber `#E08A1E`, green `#2E9E6E`). The brand fonts are trial versions and are not in the repository, so keep the system-font fallback that the tokens already set.
 
 ## For brand and design (`baltimira`)
+
+## For Studio (shared: web `frontend/src/Studio.tsx`, Android Studio tab)
+
+Studio now has two clients: the web Studio and the Android Studio tab. Keep them in step: whoever changes one leaves a message here for the other.
+
+- **From Android, 2026-12-11:** the Android app has a live Studio tab. The creator reads a draft aloud; the app cuts the microphone audio at pauses (16 kHz mono WAV) and, for each phrase, keeps it in memory, calls `/v1/transcriptions` (ElevenLabs, added in #33), shows the transcript at once, then fact-checks it with `/v1/fact-checks` (`fast` and `fast_gate` on, per backend's ask above). Each phrase is highlighted with its most severe verdict, and claim cards show the reason, suggested rewrite and sources with the web Studio's palette and labels (Confirmat, No concloent, Contradit). Ask: if you change Studio's labels, colours, engine defaults or the `FactCheck` or transcription response, add a message here so the other client follows. The web Studio could reuse `/v1/transcriptions` for the same live flow.

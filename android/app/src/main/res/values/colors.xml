@@ -1,4 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#ECEFF1</color>
+    <color name="cream">#FAF8F2</color>
+    <color name="sand">#EDE9DF</color>
+    <color name="card_border">#E7E1D6</color>
+    <color name="ink">#0F172A</color>
+    <color name="ink_soft">#334155</color>
+    <color name="ink_muted">#64748B</color>
+    <color name="amber">#FFCB55</color>
+    <color name="amber_ink">#211806</color>
+    <color name="amber_brand">#FBBD35</color>
+    <color name="eyebrow">#795006</color>
+    <color name="link">#8A5500</color>
+    <color name="rewrite_background">#F5F5F4</color>
+    <color name="verdict_green">#12613F</color>
+    <color name="verdict_green_background">#D9F7E5</color>
+    <color name="verdict_amber">#714800</color>
+    <color name="verdict_amber_background">#FFEDBF</color>
+    <color name="verdict_red">#9C2929</color>
+    <color name="verdict_red_background">#FFE0DB</color>
 </resources>

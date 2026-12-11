@@ -4,6 +4,7 @@ Talks to the server only through [the live protocol](../docs/LIVE_PROTOCOL.md): 
 - LiveConnection.kt: the /v1/live WebSocket (OkHttp): hello, binary frames, display messages, reconnect with backoff.
 - VerdictOverlayService.kt: accessibility service that only hosts ReelPopup (TYPE_ACCESSIBILITY_OVERLAY); reads no screen content.
 - ReelPopup.kt: shows the last Display exactly; hides after 5 s without one. DisplayBridge.kt links the two services.
-- MainActivity.kt: opens accessibility settings and asks for microphone and screen capture consent.
-- Never store frames or audio on the phone; never capture the microphone. Read docs/MESSAGES.md "For Android" first.
+- MainActivity.kt: Studio and live tabs; opens accessibility settings and asks for microphone and screen capture consent.
+- StudioPanel.kt: the creator taps record; DraftRecorder cuts the microphone at pauses, each phrase is transcribed (/v1/transcriptions), shown, then fact-checked (/v1/fact-checks).
+- Never store frames or audio on the phone; capture the microphone only while the creator records in Studio. Read docs/MESSAGES.md "For Android" first.
 - Versions only in gradle/libs.versions.toml. Build: `./gradlew assembleDebug` (needs JDK 17 and the Android SDK).
