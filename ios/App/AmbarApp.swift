@@ -39,6 +39,7 @@ final class FactCheckMode: ObservableObject {
 
     @Published private(set) var phase = Phase.idle
     @Published private(set) var message = ""
+    @Published private(set) var display = DisplayState.hidden
 
     private let session = CaptureSession()
     private let presenter = LiveActivityPresenter()
@@ -91,6 +92,7 @@ final class FactCheckMode: ObservableObject {
         pipeline = nil
         await session.stop()
         await presenter.stop()
+        display = .hidden
         phase = .idle
     }
 
@@ -99,7 +101,10 @@ final class FactCheckMode: ObservableObject {
         do {
             let connection = try LiveConnection()
             connection.onDisplayState = { [weak self] state in
-                Task { @MainActor in await self?.presenter.update(state) }
+                Task { @MainActor in
+                    self?.display = state
+                    await self?.presenter.update(state)
+                }
             }
             connection.onError = { [weak self] error in
                 Task { @MainActor in self?.message = error.localizedDescription }
@@ -132,28 +137,7 @@ struct AmbarApp: App {
 
     var body: some Scene {
         WindowGroup {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Falç").font(.largeTitle.bold())
-                Text("Mode de verificació").font(.title2)
-                Text(
-                    "S'envien l'àudio i captures de pantalla al servidor de verificació; no es desen. Pots aturar la captura en qualsevol moment."
-                )
-                .foregroundStyle(.secondary)
-                Button(mode.phase == .idle ? "Inicia la verificació" : "Atura la verificació") {
-                    if mode.phase == .idle {
-                        mode.start()
-                    } else {
-                        Task { await mode.stop() }
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(mode.phase == .selecting || mode.phase == .stopping)
-                if !mode.message.isEmpty {
-                    Text(mode.message).foregroundStyle(.red)
-                }
-            }
-            .padding(24)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            FactCheckScreen(mode: mode)
         }
     }
 }

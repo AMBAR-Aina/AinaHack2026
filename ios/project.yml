@@ -28,7 +28,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
-        UILaunchScreen: {}
+        UILaunchScreen:
+          UIColorName: Paper
         LIVE_URL: $(LIVE_URL)
         NSSupportsLiveActivities: true
         ITSAppUsesNonExemptEncryption: false
