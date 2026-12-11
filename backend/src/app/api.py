@@ -1,13 +1,15 @@
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import cache
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, UploadFile, WebSocket
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from starlette.websockets import WebSocketDisconnect
 
 from .application import (
     FactCheckStore,
@@ -33,17 +35,29 @@ from .domain import (
     EvidenceLink,
     FactCheck,
     FactCheckError,
+    LiveBinaryFrame,
+    LiveDisplay,
+    LiveProtocolError,
     ScreenAction,
     ScreenApp,
     ScreenCandidate,
     ScreenCheckResult,
+    ScreenClassification,
     SourceKind,
     StorageError,
     StoredFactCheck,
 )
 from .elevenlabs_transcription import transcribe_with_elevenlabs
+from .live_session import (
+    LiveSession,
+    LiveSessionServices,
+    display_to_payload,
+    parse_binary_frame,
+    parse_hello,
+)
 from .openai_fact_checker import check_with_openai
 from .rss_news import NewsArticle, fetch_news_articles, select_relevant_articles_by_keywords
+from .screen_classifier import classify_screen_with_gemini, classify_screen_with_openai
 
 MAX_AUDIO_BYTES = 4 * 1024 * 1024
 RSS_CACHE_TTL = timedelta(seconds=120)
@@ -51,6 +65,8 @@ RSS_RERANK_MIN_SCORE = 0.25
 RSS_CONTEXT_LIMIT = 4
 MIN_SCREEN_VISIBILITY = 0.25
 MIN_SCREEN_TEXT_CHARS = 20
+LIVE_KEEPALIVE_SECONDS = 3.5
+WS_POLICY_VIOLATION_CODE = 1008
 
 type EngineKind = Literal["openai", "bsc"]
 type SttKind = Literal["elevenlabs", "bsc-ca", "bsc"]
@@ -107,6 +123,7 @@ class Settings(BaseSettings):
     )
 
     openai_api_key: Annotated[SecretStr, Field(min_length=1)]
+    gemini_api_key: SecretStr = SecretStr("")
     elevenlabs_api_key: SecretStr = SecretStr("")
     bsc_api_key: SecretStr = SecretStr("")
     bsc_api_base_url: str = DEFAULT_BSC_BASE_URL
@@ -456,6 +473,128 @@ def create_screen_check(
         slop=(),
         fact_check=FactCheck(claims=()),
     )
+
+
+def build_screen_classifier(settings: Settings) -> Callable[[bytes], ScreenClassification]:
+    gemini_key = settings.gemini_api_key.get_secret_value()
+    if gemini_key:
+        return lambda jpeg_bytes: classify_screen_with_gemini(jpeg_bytes, api_key=gemini_key)
+    openai_key = settings.openai_api_key.get_secret_value()
+    return lambda jpeg_bytes: classify_screen_with_openai(jpeg_bytes, api_key=openai_key)
+
+
+def build_live_services(
+    settings: Settings,
+    websocket: WebSocket,
+) -> LiveSessionServices:
+    bsc_key = settings.bsc_api_key.get_secret_value()
+    bsc_config = BscConfig(base_url=settings.bsc_api_base_url, api_key=bsc_key) if bsc_key else None
+    stt_kind: SttKind = "bsc-ca" if bsc_config is not None else "elevenlabs"
+    transcribe = build_transcriber(settings, stt=stt_kind, language_code="")
+    fact_checker = build_fact_checker(
+        settings,
+        engine="openai",
+        fast_gate=False,
+        use_rss_context=True,
+    )
+
+    def has_checkable_claim(text: str) -> bool:
+        if bsc_config is not None:
+            return has_verifiable_claim(text, config=bsc_config)
+        return True
+
+    def check_and_maybe_store(text: str) -> FactCheck:
+        service_role_key = settings.supabase_service_role_key.get_secret_value()
+        if settings.supabase_url and service_role_key:
+            config = SupabaseConfig(
+                url=settings.supabase_url,
+                service_role_key=service_role_key,
+            )
+            return check_and_store_facts(
+                text,
+                SourceKind.AUDIO,
+                fact_checker,
+                make_store(config),
+            )
+        return check_facts(text, fact_checker)
+
+    send_lock = asyncio.Lock()
+
+    async def send_display(display: LiveDisplay) -> None:
+        async with send_lock:
+            await websocket.send_json(display_to_payload(display))
+
+    return LiveSessionServices(
+        classify_screen=build_screen_classifier(settings),
+        transcribe_audio=transcribe,
+        has_checkable_claim=has_checkable_claim,
+        check_text=check_and_maybe_store,
+        send_display=send_display,
+    )
+
+
+async def receive_live_hello(websocket: WebSocket) -> str:
+    first_message = await websocket.receive()
+    message_type = first_message.get("type")
+    if message_type == "websocket.disconnect":
+        raise WebSocketDisconnect
+    raw_text = first_message.get("text")
+    if not isinstance(raw_text, str):
+        raise LiveProtocolError("First message must be a JSON hello text frame.")
+    return raw_text
+
+
+async def receive_live_binary_frame(websocket: WebSocket) -> LiveBinaryFrame | None:
+    message = await websocket.receive()
+    if message.get("type") == "websocket.disconnect":
+        return None
+    raw_bytes = message.get("bytes")
+    if not isinstance(raw_bytes, bytes):
+        raise LiveProtocolError("Expected binary audio or screenshot frame after hello.")
+    return parse_binary_frame(raw_bytes)
+
+
+@app.websocket("/v1/live")
+async def live_capture_socket(websocket: WebSocket) -> None:
+    await websocket.accept()
+    try:
+        settings = get_settings()
+    except HTTPException as error:
+        await websocket.close(code=WS_POLICY_VIOLATION_CODE, reason=str(error.detail))
+        return
+
+    try:
+        platform = parse_hello(await receive_live_hello(websocket))
+        services = build_live_services(settings, websocket)
+    except WebSocketDisconnect:
+        return
+    except (LiveProtocolError, HTTPException) as error:
+        reason = error.detail if isinstance(error, HTTPException) else str(error)
+        await websocket.close(code=WS_POLICY_VIOLATION_CODE, reason=str(reason))
+        return
+
+    session = LiveSession(platform=platform, services=services)
+
+    async def keepalive_loop() -> None:
+        while True:
+            await asyncio.sleep(LIVE_KEEPALIVE_SECONDS)
+            await session.send_keepalive()
+
+    keepalive_task = asyncio.create_task(keepalive_loop())
+    try:
+        while True:
+            frame = await receive_live_binary_frame(websocket)
+            if frame is None:
+                break
+            await session.handle_frame(frame)
+    except WebSocketDisconnect:
+        pass
+    except LiveProtocolError as error:
+        await websocket.close(code=WS_POLICY_VIOLATION_CODE, reason=str(error))
+    finally:
+        keepalive_task.cancel()
+        await asyncio.gather(keepalive_task, return_exceptions=True)
+        await session.close()
 
 
 app.frontend("/", directory="frontend/dist")

@@ -1,0 +1,246 @@
+import asyncio
+import io
+import struct
+import wave
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from typing import Literal
+
+from pydantic import BaseModel, ValidationError
+
+from .domain import (
+    AudioRecording,
+    Claim,
+    FactCheck,
+    FactCheckError,
+    HiddenDisplay,
+    ListeningDisplay,
+    LiveBinaryFrame,
+    LiveDisplay,
+    LiveFrameKind,
+    LivePlatform,
+    LiveProtocolError,
+    LiveScreenKind,
+    ScreenClassification,
+    Verdict,
+    VerdictDisplay,
+)
+from .screen_classifier import has_frame_changed
+
+BINARY_HEADER_FORMAT = ">BQ"
+BINARY_HEADER_BYTES = 9
+MAX_AUDIO_CHUNK_BYTES = 512 * 1024
+MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024
+PCM_SAMPLE_RATE_HZ = 16000
+PCM_BYTES_PER_SECOND = PCM_SAMPLE_RATE_HZ * 2
+AUDIO_CHECK_TRIGGER_BYTES = PCM_BYTES_PER_SECOND * 5
+AUDIO_BUFFER_MAX_BYTES = PCM_BYTES_PER_SECOND * 16
+MIN_VISIBLE_TEXT_CHARS = 25
+
+VERDICT_SEVERITY: dict[Verdict, int] = {
+    Verdict.RED: 3,
+    Verdict.AMBER: 2,
+    Verdict.GREEN: 1,
+}
+
+
+class HelloMessage(BaseModel, extra="forbid"):
+    type: Literal["hello"]
+    protocol: Literal[1]
+    platform: LivePlatform
+
+
+def parse_hello(raw_text: str) -> LivePlatform:
+    try:
+        hello = HelloMessage.model_validate_json(raw_text)
+    except ValidationError as error:
+        raise LiveProtocolError("Expected hello message with protocol 1 and platform.") from error
+    return hello.platform
+
+
+def parse_binary_frame(raw_bytes: bytes) -> LiveBinaryFrame:
+    if len(raw_bytes) <= BINARY_HEADER_BYTES:
+        raise LiveProtocolError("Binary frame must include 9-byte header and non-empty payload.")
+    raw_kind, captured_at_ms = struct.unpack(
+        BINARY_HEADER_FORMAT,
+        raw_bytes[:BINARY_HEADER_BYTES],
+    )
+    try:
+        kind = LiveFrameKind(raw_kind)
+    except ValueError as error:
+        raise LiveProtocolError(f"Unknown binary frame kind: 0x{raw_kind:02x}.") from error
+    payload = raw_bytes[BINARY_HEADER_BYTES:]
+    max_bytes = MAX_AUDIO_CHUNK_BYTES if kind == LiveFrameKind.AUDIO else MAX_SCREENSHOT_BYTES
+    if len(payload) > max_bytes:
+        raise LiveProtocolError(f"Payload exceeds maximum allowed size ({max_bytes} bytes).")
+    return LiveBinaryFrame(kind=kind, captured_at_ms=captured_at_ms, payload=payload)
+
+
+def pcm16_to_wav(pcm_bytes: bytes, *, sample_rate_hz: int = PCM_SAMPLE_RATE_HZ) -> AudioRecording:
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav_file:
+        wav_file.setnchannels(1)
+        wav_file.setsampwidth(2)
+        wav_file.setframerate(sample_rate_hz)
+        wav_file.writeframes(pcm_bytes)
+    return AudioRecording(content=buffer.getvalue(), media_type="audio/wav")
+
+
+def display_to_payload(display: LiveDisplay) -> dict[str, str]:
+    if isinstance(display, VerdictDisplay):
+        return {
+            "type": "display",
+            "state": display.state,
+            "verdict": display.verdict.value,
+            "claim": display.claim,
+            "reason": display.reason,
+        }
+    return {"type": "display", "state": display.state}
+
+
+def pick_verdict_display(fact_check: FactCheck) -> LiveDisplay:
+    if fact_check.claims:
+        primary: Claim = max(
+            fact_check.claims,
+            key=lambda item: VERDICT_SEVERITY[item.verdict],
+        )
+        return VerdictDisplay(
+            verdict=primary.verdict,
+            claim=primary.text,
+            reason=primary.reason,
+        )
+    return ListeningDisplay()
+
+
+@dataclass(frozen=True)
+class LiveSessionServices:
+    classify_screen: Callable[[bytes], ScreenClassification]
+    transcribe_audio: Callable[[AudioRecording], str]
+    has_checkable_claim: Callable[[str], bool]
+    check_text: Callable[[str], FactCheck]
+    send_display: Callable[[LiveDisplay], Awaitable[None]]
+
+
+@dataclass
+class LiveSession:
+    platform: LivePlatform
+    services: LiveSessionServices
+    current_screen_kind: LiveScreenKind = LiveScreenKind.OTHER
+    current_reel_id: str = ""
+    current_visible_text: str = ""
+    last_jpeg: bytes = b""
+    pcm_buffer: bytearray = field(default_factory=bytearray)
+    verdict_cache: dict[str, LiveDisplay] = field(default_factory=dict)
+    in_flight_reel_id: str = ""
+    last_sent_display: LiveDisplay = field(default_factory=HiddenDisplay)
+    background_tasks: set[asyncio.Task[None]] = field(default_factory=set)
+
+    async def emit_display(self, display: LiveDisplay, *, force: bool = False) -> None:
+        if force or display != self.last_sent_display:
+            self.last_sent_display = display
+            await self.services.send_display(display)
+
+    async def send_keepalive(self) -> None:
+        if not isinstance(self.last_sent_display, HiddenDisplay):
+            await self.services.send_display(self.last_sent_display)
+
+    def spawn_task(self, coroutine: Awaitable[None]) -> None:
+        task = asyncio.create_task(self._run_safely(coroutine))
+        self.background_tasks.add(task)
+        task.add_done_callback(self.background_tasks.discard)
+
+    async def _run_safely(self, coroutine: Awaitable[None]) -> None:
+        try:
+            await coroutine
+        except FactCheckError:
+            self.in_flight_reel_id = ""
+
+    async def handle_frame(self, frame: LiveBinaryFrame) -> None:
+        if frame.kind == LiveFrameKind.SCREENSHOT:
+            await self.handle_screenshot(frame.payload)
+        else:
+            await self.handle_audio(frame.payload)
+
+    async def handle_screenshot(self, jpeg_bytes: bytes) -> None:
+        if has_frame_changed(self.last_jpeg, jpeg_bytes):
+            self.last_jpeg = jpeg_bytes
+            classification = await asyncio.to_thread(self.services.classify_screen, jpeg_bytes)
+            await self.apply_classification(classification)
+
+    async def apply_classification(self, classification: ScreenClassification) -> None:
+        self.current_screen_kind = classification.screen_kind
+        if classification.screen_kind != LiveScreenKind.REEL or not classification.reel_identity:
+            self.current_reel_id = ""
+            self.current_visible_text = ""
+            self.pcm_buffer.clear()
+            await self.emit_display(HiddenDisplay())
+            return
+
+        if classification.reel_identity != self.current_reel_id:
+            self.current_reel_id = classification.reel_identity
+            self.current_visible_text = classification.visible_text
+            self.pcm_buffer.clear()
+            cached = self.verdict_cache.get(self.current_reel_id)
+            if cached is not None:
+                await self.emit_display(cached)
+            else:
+                await self.emit_display(ListeningDisplay())
+                if len(self.current_visible_text) >= MIN_VISIBLE_TEXT_CHARS:
+                    self.schedule_check(self.current_reel_id, self.current_visible_text, b"")
+        elif classification.visible_text and not self.current_visible_text:
+            self.current_visible_text = classification.visible_text
+
+    async def handle_audio(self, pcm_chunk: bytes) -> None:
+        if (
+            self.current_screen_kind != LiveScreenKind.REEL
+            or not self.current_reel_id
+            or self.current_reel_id in self.verdict_cache
+        ):
+            return
+        self.pcm_buffer.extend(pcm_chunk)
+        if len(self.pcm_buffer) > AUDIO_BUFFER_MAX_BYTES:
+            del self.pcm_buffer[: len(self.pcm_buffer) - AUDIO_BUFFER_MAX_BYTES]
+        if (
+            len(self.pcm_buffer) >= AUDIO_CHECK_TRIGGER_BYTES
+            and self.in_flight_reel_id != self.current_reel_id
+        ):
+            pcm_snapshot = bytes(self.pcm_buffer)
+            self.pcm_buffer.clear()
+            self.schedule_check(self.current_reel_id, self.current_visible_text, pcm_snapshot)
+
+    def schedule_check(self, reel_id: str, visible_text: str, pcm_snapshot: bytes) -> None:
+        if self.in_flight_reel_id != reel_id:
+            self.in_flight_reel_id = reel_id
+            self.spawn_task(self.run_reel_check(reel_id, visible_text, pcm_snapshot))
+
+    async def run_reel_check(self, reel_id: str, visible_text: str, pcm_snapshot: bytes) -> None:
+        try:
+            transcript = ""
+            if pcm_snapshot:
+                wav_recording = pcm16_to_wav(pcm_snapshot)
+                transcript = await asyncio.to_thread(self.services.transcribe_audio, wav_recording)
+            parts = [part.strip() for part in (visible_text, transcript) if part.strip()]
+            combined_text = "\n".join(parts)
+            if combined_text:
+                is_checkable = await asyncio.to_thread(
+                    self.services.has_checkable_claim,
+                    combined_text,
+                )
+                if is_checkable:
+                    result = await asyncio.to_thread(self.services.check_text, combined_text)
+                    display = pick_verdict_display(result)
+                    if isinstance(display, VerdictDisplay):
+                        self.verdict_cache[reel_id] = display
+                        if self.current_reel_id == reel_id:
+                            await self.emit_display(display)
+        finally:
+            if self.in_flight_reel_id == reel_id:
+                self.in_flight_reel_id = ""
+
+    async def close(self) -> None:
+        for task in list(self.background_tasks):
+            task.cancel()
+        if self.background_tasks:
+            await asyncio.gather(*self.background_tasks, return_exceptions=True)
+        self.pcm_buffer.clear()
+        self.last_jpeg = b""

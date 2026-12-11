@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from datetime import datetime
-from enum import StrEnum
+from enum import IntEnum, StrEnum
+from typing import Literal
 
 
 class Verdict(StrEnum):
@@ -92,4 +93,61 @@ class FactCheckError(Exception):
 
 
 class StorageError(Exception):
+    pass
+
+
+class LivePlatform(StrEnum):
+    IOS = "ios"
+    ANDROID = "android"
+
+
+class LiveScreenKind(StrEnum):
+    REEL = "reel"
+    STORY = "story"
+    FEED = "feed"
+    MESSAGES = "messages"
+    OTHER = "other"
+
+
+class LiveFrameKind(IntEnum):
+    AUDIO = 0x01
+    SCREENSHOT = 0x02
+
+
+@dataclass(frozen=True)
+class LiveBinaryFrame:
+    kind: LiveFrameKind
+    captured_at_ms: int
+    payload: bytes
+
+
+@dataclass(frozen=True)
+class ScreenClassification:
+    screen_kind: LiveScreenKind
+    reel_identity: str
+    visible_text: str
+
+
+@dataclass(frozen=True)
+class HiddenDisplay:
+    state: Literal["hidden"] = "hidden"
+
+
+@dataclass(frozen=True)
+class ListeningDisplay:
+    state: Literal["listening"] = "listening"
+
+
+@dataclass(frozen=True)
+class VerdictDisplay:
+    verdict: Verdict
+    claim: str
+    reason: str
+    state: Literal["verdict"] = "verdict"
+
+
+type LiveDisplay = HiddenDisplay | ListeningDisplay | VerdictDisplay
+
+
+class LiveProtocolError(Exception):
     pass
