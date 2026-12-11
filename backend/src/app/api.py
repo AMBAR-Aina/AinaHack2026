@@ -22,6 +22,7 @@ from .bsc_client import (
     BscConfig,
     EvidenceSnippet,
     check_with_bsc,
+    choose_key_moment_and_slop,
     has_verifiable_claim,
     rerank_texts,
     transcribe_with_bsc,
@@ -32,6 +33,10 @@ from .domain import (
     EvidenceLink,
     FactCheck,
     FactCheckError,
+    ScreenAction,
+    ScreenApp,
+    ScreenCandidate,
+    ScreenCheckResult,
     SourceKind,
     StorageError,
     StoredFactCheck,
@@ -44,6 +49,8 @@ MAX_AUDIO_BYTES = 4 * 1024 * 1024
 RSS_CACHE_TTL = timedelta(seconds=120)
 RSS_RERANK_MIN_SCORE = 0.25
 RSS_CONTEXT_LIMIT = 4
+MIN_SCREEN_VISIBILITY = 0.25
+MIN_SCREEN_TEXT_CHARS = 20
 
 type EngineKind = Literal["openai", "bsc"]
 type SttKind = Literal["elevenlabs", "bsc-ca", "bsc"]
@@ -74,6 +81,22 @@ class FactCheckHistoryResponse(BaseModel):
 
 class NewsResponse(BaseModel):
     articles: tuple[NewsArticle, ...]
+
+
+class ScreenCandidateRequest(BaseModel):
+    id: Annotated[str, Field(min_length=1, max_length=128)]
+    text: Annotated[str, Field(pattern=r"\S")]
+    visibility: Annotated[float, Field(ge=0.0, le=1.0)] = 1.0
+    has_audio: bool = False
+
+
+class ScreenCheckRequest(BaseModel):
+    app: ScreenApp = ScreenApp.OTHER
+    candidates: Annotated[tuple[ScreenCandidateRequest, ...], Field(min_length=1, max_length=8)]
+    seen_ids: tuple[str, ...] = ()
+    detect_slop: bool = True
+    engine: EngineKind = "openai"
+    use_rss_context: bool = True
 
 
 class Settings(BaseSettings):
@@ -356,6 +379,83 @@ def create_audio_fact_check(
             make_store(config),
         )
     return check_audio_facts(recording, transcribe, fact_checker)
+
+
+def filter_screen_candidates(
+    candidates: tuple[ScreenCandidateRequest, ...],
+    seen_ids: tuple[str, ...],
+) -> tuple[ScreenCandidate, ...]:
+    seen = set(seen_ids)
+    return tuple(
+        ScreenCandidate(
+            id=item.id,
+            text=item.text.strip(),
+            visibility=item.visibility,
+            has_audio=item.has_audio,
+        )
+        for item in candidates
+        if item.id not in seen
+        and item.visibility >= MIN_SCREEN_VISIBILITY
+        and len(item.text.strip()) >= MIN_SCREEN_TEXT_CHARS
+    )
+
+
+@app.post("/v1/screen/check")
+def create_screen_check(
+    request: ScreenCheckRequest,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ScreenCheckResult:
+    eligible = filter_screen_candidates(request.candidates, request.seen_ids)
+    if eligible:
+        bsc_config = get_bsc_config(settings)
+        selected_id, chooser_confidence, slop = choose_key_moment_and_slop(
+            eligible,
+            detect_slop=request.detect_slop,
+            config=bsc_config,
+        )
+        chosen = next((item for item in eligible if item.id == selected_id), None)
+        if chosen is not None:
+            fact_checker = build_fact_checker(
+                settings,
+                engine=request.engine,
+                fast_gate=False,
+                use_rss_context=request.use_rss_context,
+            )
+            service_role_key = settings.supabase_service_role_key.get_secret_value()
+            if settings.supabase_url and service_role_key:
+                config = SupabaseConfig(
+                    url=settings.supabase_url,
+                    service_role_key=service_role_key,
+                )
+                fact_check = check_and_store_facts(
+                    chosen.text,
+                    SourceKind.TEXT,
+                    fact_checker,
+                    make_store(config),
+                )
+            else:
+                fact_check = check_facts(chosen.text, fact_checker)
+            return ScreenCheckResult(
+                action=ScreenAction.CHECKED,
+                selected_id=selected_id,
+                chooser_confidence=chooser_confidence,
+                slop=slop,
+                fact_check=fact_check,
+            )
+        return ScreenCheckResult(
+            action=ScreenAction.SKIP,
+            selected_id="",
+            chooser_confidence=chooser_confidence,
+            slop=slop,
+            fact_check=FactCheck(claims=()),
+        )
+    return ScreenCheckResult(
+        action=ScreenAction.SKIP,
+        selected_id="",
+        chooser_confidence=0.0,
+        slop=(),
+        fact_check=FactCheck(claims=()),
+    )
 
 
 app.frontend("/", directory="frontend/dist")
