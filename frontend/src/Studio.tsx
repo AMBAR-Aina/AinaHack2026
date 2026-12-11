@@ -471,7 +471,7 @@ export function Studio({
               <section aria-labelledby="claims-heading" className="space-y-4">
                 <div className="flex items-baseline justify-between gap-3">
                   <h2
-                    className="font-display text-[26px]/[30px] font-bold tracking-[-0.6px]"
+                    className="font-display text-[22px]/[26px] font-bold tracking-[-0.5px]"
                     id="claims-heading"
                   >
                     Afirmacions

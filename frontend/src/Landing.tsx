@@ -42,9 +42,9 @@ import { copy, type Verdict } from "./landingCopy";
 const studioPath = "/studio";
 const navTargets = ["#com-funciona", "#base-de-fets", "#escriptori", "#peu"];
 const heroCardPositions = [
-  { left: "6.3%", top: "690px" },
-  { left: "36.8%", top: "780px" },
-  { left: "63.2%", top: "665px" },
+  { left: "6.3%", top: "610px" },
+  { left: "36.8%", top: "700px" },
+  { left: "63.2%", top: "585px" },
 ];
 const storeIcons = [Apple, Play, Monitor];
 
@@ -163,29 +163,29 @@ function Nav() {
 function Hero() {
   const { hero } = copy;
   return (
-    <section aria-labelledby="hero-title" className="overflow-hidden">
+    <section aria-labelledby="hero-title" className="relative overflow-hidden">
+      <img
+        alt=""
+        className="pointer-events-none absolute inset-x-0 bottom-0 w-full lg:h-[380px] lg:object-cover lg:object-bottom"
+        src={halftoneWaveHero}
+      />
       <div
-        className={`${pageGutter} relative flex flex-col items-center pt-20 pb-56 text-center md:pt-[120px] lg:h-[960px] lg:pb-0`}
+        className={`${pageGutter} relative flex flex-col items-center pt-16 pb-56 text-center md:pt-24 lg:h-[880px] lg:pb-0`}
       >
-        <img
-          alt=""
-          className="pointer-events-none absolute inset-x-6 bottom-0 w-[calc(100%-3rem)] md:inset-x-14 md:w-[calc(100%-7rem)] lg:top-[540px] lg:bottom-auto"
-          src={halftoneWaveHero}
-        />
         <h1
           className="relative flex items-end gap-2 pt-9 pb-7 md:gap-4"
           id="hero-title"
         >
-          <span className="font-display text-[clamp(72px,12vw,168px)] leading-[0.82] font-bold tracking-[-0.045em] whitespace-nowrap">
+          <span className="font-display text-[clamp(60px,9vw,128px)] leading-[0.82] font-bold tracking-[-0.045em] whitespace-nowrap">
             {hero.headline}
           </span>
           <img
             alt="?"
-            className="mb-[0.5%] h-[clamp(53px,8.9vw,124px)] w-auto"
+            className="mb-[0.5%] h-[clamp(44px,6.65vw,94px)] w-auto"
             src={questionMarkBold}
           />
         </h1>
-        <p className="relative max-w-[900px] font-display text-[24px] leading-[1.1] font-bold tracking-[-0.6px] md:text-[32px] md:tracking-[-1px]">
+        <p className="relative max-w-[900px] font-display text-[22px] leading-[1.15] font-bold tracking-[-0.5px] md:text-[26px] md:tracking-[-0.7px]">
           {hero.slogan}
         </p>
         <p className="relative mt-4 max-w-[520px] text-[17px] leading-[26px] text-grey">
@@ -314,7 +314,7 @@ function Stats() {
           >
             <dt className="order-2 text-[15px] text-white/70">{stat.label}</dt>
             <dd
-              className={`order-1 font-display text-[34px] font-bold tracking-[-1.2px] md:text-[44px] ${stat.accent ? "text-fusta-light" : "text-white"}`}
+              className={`order-1 font-display text-[30px] font-bold tracking-[-1px] md:text-[38px] ${stat.accent ? "text-fusta-light" : "text-white"}`}
             >
               <CountUpValue
                 delayMs={index * statStaggerMs}
@@ -397,7 +397,7 @@ function HowItWorks() {
               <p className="text-[13px] font-bold tracking-[1.5px] text-fusta">
                 {step.number}
               </p>
-              <h3 className="font-display text-[26px] font-bold tracking-[-0.6px]">
+              <h3 className="font-display text-[22px] font-bold tracking-[-0.5px]">
                 {step.title}
               </h3>
               <p className="text-[15px] leading-[22px] text-grey">
@@ -480,7 +480,7 @@ function FactBase() {
       <div className="grid gap-5 md:grid-cols-2">
         <article className="flex flex-col gap-5 rounded-panel border border-line bg-white p-8">
           <Database aria-hidden="true" className="text-ampolla" size={28} />
-          <h3 className="font-display text-[26px] font-bold tracking-[-0.6px]">
+          <h3 className="font-display text-[22px] font-bold tracking-[-0.5px]">
             {base.title}
           </h3>
           <p className="text-[15px] leading-[22px] text-grey">{base.text}</p>
@@ -497,7 +497,7 @@ function FactBase() {
         </article>
         <article className="flex flex-col gap-5 rounded-panel bg-ampolla p-8 text-white">
           <Search aria-hidden="true" className="text-fusta-light" size={28} />
-          <h3 className="font-display text-[26px] font-bold tracking-[-0.6px]">
+          <h3 className="font-display text-[22px] font-bold tracking-[-0.5px]">
             {search.title}
           </h3>
           <p className="text-[15px] leading-[22px] text-white/75">
@@ -756,7 +756,7 @@ function FinalCta() {
     <section aria-labelledby="descarrega" className="relative overflow-hidden">
       <img
         alt=""
-        className="pointer-events-none absolute inset-x-6 bottom-0 w-[calc(100%-3rem)] md:inset-x-14 md:w-[calc(100%-7rem)]"
+        className="pointer-events-none absolute inset-x-0 bottom-0 w-full md:h-[320px] md:object-cover md:object-bottom"
         loading="lazy"
         src={halftoneWaveCta}
       />
@@ -765,7 +765,7 @@ function FinalCta() {
       >
         <img alt="" className="h-20 w-auto" src={symbolOnLight} />
         <h2
-          className="max-w-[760px] font-display text-[36px] leading-[1.04] font-bold tracking-[-1.2px] md:text-[56px] md:tracking-[-2px]"
+          className="max-w-[640px] font-display text-[30px] leading-[1.06] font-bold tracking-[-1px] md:text-[42px] md:tracking-[-1.4px]"
           id="descarrega"
         >
           {finalCta.title}

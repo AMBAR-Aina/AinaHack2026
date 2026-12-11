@@ -119,7 +119,7 @@ export function SectionHeader({
         {eyebrow}
       </p>
       <h2
-        className={`font-display text-[34px] leading-[1.04] font-bold tracking-[-1.1px] md:text-[46px] md:tracking-[-1.5px] ${onDark ? "text-white" : "text-ink"}`}
+        className={`font-display text-[28px] leading-[1.08] font-bold tracking-[-0.8px] md:text-[36px] md:tracking-[-1.1px] ${onDark ? "text-white" : "text-ink"}`}
         id={id}
       >
         {title}

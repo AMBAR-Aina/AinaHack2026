@@ -46,7 +46,7 @@ export function BubbleDemo() {
       <div className="max-w-lg">
         <p className="eyebrow">Demostració</p>
         <h2
-          className="mt-3 font-display text-[26px]/[30px] font-bold tracking-[-0.6px]"
+          className="mt-3 font-display text-[22px]/[26px] font-bold tracking-[-0.5px]"
           id="bubble-heading"
         >
           Un semàfor al teu feed.

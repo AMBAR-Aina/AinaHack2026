@@ -18,7 +18,7 @@ export function PageHeader({
       <div className="max-w-2xl">
         <p className="eyebrow">{eyebrow}</p>
         <h1
-          className="mt-3 font-display text-[34px]/[38px] font-bold tracking-[-1.1px] sm:text-[44px]/[48px] sm:tracking-[-1.4px]"
+          className="mt-3 font-display text-[28px]/[32px] font-bold tracking-[-0.8px] sm:text-[36px]/[40px] sm:tracking-[-1.1px]"
           id={titleId}
         >
           {title}

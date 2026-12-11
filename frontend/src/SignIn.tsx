@@ -37,7 +37,7 @@ export function SignIn({
           <img alt="Falç" className="h-12 w-auto" src={wordmarkUrl} />
         </a>
         <h1
-          className="mt-8 font-display text-[34px]/[38px] font-bold tracking-[-1.1px]"
+          className="mt-8 font-display text-[28px]/[32px] font-bold tracking-[-0.8px]"
           id="sign-in-heading"
         >
           {mode === "sign-in" ? "Entra." : "Crea un compte."}
