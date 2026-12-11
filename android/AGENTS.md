@@ -6,5 +6,5 @@ Talks to the server only through [the live protocol](../docs/LIVE_PROTOCOL.md): 
 - ReelPopup.kt: shows the last Display exactly; hides after 5 s without one. DisplayBridge.kt links the two services.
 - MainActivity.kt: Studio and live tabs; opens accessibility settings and asks for microphone and screen capture consent.
 - StudioPanel.kt: the creator taps record; DraftRecorder cuts the microphone at pauses, each phrase is transcribed (/v1/transcriptions), shown, then fact-checked (/v1/fact-checks).
-- Never store frames or audio on the phone; capture the microphone only while the creator records in Studio. Read docs/MESSAGES.md "For Android" first.
+- Never store frames or audio on the phone; capture the microphone only while the creator records in Studio. Read open issues assigned to `laiamp` first (docs/MESSAGES.md).
 - Versions only in gradle/libs.versions.toml. Build: `./gradlew assembleDebug` (needs JDK 17 and the Android SDK).
