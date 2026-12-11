@@ -15,14 +15,19 @@ import org.json.JSONObject
 import java.nio.ByteBuffer
 import kotlin.math.min
 
-enum class LiveFrameKind(val code: Byte) {
+enum class LiveFrameKind(
+    val code: Byte,
+) {
     AUDIO(0x01),
     SCREENSHOT(0x02),
 }
 
 // One capture session's socket to /v1/live, per docs/LIVE_PROTOCOL.md.
 // Pre: connect() and close() are called on the main thread; send() from any thread.
-class LiveConnection(private val accessToken: () -> String, private val onDisplay: (Display) -> Unit) {
+class LiveConnection(
+    private val accessToken: () -> String,
+    private val onDisplay: (Display) -> Unit,
+) {
     private val client = OkHttpClient()
     private val mainThread = Handler(Looper.getMainLooper())
     private val captureStartMilliseconds = SystemClock.elapsedRealtime()
@@ -65,7 +70,10 @@ class LiveConnection(private val accessToken: () -> String, private val onDispla
     // Frames sent while disconnected are dropped: the server starts a new session on reconnect.
     // A screenshot that would wait behind unsent data is dropped too: it would arrive stale,
     // and the next one, a second later, is newer. Audio is never dropped, so speech stays whole.
-    fun send(kind: LiveFrameKind, payload: ByteArray) {
+    fun send(
+        kind: LiveFrameKind,
+        payload: ByteArray,
+    ) {
         val currentSocket = socket
         if (currentSocket != null) {
             val unsentBytes = currentSocket.queueSize()
@@ -77,9 +85,13 @@ class LiveConnection(private val accessToken: () -> String, private val onDispla
         }
     }
 
-    private fun frame(kind: LiveFrameKind, payload: ByteArray): ByteString {
+    private fun frame(
+        kind: LiveFrameKind,
+        payload: ByteArray,
+    ): ByteString {
         val capturedAtMilliseconds = SystemClock.elapsedRealtime() - captureStartMilliseconds
-        return ByteBuffer.allocate(HEADER_BYTES + payload.size)
+        return ByteBuffer
+            .allocate(HEADER_BYTES + payload.size)
             .put(kind.code)
             .putLong(capturedAtMilliseconds)
             .put(payload)
@@ -111,22 +123,36 @@ class LiveConnection(private val accessToken: () -> String, private val onDispla
     }
 
     private inner class Listener : WebSocketListener() {
-        override fun onOpen(webSocket: WebSocket, response: Response) {
+        override fun onOpen(
+            webSocket: WebSocket,
+            response: Response,
+        ) {
             Log.d(TAG, "Connected to $LIVE_URL")
             mainThread.post { reconnectDelaySeconds = INITIAL_RECONNECT_DELAY_SECONDS }
         }
 
-        override fun onMessage(webSocket: WebSocket, text: String) {
+        override fun onMessage(
+            webSocket: WebSocket,
+            text: String,
+        ) {
             onDisplay(Display.parse(text))
         }
 
-        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+        override fun onClosing(
+            webSocket: WebSocket,
+            code: Int,
+            reason: String,
+        ) {
             Log.w(TAG, "Server closed the live socket: $code $reason")
             webSocket.close(NORMAL_CLOSURE_CODE, null)
             mainThread.post { handleDisconnect(webSocket) }
         }
 
-        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+        override fun onFailure(
+            webSocket: WebSocket,
+            t: Throwable,
+            response: Response?,
+        ) {
             Log.w(TAG, "Live socket failed", t)
             mainThread.post { handleDisconnect(webSocket) }
         }

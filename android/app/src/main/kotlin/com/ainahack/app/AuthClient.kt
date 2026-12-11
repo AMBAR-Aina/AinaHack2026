@@ -5,20 +5,29 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.OffsetDateTime
 
-data class Session(val accessToken: String, val refreshToken: String, val expiresAtEpochSeconds: Long, val email: String)
+data class Session(
+    val accessToken: String,
+    val refreshToken: String,
+    val expiresAtEpochSeconds: Long,
+    val email: String,
+)
 
 object AuthClient {
     private const val BACKEND_URL = "https://ainahack2026.vercel.app"
     private const val CONNECT_TIMEOUT_MILLISECONDS = 15_000
     private const val READ_TIMEOUT_MILLISECONDS = 20_000
 
-    fun signIn(email: String, password: String): Session =
-        postForSession("/v1/auth/sign-in", JSONObject().put("email", email).put("password", password))
+    fun signIn(
+        email: String,
+        password: String,
+    ): Session = postForSession("/v1/auth/sign-in", JSONObject().put("email", email).put("password", password))
 
-    fun refresh(refreshToken: String): Session =
-        postForSession("/v1/auth/refresh", JSONObject().put("refresh_token", refreshToken))
+    fun refresh(refreshToken: String): Session = postForSession("/v1/auth/refresh", JSONObject().put("refresh_token", refreshToken))
 
-    private fun postForSession(path: String, body: JSONObject): Session {
+    private fun postForSession(
+        path: String,
+        body: JSONObject,
+    ): Session {
         val connection = URL("$BACKEND_URL$path").openConnection() as HttpURLConnection
         connection.requestMethod = "POST"
         connection.doOutput = true
@@ -33,8 +42,10 @@ object AuthClient {
         return parseSession(connection.inputStream.bufferedReader().readText())
     }
 
-    private fun errorDetail(statusCode: Int, body: String): String =
-        JSONObject(body).optString("detail").ifEmpty { "HTTP $statusCode" }
+    private fun errorDetail(
+        statusCode: Int,
+        body: String,
+    ): String = JSONObject(body).optString("detail").ifEmpty { "HTTP $statusCode" }
 
     private fun parseSession(json: String): Session {
         val session = JSONObject(json)

@@ -23,8 +23,12 @@ object SessionStore {
         }
     }
 
-    fun save(context: Context, session: Session) {
-        preferences(context).edit()
+    fun save(
+        context: Context,
+        session: Session,
+    ) {
+        preferences(context)
+            .edit()
             .putString(ACCESS_TOKEN, session.accessToken)
             .putString(REFRESH_TOKEN, session.refreshToken)
             .putLong(EXPIRES_AT, session.expiresAtEpochSeconds)
@@ -48,6 +52,5 @@ object SessionStore {
         }
     }
 
-    private fun preferences(context: Context): SharedPreferences =
-        context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    private fun preferences(context: Context): SharedPreferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 }

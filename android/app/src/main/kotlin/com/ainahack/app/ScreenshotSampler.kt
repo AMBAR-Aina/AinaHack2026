@@ -22,22 +22,24 @@ class ScreenshotSampler(
     private val thread = HandlerThread("ScreenshotSampler").apply { start() }
     private val handler = Handler(thread.looper)
     private val imageReader = ImageReader.newInstance(WIDTH_PIXELS, heightPixels, PixelFormat.RGBA_8888, MAX_IMAGES)
-    private val virtualDisplay = mediaProjection.createVirtualDisplay(
-        "AinaHackScreen",
-        WIDTH_PIXELS,
-        heightPixels,
-        displayMetrics.densityDpi,
-        DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-        imageReader.surface,
-        null,
-        handler,
-    )
-    private val sendNewestFrame = object : Runnable {
-        override fun run() {
-            imageReader.acquireLatestImage()?.use(::send)
-            handler.postDelayed(this, SAMPLE_INTERVAL_MILLISECONDS)
+    private val virtualDisplay =
+        mediaProjection.createVirtualDisplay(
+            "AinaHackScreen",
+            WIDTH_PIXELS,
+            heightPixels,
+            displayMetrics.densityDpi,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+            imageReader.surface,
+            null,
+            handler,
+        )
+    private val sendNewestFrame =
+        object : Runnable {
+            override fun run() {
+                imageReader.acquireLatestImage()?.use(::send)
+                handler.postDelayed(this, SAMPLE_INTERVAL_MILLISECONDS)
+            }
         }
-    }
 
     init {
         handler.post(sendNewestFrame)

@@ -18,21 +18,25 @@ import android.widget.TextView
 
 // Kit / Verdict Banner from DESIGN.md: a verdict title in the verdict colour, then the reason.
 // Pre: called on the main thread.
-class ReelPopup(service: AccessibilityService) {
+class ReelPopup(
+    service: AccessibilityService,
+) {
     private val context = service
     private val windowManager = service.getSystemService(WindowManager::class.java)
     private val view = LayoutInflater.from(service).inflate(R.layout.reel_popup, null) as TextView
     private val background = view.background.mutate() as GradientDrawable
-    private val layoutParams = WindowManager.LayoutParams(
-        WindowManager.LayoutParams.WRAP_CONTENT,
-        WindowManager.LayoutParams.WRAP_CONTENT,
-        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-        PixelFormat.TRANSLUCENT,
-    ).apply {
-        gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        y = (TOP_OFFSET_DP * service.resources.displayMetrics.density).toInt()
-    }
+    private val layoutParams =
+        WindowManager
+            .LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                PixelFormat.TRANSLUCENT,
+            ).apply {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                y = (TOP_OFFSET_DP * service.resources.displayMetrics.density).toInt()
+            }
     private val mainThread = Handler(Looper.getMainLooper())
     private val hideAfterSilence = Runnable { render(Display.Hidden) }
     private var isOnScreen = false
@@ -56,11 +60,12 @@ class ReelPopup(service: AccessibilityService) {
     }
 
     private fun showVerdict(display: Display.Checked) {
-        val (titleId, colorId) = when (display.verdict) {
-            Verdict.GREEN -> R.string.popup_verdict_green to R.color.verdict_green_video
-            Verdict.AMBER -> R.string.popup_verdict_amber to R.color.verdict_amber_video
-            Verdict.RED -> R.string.popup_verdict_red to R.color.verdict_red_video
-        }
+        val (titleId, colorId) =
+            when (display.verdict) {
+                Verdict.GREEN -> R.string.popup_verdict_green to R.color.verdict_green_video
+                Verdict.AMBER -> R.string.popup_verdict_amber to R.color.verdict_amber_video
+                Verdict.RED -> R.string.popup_verdict_red to R.color.verdict_red_video
+            }
         val color = context.getColor(colorId)
         val text = SpannableStringBuilder(context.getString(titleId))
         text.setSpan(ForegroundColorSpan(color), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -69,7 +74,10 @@ class ReelPopup(service: AccessibilityService) {
         showText(text, color)
     }
 
-    private fun showText(text: CharSequence, borderColor: Int) {
+    private fun showText(
+        text: CharSequence,
+        borderColor: Int,
+    ) {
         view.text = text
         background.setStroke((BORDER_WIDTH_DP * context.resources.displayMetrics.density).toInt(), borderColor)
         setOnScreen(true)

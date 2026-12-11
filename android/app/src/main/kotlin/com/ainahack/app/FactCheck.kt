@@ -1,6 +1,9 @@
 package com.ainahack.app
 
-data class Source(val title: String, val url: String)
+data class Source(
+    val title: String,
+    val url: String,
+)
 
 data class Claim(
     val text: String,
@@ -10,10 +13,16 @@ data class Claim(
     val sources: List<Source>,
 )
 
-data class FactCheck(val claims: List<Claim>)
+data class FactCheck(
+    val claims: List<Claim>,
+)
 
 sealed interface FactCheckOutcome {
-    data class Checked(val factCheck: FactCheck) : FactCheckOutcome
+    data class Checked(
+        val factCheck: FactCheck,
+    ) : FactCheckOutcome
 
-    data class Failed(val message: String) : FactCheckOutcome
+    data class Failed(
+        val message: String,
+    ) : FactCheckOutcome
 }
