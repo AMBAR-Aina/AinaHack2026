@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import cache
@@ -37,11 +38,13 @@ from .bsc_client import (
     DEFAULT_BSC_BASE_URL,
     BscConfig,
     EvidenceSnippet,
+    TextTriage,
     check_with_bsc,
     choose_key_moment_and_slop,
     has_verifiable_claim,
     rerank_texts,
     transcribe_with_bsc,
+    triage_text_with_catdecide,
 )
 from .db import (
     RECENT_LIVE_VERDICT_LIMIT,
@@ -487,6 +490,39 @@ def format_rss_context(articles: tuple[NewsArticle, ...]) -> tuple[tuple[Evidenc
     return evidence_links, "\n".join(lines)
 
 
+def attach_triage(fact_check: FactCheck, triage: TextTriage) -> FactCheck:
+    if fact_check.claims:
+        return FactCheck(
+            claims=fact_check.claims,
+            topic=triage.topic,
+            danger_level=triage.danger_level,
+            danger_score=triage.danger_score,
+        )
+    return FactCheck(claims=())
+
+
+def build_supplemental_context(
+    text: str,
+    settings: Settings,
+    options: FactCheckerOptions,
+) -> SupplementalContext:
+    if options.use_rss_context:
+        if options.fast:
+            warm_articles = get_warm_news_articles(datetime.now(UTC))
+            matched = select_relevant_articles_by_keywords(
+                text,
+                warm_articles,
+                limit=RSS_CONTEXT_LIMIT,
+            )
+        else:
+            articles = get_cached_news_articles(datetime.now(UTC))
+            matched = select_rss_articles(text, articles, settings)
+        if matched:
+            extra_evidence, extra_context = format_rss_context(matched)
+            return SupplementalContext(evidence=extra_evidence, text=extra_context)
+    return SupplementalContext()
+
+
 def build_fact_checker(
     settings: Settings,
     options: FactCheckerOptions,
@@ -518,33 +554,34 @@ def build_fact_checker(
     openai_key = settings.openai_api_key.get_secret_value()
     bsc_key = settings.bsc_api_key.get_secret_value()
 
-    def run_openai(text: str) -> FactCheck:
-        if options.fast_gate and bsc_key:
-            bsc_config = BscConfig(base_url=settings.bsc_api_base_url, api_key=bsc_key)
-            if not has_verifiable_claim(text, config=bsc_config):
-                return FactCheck(claims=())
-        extra_evidence: tuple[EvidenceLink, ...] = ()
-        extra_context = ""
-        if options.use_rss_context:
-            if options.fast:
-                warm_articles = get_warm_news_articles(datetime.now(UTC))
-                matched = select_relevant_articles_by_keywords(
-                    text,
-                    warm_articles,
-                    limit=RSS_CONTEXT_LIMIT,
-                )
-            else:
-                articles = get_cached_news_articles(datetime.now(UTC))
-                matched = select_rss_articles(text, articles, settings)
-            if matched:
-                extra_evidence, extra_context = format_rss_context(matched)
+    def run_openai_check(text: str) -> FactCheck:
         return check_with_openai(
             text,
             api_key=openai_key,
-            context=SupplementalContext(evidence=extra_evidence, text=extra_context),
+            context=build_supplemental_context(text, settings, options),
             fast=options.fast,
             response_language=options.response_language,
         )
+
+    def run_openai(text: str) -> FactCheck:
+        if bsc_key:
+            bsc_config = BscConfig(base_url=settings.bsc_api_base_url, api_key=bsc_key)
+            if options.fast_gate:
+                triage = triage_text_with_catdecide(text, config=bsc_config)
+                if triage.is_verifiable:
+                    return attach_triage(run_openai_check(text), triage)
+                return FactCheck(claims=())
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                triage_future = executor.submit(
+                    triage_text_with_catdecide,
+                    text,
+                    config=bsc_config,
+                )
+                openai_future = executor.submit(run_openai_check, text)
+                fact_check = openai_future.result()
+                triage = triage_future.result()
+            return attach_triage(fact_check, triage)
+        return run_openai_check(text)
 
     return run_openai
 
