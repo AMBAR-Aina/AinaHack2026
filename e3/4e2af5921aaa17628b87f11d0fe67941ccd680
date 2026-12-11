@@ -1,0 +1,33 @@
+backend/src/app/domain.py
+  ai_agent 99-116,123-126
+backend/src/app/db.py
+  ai_agent 29,69,80-87,121,124,137,173-178,183,257-260,262-272
+frontend/src/Studio.tsx
+  ai_agent 169-175,189,196-197,368
+.env.example
+  ai_agent 8
+backend/src/app/supabase_auth.py
+  ai_agent 1-124
+backend/src/app/live_session.py
+  ai_agent 9,11,23,60,63,68
+frontend/src/SignIn.tsx
+  ai_agent 1-102
+frontend/src/App.tsx
+  ai_agent 1,3,5,7,9-15,17-22,24,51-57,59-86
+backend/src/app/api.py
+  ai_agent 20,46,53-55,85,136-156,195,316,318-322,325-343,352,517-521,532-567,570,576-580,590-591,624-629,653-654,668-673,721,727,767,783-787,827,896-909,912,916-917
+frontend/src/api.ts
+  ai_agent 30-44,90-150,154,159,174,188,198,201-203
+frontend/src/LiveWidget.tsx
+  ai_agent 176,307-312
+frontend/src/session.ts
+  ai_agent 1-61
+docs/LIVE_PROTOCOL.md
+  ai_agent 20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "e34e2af5921aaa17628b87f11d0fe67941ccd680",
+  "prompts": {}
+}
