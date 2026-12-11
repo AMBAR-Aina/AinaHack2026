@@ -17,6 +17,7 @@ import {
   Share2,
   Smartphone,
 } from "lucide-react";
+import { useEffect, useState } from "react";
 import dotWaveformOnDark from "../../Brand/graphics/svg/falc-dot-waveform-on-dark.svg";
 import halftoneCorner from "../../Brand/graphics/svg/falc-halftone-corner.svg";
 import halftoneWaveCta from "../../Brand/graphics/svg/falc-halftone-wave-cta.svg";
@@ -28,9 +29,11 @@ import wordmarkOnLight from "../../Brand/logo/wordmark/svg/falc-wordmark-on-ligh
 import {
   ButtonLink,
   ClaimCard,
+  delayStyle,
   pageGutter,
   SectionHeader,
   SourceRow,
+  useRevealOnScroll,
   VerdictBanner,
   VerdictChip,
 } from "./LandingParts";
@@ -39,9 +42,9 @@ import { copy, type Verdict } from "./landingCopy";
 const studioPath = "/studio";
 const navTargets = ["#com-funciona", "#base-de-fets", "#escriptori", "#peu"];
 const heroCardPositions = [
-  { left: "6.3%", top: "770px" },
-  { left: "36.8%", top: "860px" },
-  { left: "63.2%", top: "745px" },
+  { left: "6.3%", top: "690px" },
+  { left: "36.8%", top: "780px" },
+  { left: "63.2%", top: "665px" },
 ];
 const storeIcons = [Apple, Play, Monitor];
 
@@ -162,30 +165,30 @@ function Hero() {
   return (
     <section aria-labelledby="hero-title" className="overflow-hidden">
       <div
-        className={`${pageGutter} relative flex flex-col items-center pt-20 pb-56 text-center md:pt-[150px] lg:h-[1040px] lg:pb-0`}
+        className={`${pageGutter} relative flex flex-col items-center pt-20 pb-56 text-center md:pt-[120px] lg:h-[960px] lg:pb-0`}
       >
         <img
           alt=""
-          className="pointer-events-none absolute inset-x-6 bottom-0 w-[calc(100%-3rem)] md:inset-x-14 md:w-[calc(100%-7rem)] lg:top-[620px] lg:bottom-auto"
+          className="pointer-events-none absolute inset-x-6 bottom-0 w-[calc(100%-3rem)] md:inset-x-14 md:w-[calc(100%-7rem)] lg:top-[540px] lg:bottom-auto"
           src={halftoneWaveHero}
         />
         <h1
           className="relative flex items-end gap-2 pt-9 pb-7 md:gap-4"
           id="hero-title"
         >
-          <span className="font-display text-[clamp(84px,16vw,230px)] leading-[0.82] font-bold tracking-[-0.045em] whitespace-nowrap">
+          <span className="font-display text-[clamp(72px,12vw,168px)] leading-[0.82] font-bold tracking-[-0.045em] whitespace-nowrap">
             {hero.headline}
           </span>
           <img
             alt="?"
-            className="mb-[0.5%] h-[clamp(62px,11.8vw,170px)] w-auto"
+            className="mb-[0.5%] h-[clamp(53px,8.9vw,124px)] w-auto"
             src={questionMarkBold}
           />
         </h1>
-        <p className="relative max-w-[900px] font-display text-[28px] leading-[1.1] font-bold tracking-[-0.8px] md:text-[40px] md:tracking-[-1.2px]">
+        <p className="relative max-w-[900px] font-display text-[24px] leading-[1.1] font-bold tracking-[-0.6px] md:text-[32px] md:tracking-[-1px]">
           {hero.slogan}
         </p>
-        <p className="relative mt-4 max-w-[560px] text-lg leading-[27px] text-grey">
+        <p className="relative mt-4 max-w-[520px] text-[17px] leading-[26px] text-grey">
           {hero.sub}
         </p>
         <div className="relative mt-6 flex flex-wrap justify-center gap-3">
@@ -207,13 +210,15 @@ function Hero() {
                 transformOrigin: "top left",
               }}
             >
-              <ClaimCard
-                after={card.after}
-                before={card.before}
-                flagged={card.flagged}
-                label={card.label}
-                verdict={card.verdict}
-              />
+              <div className="hero-card" style={delayStyle(250 + index * 180)}>
+                <ClaimCard
+                  after={card.after}
+                  before={card.before}
+                  flagged={card.flagged}
+                  label={card.label}
+                  verdict={card.verdict}
+                />
+              </div>
             </li>
           ))}
         </ul>
@@ -222,19 +227,100 @@ function Hero() {
   );
 }
 
+const countUpDurationMs = 1400;
+const statStaggerMs = 150;
+
+function parseStatValue(value: string): {
+  target: number;
+  decimals: number;
+  suffix: string;
+} {
+  const match = /^(\d+)(?:,(\d+))?(.*)$/.exec(value);
+  if (match === null) {
+    throw new Error(`copy.json stat "${value}" does not start with a number`);
+  }
+  const [, whole = "", fraction = "", suffix = ""] = match;
+  return {
+    target: Number(`${whole}.${fraction || "0"}`),
+    decimals: fraction.length,
+    suffix,
+  };
+}
+
+function useCountUp(target: number, isRunning: boolean, delayMs: number) {
+  const [current, setCurrent] = useState(0);
+  useEffect(() => {
+    if (isRunning) {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setCurrent(target);
+        return undefined;
+      }
+      let frame = 0;
+      const startedAt = performance.now() + delayMs;
+      const tick = (now: number) => {
+        const progress = Math.min(
+          1,
+          Math.max(0, (now - startedAt) / countUpDurationMs),
+        );
+        setCurrent(target * (1 - (1 - progress) ** 3));
+        if (progress < 1) {
+          frame = requestAnimationFrame(tick);
+        }
+      };
+      frame = requestAnimationFrame(tick);
+      return () => cancelAnimationFrame(frame);
+    }
+    return undefined;
+  }, [target, isRunning, delayMs]);
+  return current;
+}
+
+function CountUpValue({
+  value,
+  isRunning,
+  delayMs,
+}: {
+  value: string;
+  isRunning: boolean;
+  delayMs: number;
+}) {
+  const { target, decimals, suffix } = parseStatValue(value);
+  const current = useCountUp(target, isRunning, delayMs);
+  return (
+    <>
+      <span aria-hidden="true" className="tabular-nums">
+        {current.toFixed(decimals).replace(".", ",")}
+        {suffix}
+      </span>
+      <span className="sr-only">{value}</span>
+    </>
+  );
+}
+
 function Stats() {
+  const { ref, isShown } = useRevealOnScroll<HTMLDListElement>();
   return (
     <section aria-label="Xifres" className="bg-ampolla">
       <dl
         className={`${pageGutter} grid grid-cols-2 gap-y-8 py-12 md:grid-cols-4 md:divide-x md:divide-white/15`}
+        data-shown={isShown}
+        ref={ref}
       >
-        {copy.stats.map((stat) => (
-          <div className="flex flex-col gap-1 px-2 md:px-8" key={stat.value}>
+        {copy.stats.map((stat, index) => (
+          <div
+            className="reveal-item flex flex-col gap-1 px-2 md:px-8"
+            key={stat.value}
+            style={delayStyle(index * statStaggerMs)}
+          >
             <dt className="order-2 text-[15px] text-white/70">{stat.label}</dt>
             <dd
-              className={`order-1 font-display text-[40px] font-bold tracking-[-1.5px] md:text-[52px] ${stat.accent ? "text-fusta-light" : "text-white"}`}
+              className={`order-1 font-display text-[34px] font-bold tracking-[-1.2px] md:text-[44px] ${stat.accent ? "text-fusta-light" : "text-white"}`}
             >
-              {stat.value}
+              <CountUpValue
+                delayMs={index * statStaggerMs}
+                isRunning={isShown}
+                value={stat.value}
+              />
             </dd>
           </div>
         ))}
@@ -249,7 +335,7 @@ function StepVisual({ step }: { step: number }) {
       <div className="flex h-[220px] items-center justify-center rounded-card bg-ampolla">
         <img
           alt=""
-          className="w-[380px] max-w-[85%]"
+          className="step-wave w-[380px] max-w-[85%]"
           loading="lazy"
           src={dotWaveformOnDark}
         />
@@ -258,7 +344,7 @@ function StepVisual({ step }: { step: number }) {
   }
   if (step === 1) {
     return (
-      <ul className="flex h-[220px] flex-col justify-center gap-2.5 rounded-card bg-paper p-5">
+      <ul className="step-sources flex h-[220px] flex-col justify-center gap-2.5 rounded-card bg-paper p-5">
         {contrastStepSources.map((row) => (
           <SourceRow
             icon={row.icon}
@@ -274,11 +360,13 @@ function StepVisual({ step }: { step: number }) {
   return (
     <div className="flex h-[220px] items-center justify-center rounded-card bg-[#2E3A35] p-5">
       {banner === undefined ? null : (
-        <VerdictBanner
-          text={banner.text}
-          title={banner.title}
-          verdict={banner.verdict}
-        />
+        <div className="step-banner w-full">
+          <VerdictBanner
+            text={banner.text}
+            title={banner.title}
+            verdict={banner.verdict}
+          />
+        </div>
       )}
     </div>
   );
@@ -286,6 +374,7 @@ function StepVisual({ step }: { step: number }) {
 
 function HowItWorks() {
   const { howItWorks } = copy;
+  const { ref, isShown } = useRevealOnScroll<HTMLOListElement>();
   return (
     <section
       aria-labelledby="com-funciona"
@@ -296,18 +385,19 @@ function HowItWorks() {
         id="com-funciona"
         title={howItWorks.title}
       />
-      <ol className="grid gap-5 md:grid-cols-3">
+      <ol className="grid gap-5 md:grid-cols-3" data-shown={isShown} ref={ref}>
         {howItWorks.steps.map((step, index) => (
           <li
-            className="flex flex-col gap-6 rounded-panel border border-line bg-white p-4 pb-7"
+            className="reveal-item flex flex-col gap-6 rounded-panel border border-line bg-white p-4 pb-7"
             key={step.number}
+            style={delayStyle(index * 160)}
           >
             <StepVisual step={index} />
             <div className="flex flex-col gap-2 px-3">
               <p className="text-[13px] font-bold tracking-[1.5px] text-fusta">
                 {step.number}
               </p>
-              <h3 className="font-display text-[30px] font-bold tracking-[-0.8px]">
+              <h3 className="font-display text-[26px] font-bold tracking-[-0.6px]">
                 {step.title}
               </h3>
               <p className="text-[15px] leading-[22px] text-grey">
@@ -323,6 +413,7 @@ function HowItWorks() {
 
 function Verdicts() {
   const { verdicts } = copy;
+  const { ref, isShown } = useRevealOnScroll<HTMLUListElement>();
   return (
     <section
       aria-labelledby="veredictes"
@@ -348,9 +439,18 @@ function Verdicts() {
             {verdicts.text}
           </p>
         </div>
-        <ul className="flex w-full max-w-[420px] flex-col gap-3">
-          {verdicts.banners.map((banner) => (
-            <li key={banner.verdict}>
+        <ul
+          className="flex w-full max-w-[420px] flex-col gap-3"
+          data-shown={isShown}
+          ref={ref}
+        >
+          {verdicts.banners.map((banner, index) => (
+            <li
+              className="reveal-item"
+              data-from="right"
+              key={banner.verdict}
+              style={delayStyle(index * 180)}
+            >
               <VerdictBanner
                 text={banner.text}
                 title={banner.title}
@@ -380,7 +480,7 @@ function FactBase() {
       <div className="grid gap-5 md:grid-cols-2">
         <article className="flex flex-col gap-5 rounded-panel border border-line bg-white p-8">
           <Database aria-hidden="true" className="text-ampolla" size={28} />
-          <h3 className="font-display text-[30px] font-bold tracking-[-0.8px]">
+          <h3 className="font-display text-[26px] font-bold tracking-[-0.6px]">
             {base.title}
           </h3>
           <p className="text-[15px] leading-[22px] text-grey">{base.text}</p>
@@ -397,7 +497,7 @@ function FactBase() {
         </article>
         <article className="flex flex-col gap-5 rounded-panel bg-ampolla p-8 text-white">
           <Search aria-hidden="true" className="text-fusta-light" size={28} />
-          <h3 className="font-display text-[30px] font-bold tracking-[-0.8px]">
+          <h3 className="font-display text-[26px] font-bold tracking-[-0.6px]">
             {search.title}
           </h3>
           <p className="text-[15px] leading-[22px] text-white/75">
@@ -665,7 +765,7 @@ function FinalCta() {
       >
         <img alt="" className="h-20 w-auto" src={symbolOnLight} />
         <h2
-          className="max-w-[900px] font-display text-[44px] leading-[1.02] font-bold tracking-[-1.6px] md:text-[72px] md:tracking-[-2.6px]"
+          className="max-w-[760px] font-display text-[36px] leading-[1.04] font-bold tracking-[-1.2px] md:text-[56px] md:tracking-[-2px]"
           id="descarrega"
         >
           {finalCta.title}

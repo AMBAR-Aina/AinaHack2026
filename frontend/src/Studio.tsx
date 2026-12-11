@@ -79,7 +79,7 @@ function ClaimCard({ claim }: { claim: FactCheck["claims"][number] }) {
       <summary className="flex list-none items-start gap-4 p-5 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1 space-y-3">
           <VerdictChip verdict={claim.verdict} />
-          <span className="block text-[18px]/[26px] font-bold">
+          <span className="block text-[16px]/[24px] font-bold">
             {claim.text}
           </span>
         </span>
@@ -471,7 +471,7 @@ export function Studio({
               <section aria-labelledby="claims-heading" className="space-y-4">
                 <div className="flex items-baseline justify-between gap-3">
                   <h2
-                    className="font-display text-[32px]/[36px] font-bold tracking-[-0.8px]"
+                    className="font-display text-[26px]/[30px] font-bold tracking-[-0.6px]"
                     id="claims-heading"
                   >
                     Afirmacions

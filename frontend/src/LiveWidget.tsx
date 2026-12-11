@@ -584,7 +584,7 @@ export function LiveWidget({ accessToken }: { accessToken: string }) {
                     className="relative mb-auto h-12 w-auto"
                     src={symbolOnDarkUrl}
                   />
-                  <p className="relative max-w-md font-display text-[24px]/[28px] font-bold tracking-[-0.6px] text-white sm:text-[30px]/[34px]">
+                  <p className="relative max-w-md font-display text-[22px]/[26px] font-bold tracking-[-0.5px] text-white sm:text-[26px]/[30px]">
                     Comparteix una pestanya amb notícies, X/Twitter o un vídeo.
                   </p>
                   <p className="relative mt-2 max-w-md text-sm text-white/70">
@@ -630,7 +630,7 @@ export function LiveWidget({ accessToken }: { accessToken: string }) {
               {display.state === "verdict" ? (
                 <div className="space-y-2.5">
                   <VerdictChip verdict={display.verdict} />
-                  <p className="text-[18px]/[26px] font-bold">
+                  <p className="text-[16px]/[24px] font-bold">
                     {display.claim}
                   </p>
                   <p className="text-[15px]/[22px] text-grey">
