@@ -16,12 +16,17 @@ from .domain import (
 )
 
 TIMEOUT = httpx.Timeout(10.0, connect=5.0)
+HTTP_CLIENT = httpx.Client(
+    timeout=TIMEOUT,
+    limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+)
 
 
 @dataclass(frozen=True)
 class SupabaseConfig:
     url: str
     service_role_key: str
+    anon_key: str
 
 
 class StoredSourceRow(BaseModel, extra="forbid"):
@@ -61,12 +66,21 @@ class LiveVerdictCacheRow(BaseModel):
 INSERTED_ROWS_ADAPTER = TypeAdapter(list[InsertedFactCheckRow])
 FACT_CHECK_ROWS_ADAPTER = TypeAdapter(list[FactCheckRow])
 LIVE_VERDICT_ROWS_ADAPTER = TypeAdapter(list[LiveVerdictCacheRow])
+IS_ADMIN_ADAPTER = TypeAdapter(bool)
 
 
 def supabase_headers(config: SupabaseConfig) -> dict[str, str]:
     return {
         "apikey": config.service_role_key,
         "Authorization": f"Bearer {config.service_role_key}",
+        "Content-Type": "application/json",
+    }
+
+
+def user_headers(config: SupabaseConfig, access_token: str) -> dict[str, str]:
+    return {
+        "apikey": config.anon_key,
+        "Authorization": f"Bearer {access_token}",
         "Content-Type": "application/json",
     }
 
@@ -104,9 +118,10 @@ def row_to_stored_fact_check(row: FactCheckRow) -> StoredFactCheck:
     )
 
 
-def save_fact_check(
+def save_fact_check(  # noqa: PLR0913
     config: SupabaseConfig,
     *,
+    user_id: str | None,
     input_text: str,
     source_kind: SourceKind,
     fact_check: FactCheck,
@@ -115,10 +130,11 @@ def save_fact_check(
     base_url = config.url.rstrip("/")
     headers = {**supabase_headers(config), "Prefer": "return=representation"}
     try:
-        response = httpx.post(
+        response = HTTP_CLIENT.post(
             f"{base_url}/rest/v1/fact_checks",
             headers=headers,
             json={
+                "user_id": user_id,
                 "input_text": input_text,
                 "source_kind": source_kind.value,
                 "created_at": now.isoformat(),
@@ -131,7 +147,7 @@ def save_fact_check(
             raise StorageError("Supabase did not return one inserted fact_check row.")
         inserted = inserted_rows[0]
         if fact_check.claims:
-            claims_response = httpx.post(
+            claims_response = HTTP_CLIENT.post(
                 f"{base_url}/rest/v1/fact_check_claims",
                 headers=supabase_headers(config),
                 json=[
@@ -154,12 +170,17 @@ def save_fact_check(
     )
 
 
-def list_fact_checks(config: SupabaseConfig, *, limit: int) -> tuple[StoredFactCheck, ...]:
+def list_fact_checks(
+    config: SupabaseConfig,
+    *,
+    access_token: str,
+    limit: int,
+) -> tuple[StoredFactCheck, ...]:
     base_url = config.url.rstrip("/")
     try:
-        response = httpx.get(
+        response = HTTP_CLIENT.get(
             f"{base_url}/rest/v1/fact_checks",
-            headers=supabase_headers(config),
+            headers=user_headers(config, access_token),
             params={
                 "select": (
                     "id,input_text,source_kind,created_at,"
@@ -186,7 +207,7 @@ def get_cached_live_verdict(
 ) -> VerdictDisplay | None:
     base_url = config.url.rstrip("/")
     try:
-        response = httpx.get(
+        response = HTTP_CLIENT.get(
             f"{base_url}/rest/v1/live_verdict_cache",
             headers=supabase_headers(config),
             params={
@@ -218,7 +239,7 @@ def save_cached_live_verdict(
     base_url = config.url.rstrip("/")
     headers = {**supabase_headers(config), "Prefer": "resolution=merge-duplicates"}
     try:
-        response = httpx.post(
+        response = HTTP_CLIENT.post(
             f"{base_url}/rest/v1/live_verdict_cache",
             headers=headers,
             json={
@@ -233,3 +254,19 @@ def save_cached_live_verdict(
         response.raise_for_status()
     except httpx.HTTPError as error:
         raise StorageError("Failed to save cached live verdict to Supabase.") from error
+
+
+def is_admin(config: SupabaseConfig, *, access_token: str) -> bool:
+    try:
+        response = HTTP_CLIENT.post(
+            f"{config.url.rstrip('/')}/rest/v1/rpc/is_admin",
+            headers=user_headers(config, access_token),
+            json={},
+            timeout=TIMEOUT,
+        )
+        response.raise_for_status()
+        return IS_ADMIN_ADAPTER.validate_json(response.content)
+    except httpx.HTTPError as error:
+        raise StorageError("Failed to check the admin role in Supabase.") from error
+    except ValidationError as error:
+        raise StorageError("Supabase returned an invalid admin role.") from error

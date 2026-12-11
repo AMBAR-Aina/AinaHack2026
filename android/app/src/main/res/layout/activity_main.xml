@@ -2,87 +2,171 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:gravity="center"
-    android:orientation="vertical"
-    android:padding="24dp">
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="16dp">
+
+        <ImageView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:importantForAccessibility="no"
+            android:src="@drawable/falc_symbol" />
+
+        <ImageView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:contentDescription="@string/brand_name"
+            android:src="@drawable/falc_wordmark" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:text="@string/brand_tagline"
+            android:textColor="@color/grey"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
     <LinearLayout
         android:id="@+id/sign_in_form"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical">
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            style="@style/Eyebrow"
+            android:layout_marginTop="8dp"
+            android:text="@string/sign_in_eyebrow" />
+
+        <TextView
+            style="@style/ScreenTitle"
+            android:text="@string/sign_in_title" />
+
+        <TextView
+            style="@style/Body"
+            android:text="@string/sign_in_hint" />
 
         <EditText
             android:id="@+id/email"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
             android:autofillHints="emailAddress"
             android:hint="@string/email"
-            android:inputType="textEmailAddress" />
+            android:inputType="textEmailAddress"
+            android:textColor="@color/ink" />
 
         <EditText
             android:id="@+id/password"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
             android:autofillHints="password"
             android:hint="@string/password"
-            android:inputType="textPassword" />
+            android:inputType="textPassword"
+            android:textColor="@color/ink" />
 
         <Button
             android:id="@+id/sign_in"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
+            style="@style/PrimaryButton"
             android:layout_marginTop="16dp"
             android:text="@string/sign_in" />
 
         <TextView
             android:id="@+id/sign_in_error"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:gravity="center" />
+            style="@style/Body"
+            android:textColor="@color/verdict_red" />
     </LinearLayout>
 
     <LinearLayout
-        android:id="@+id/signed_in_controls"
+        android:id="@+id/signed_in_content"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/signed_in_as"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="20dp"
             android:layout_marginTop="16dp"
-            android:gravity="center"
-            android:text="@string/enable_service_hint" />
+            android:background="@drawable/tab_switch_background"
+            android:orientation="horizontal"
+            android:padding="4dp">
 
-        <Button
-            android:id="@+id/open_accessibility_settings"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/open_accessibility_settings" />
+            <TextView
+                android:id="@+id/studio_tab"
+                style="@style/Tab"
+                android:text="@string/studio_tab" />
 
-        <Button
-            android:id="@+id/start_live_capture"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/start_live_capture" />
+            <TextView
+                android:id="@+id/live_tab"
+                style="@style/Tab"
+                android:layout_marginStart="4dp"
+                android:text="@string/live_tab" />
+        </LinearLayout>
 
-        <Button
-            android:id="@+id/sign_out"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/sign_out" />
+        <include
+            android:id="@+id/studio_panel"
+            layout="@layout/studio_panel"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <LinearLayout
+            android:id="@+id/live_panel"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:padding="20dp">
+
+            <TextView
+                style="@style/Eyebrow"
+                android:layout_marginTop="8dp"
+                android:text="@string/live_eyebrow" />
+
+            <TextView
+                style="@style/ScreenTitle"
+                android:text="@string/live_title" />
+
+            <TextView
+                style="@style/Body"
+                android:text="@string/enable_service_hint" />
+
+            <Button
+                android:id="@+id/open_accessibility_settings"
+                style="@style/SecondaryButton"
+                android:layout_marginTop="24dp"
+                android:text="@string/open_accessibility_settings" />
+
+            <Button
+                android:id="@+id/start_live_capture"
+                style="@style/PrimaryButton"
+                android:layout_marginTop="10dp"
+                android:text="@string/start_live_capture" />
+
+            <TextView
+                android:id="@+id/signed_in_as"
+                style="@style/Body"
+                android:layout_marginTop="24dp" />
+
+            <Button
+                android:id="@+id/sign_out"
+                style="@style/SecondaryButton"
+                android:layout_marginTop="8dp"
+                android:text="@string/sign_out" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

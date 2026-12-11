@@ -2,17 +2,24 @@ package com.ainahack.app
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.util.Log
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.WindowManager
 import android.widget.TextView
 
+// Kit / Verdict Banner from DESIGN.md: a verdict title in the verdict colour, then the reason.
 // Pre: called on the main thread.
 class ReelPopup(service: AccessibilityService) {
+    private val context = service
     private val windowManager = service.getSystemService(WindowManager::class.java)
     private val view = LayoutInflater.from(service).inflate(R.layout.reel_popup, null) as TextView
     private val background = view.background.mutate() as GradientDrawable
@@ -39,8 +46,8 @@ class ReelPopup(service: AccessibilityService) {
             shownDisplay = display
             when (display) {
                 Display.Hidden -> setOnScreen(false)
-                Display.Listening -> showText(view.context.getString(R.string.popup_listening), NEUTRAL_COLOR)
-                is Display.Checked -> showText("${display.claim}\n${display.reason}", verdictColor(display.verdict))
+                Display.Listening -> showText(context.getString(R.string.popup_listening), context.getColor(R.color.grey))
+                is Display.Checked -> showVerdict(display)
             }
         }
         if (display != Display.Hidden) {
@@ -48,9 +55,23 @@ class ReelPopup(service: AccessibilityService) {
         }
     }
 
-    private fun showText(text: String, color: Int) {
+    private fun showVerdict(display: Display.Checked) {
+        val (titleId, colorId) = when (display.verdict) {
+            Verdict.GREEN -> R.string.popup_verdict_green to R.color.verdict_green_video
+            Verdict.AMBER -> R.string.popup_verdict_amber to R.color.verdict_amber_video
+            Verdict.RED -> R.string.popup_verdict_red to R.color.verdict_red_video
+        }
+        val color = context.getColor(colorId)
+        val text = SpannableStringBuilder(context.getString(titleId))
+        text.setSpan(ForegroundColorSpan(color), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        text.setSpan(StyleSpan(Typeface.BOLD), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        text.append("\n").append(display.reason)
+        showText(text, color)
+    }
+
+    private fun showText(text: CharSequence, borderColor: Int) {
         view.text = text
-        background.setColor(color)
+        background.setStroke((BORDER_WIDTH_DP * context.resources.displayMetrics.density).toInt(), borderColor)
         setOnScreen(true)
     }
 
@@ -61,19 +82,10 @@ class ReelPopup(service: AccessibilityService) {
         }
     }
 
-    private fun verdictColor(verdict: Verdict): Int = when (verdict) {
-        Verdict.GREEN -> GREEN_COLOR
-        Verdict.AMBER -> AMBER_COLOR
-        Verdict.RED -> RED_COLOR
-    }
-
     private companion object {
         const val TAG = "ReelPopup"
         const val TOP_OFFSET_DP = 96
         const val SILENCE_TIMEOUT_MILLISECONDS = 5_000L
-        const val NEUTRAL_COLOR = 0xCC000000.toInt()
-        const val GREEN_COLOR = 0xEE1B873F.toInt()
-        const val AMBER_COLOR = 0xEEB26A00.toInt()
-        const val RED_COLOR = 0xEEC62828.toInt()
+        const val BORDER_WIDTH_DP = 2
     }
 }

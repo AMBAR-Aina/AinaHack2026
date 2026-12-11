@@ -1,11 +1,27 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { fetchMe, type Session } from "./api";
 import { LiveWidget } from "./LiveWidget";
+import { SignIn } from "./SignIn";
 import { Studio } from "./Studio";
+import { useSession } from "./session";
 
-export function App() {
+function SignedInApp({
+  session,
+  onSignOut,
+}: {
+  session: Session;
+  onSignOut: () => void;
+}) {
   const [screen, setScreen] = useState<"studio" | "live">("studio");
+  const meQuery = useQuery({
+    queryKey: ["me", session.user.id],
+    queryFn: () => fetchMe(session.access_token),
+  });
+  const isAdmin = meQuery.data?.is_admin === true;
+
   return (
-    <main className="app-shell mx-auto min-h-dvh max-w-[460px] bg-[#faf8f2] px-5 pt-6 pb-10 sm:px-7 lg:max-w-5xl">
+    <>
       <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <p className="flex items-center gap-2 text-xl font-black tracking-tight">
@@ -32,8 +48,42 @@ export function App() {
             Widget en directe
           </button>
         </nav>
+        <div className="flex w-full items-center justify-end gap-2 text-xs text-slate-600">
+          {isAdmin && <span className="meta-chip">Admin</span>}
+          <span>{session.user.email}</span>
+          <button className="underline" onClick={onSignOut} type="button">
+            Surt
+          </button>
+        </div>
       </header>
-      {screen === "studio" ? <Studio /> : <LiveWidget />}
+      {screen === "studio" ? (
+        <Studio accessToken={session.access_token} isAdmin={isAdmin} />
+      ) : (
+        <LiveWidget accessToken={session.access_token} />
+      )}
+    </>
+  );
+}
+
+export function App() {
+  const { session, isExpired, changeSession } = useSession();
+  const queryClient = useQueryClient();
+
+  return (
+    <main className="app-shell mx-auto min-h-dvh max-w-[460px] bg-[#faf8f2] px-5 pt-6 pb-10 sm:px-7 lg:max-w-5xl">
+      {session === null && <SignIn onSignedIn={changeSession} />}
+      {session !== null && isExpired && (
+        <p className="text-sm text-slate-600">Reconnectant…</p>
+      )}
+      {session !== null && !isExpired && (
+        <SignedInApp
+          onSignOut={() => {
+            queryClient.clear();
+            changeSession(null);
+          }}
+          session={session}
+        />
+      )}
     </main>
   );
 }

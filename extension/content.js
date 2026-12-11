@@ -1,8 +1,8 @@
 (() => {
   const STUDIO_URL = "https://ainahack2026.vercel.app";
   const MIN_TWEET_CHARS = 25;
-  const VISIBLE_DWELL_MS = 350;
-  const MAX_CONCURRENT = 3;
+  const PREFETCH_ROOT_MARGIN = "600px 0px";
+  const MAX_CONCURRENT = 5;
 
   const VERDICT_META = {
     red: { label: "FALS", button: "Per què?", severity: 3 },
@@ -15,7 +15,6 @@
   let activeCount = 0;
 
   const processedTexts = new WeakMap();
-  const dwellTimers = new WeakMap();
   const visibleArticles = new Set();
   const pendingQueue = [];
 
@@ -278,26 +277,15 @@
         const article = entry.target;
         if (entry.isIntersecting) {
           visibleArticles.add(article);
-          if (!dwellTimers.has(article)) {
-            const timerId = window.setTimeout(() => {
-              dwellTimers.delete(article);
-              if (visibleArticles.has(article) && article.isConnected) {
-                scheduleArticle(article);
-              }
-            }, VISIBLE_DWELL_MS);
-            dwellTimers.set(article, timerId);
+          if (article.isConnected) {
+            scheduleArticle(article);
           }
         } else {
           visibleArticles.delete(article);
-          const timerId = dwellTimers.get(article);
-          if (timerId !== undefined) {
-            window.clearTimeout(timerId);
-            dwellTimers.delete(article);
-          }
         }
       }
     },
-    { threshold: 0.25 }
+    { rootMargin: PREFETCH_ROOT_MARGIN, threshold: 0.01 }
   );
 
   function observeTweets(root) {

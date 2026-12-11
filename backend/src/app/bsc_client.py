@@ -31,6 +31,9 @@ PROBABILITY_PERCENTAGE_DIVISOR = 100.0
 TRANSCRIPTION_TIMEOUT = httpx.Timeout(60.0, connect=5.0)
 RERANK_TIMEOUT = httpx.Timeout(30.0, connect=5.0)
 COMPLETION_TIMEOUT = httpx.Timeout(60.0, connect=5.0)
+HTTP_CLIENT = httpx.Client(
+    limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+)
 
 DECISION_PATTERN = re.compile(r"→\s*\*\*(.+?)\*\*\s*\(\s*(\d+(?:[.,]\d+)?)\s*%\s*\)")
 THINK_BLOCK_PATTERN = re.compile(r"<think>.*?</think>", flags=re.DOTALL)
@@ -145,7 +148,7 @@ def normalize_inline(value: str) -> str:
 def post_chat_completion(request: ChatCompletionRequest, *, config: BscConfig) -> str:
     headers = {**auth_headers(config), "Content-Type": "application/json"}
     try:
-        response = httpx.post(
+        response = HTTP_CLIENT.post(
             endpoint_url(config, "chat/completions"),
             headers=headers,
             content=request.model_dump_json(exclude_none=True),
@@ -298,7 +301,7 @@ def transcribe_with_bsc(
     model: str = "whisper-large-v3-ca",
 ) -> str:
     try:
-        response = httpx.post(
+        response = HTTP_CLIENT.post(
             endpoint_url(config, "audio/transcriptions"),
             headers=auth_headers(config),
             data={"model": model},
@@ -322,7 +325,7 @@ def rerank_texts(
 ) -> tuple[RankedIndex, ...]:
     if documents and top_n > 0:
         try:
-            response = httpx.post(
+            response = HTTP_CLIENT.post(
                 endpoint_url(config, "rerank"),
                 headers=auth_headers(config),
                 json={

@@ -1,0 +1,37 @@
+/* Falç — Tailwind v4 theme. Import after `@import "tailwindcss";` */
+@theme {
+  --color-paper: #F6F5F1;
+  --color-paper-2: #EFEEE9;
+  --color-line: #E2E0DA;
+  --color-ink: #141414;
+  --color-grey: #6B6A66;
+
+  --color-ampolla: #173F33;
+  --color-ampolla-2: #2F6B55;
+  --color-ampolla-3: #0E2A21;
+  --color-salvia: #D3E2D8;
+
+  --color-fusta: #C8742A;
+  --color-fusta-light: #E9A866;
+  --color-fusta-dark: #8C4D17;
+
+  --color-fals: #E5484D;
+  --color-enganyos: #E08A1E;
+  --color-cert: #2E9E6E;
+  --color-context: #5B74E8;
+  --color-enganyos-video: #F0A23B;
+  --color-cert-video: #35B37E;
+
+  --color-glass: rgb(20 20 20 / 0.9);
+
+  --font-display: "Ciutadella", system-ui, sans-serif;
+  --font-ui: "Aribau Grotesk", system-ui, sans-serif;
+
+  --radius-chip: 6px;
+  --radius-button: 10px;
+  --radius-card: 16px;
+  --radius-panel: 24px;
+
+  --shadow-float: 0 12px 30px rgb(0 0 0 / 0.25);
+  --shadow-card: 0 10px 28px rgb(14 42 33 / 0.15);
+}
