@@ -32,7 +32,7 @@ export function SignIn({
       <div>
         <p className="eyebrow">Falç Studio</p>
         <h1
-          className="mt-3 font-display text-[40px]/[44px] font-bold tracking-[-1.4px]"
+          className="mt-3 font-display text-[28px]/[32px] font-bold tracking-[-0.8px]"
           id="sign-in-heading"
         >
           {mode === "sign-in" ? "Entra." : "Crea un compte."}

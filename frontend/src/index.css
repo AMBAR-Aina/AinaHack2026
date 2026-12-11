@@ -206,3 +206,133 @@
     animation: none;
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .reveal-item {
+    opacity: 0;
+    transform: translateY(24px);
+    transition:
+      opacity 600ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      transform 600ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    transition-delay: var(--delay, 0ms);
+  }
+
+  .reveal-item[data-from="right"] {
+    transform: translateX(48px);
+  }
+
+  [data-shown="true"] .reveal-item {
+    opacity: 1;
+    transform: none;
+  }
+
+  .hero-card {
+    --float-duration: 6s;
+    animation:
+      hero-card-in 700ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--delay) both,
+      hero-card-float var(--float-duration) ease-in-out
+      calc(var(--delay) + 700ms) infinite;
+  }
+
+  li:nth-child(2) > .hero-card {
+    --float-duration: 7s;
+  }
+
+  li:nth-child(3) > .hero-card {
+    --float-duration: 5.5s;
+  }
+
+  .hero-card mark {
+    display: inline-block;
+    animation: flag-in 450ms cubic-bezier(0.3, 1.5, 0.5, 1)
+      calc(var(--delay) + 600ms) both;
+  }
+
+  .hero-card .traffic-light-lit,
+  [data-shown="true"] .traffic-light-lit {
+    animation: light-land 600ms steps(5) calc(var(--delay, 0ms) + 500ms) both;
+  }
+
+  [data-shown="true"] .step-wave {
+    animation: wave-listen 1.6s ease-out calc(var(--delay) + 300ms) both;
+  }
+
+  .step-sources > li {
+    opacity: 0;
+  }
+
+  [data-shown="true"] .step-sources > li {
+    animation: row-in 500ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation-delay: calc(var(--delay) + 350ms);
+  }
+
+  [data-shown="true"] .step-sources > li:nth-child(2) {
+    animation-delay: calc(var(--delay) + 500ms);
+  }
+
+  [data-shown="true"] .step-banner {
+    animation: banner-in 500ms cubic-bezier(0.2, 0.8, 0.2, 1)
+      calc(var(--delay) + 350ms) both;
+  }
+
+  @keyframes hero-card-in {
+    from {
+      opacity: 0;
+      transform: translateY(48px) scale(0.96);
+    }
+  }
+
+  @keyframes hero-card-float {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-8px);
+    }
+  }
+
+  @keyframes flag-in {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+  }
+
+  @keyframes light-land {
+    0% {
+      filter: brightness(0.25);
+    }
+    60% {
+      filter: brightness(1.4);
+      transform: scale(1.35);
+    }
+  }
+
+  @keyframes wave-listen {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+    to {
+      clip-path: inset(0 0 0 0);
+    }
+  }
+
+  @keyframes row-in {
+    from {
+      opacity: 0;
+      transform: translateX(-16px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes banner-in {
+    from {
+      opacity: 0;
+      transform: translateY(16px) scale(0.95);
+    }
+  }
+}

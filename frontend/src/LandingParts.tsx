@@ -1,5 +1,12 @@
 import { ChevronRight, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import symbolOnDarkNoDot from "../../Brand/logo/symbol/svg/falc-symbol-on-dark-nodot.svg";
 import type { Source, Verdict } from "./landingCopy";
 
@@ -65,6 +72,38 @@ const trafficLightOrder = ["fals", "enganyos", "cert"] as const;
 
 export const pageGutter = "mx-auto w-full max-w-[1520px] px-6 md:px-14";
 
+export function delayStyle(
+  delayMs: number,
+): CSSProperties & Record<"--delay", string> {
+  return { "--delay": `${delayMs}ms` };
+}
+
+export function useRevealOnScroll<T extends Element>(): {
+  ref: RefObject<T | null>;
+  isShown: boolean;
+} {
+  const ref = useRef<T | null>(null);
+  const [isShown, setIsShown] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (element) {
+      const observer = new IntersectionObserver(
+        ([entry]) => {
+          if (entry?.isIntersecting) {
+            setIsShown(true);
+            observer.disconnect();
+          }
+        },
+        { threshold: 0.2 },
+      );
+      observer.observe(element);
+      return () => observer.disconnect();
+    }
+    return undefined;
+  }, []);
+  return { ref, isShown };
+}
+
 export function SectionHeader({
   eyebrow,
   title,
@@ -84,7 +123,7 @@ export function SectionHeader({
         {eyebrow}
       </p>
       <h2
-        className={`font-display text-[40px] leading-[1.02] font-bold tracking-[-1.4px] md:text-[60px] md:tracking-[-2px] ${onDark ? "text-white" : "text-ink"}`}
+        className={`font-display text-[28px] leading-[1.08] font-bold tracking-[-0.8px] md:text-[36px] md:tracking-[-1.1px] ${onDark ? "text-white" : "text-ink"}`}
         id={id}
       >
         {title}
@@ -148,7 +187,7 @@ export function TrafficLight({ verdict }: { verdict: Verdict }) {
     >
       {trafficLightOrder.map((light) => (
         <span
-          className={`size-[9px] rounded-full ${light === verdict ? verdictTones[light].dotOnVideo : "bg-[#3A3A3A]"}`}
+          className={`size-[9px] rounded-full ${light === verdict ? `traffic-light-lit ${verdictTones[light].dotOnVideo}` : "bg-[#3A3A3A]"}`}
           key={light}
         />
       ))}
@@ -168,7 +207,7 @@ export function VerdictBanner({
   const tone = verdictTones[verdict];
   return (
     <div
-      className={`flex w-full items-center gap-3 rounded-card border-2 bg-glass px-3.5 py-3 ${tone.border}`}
+      className={`flex w-full items-center gap-3 rounded-card border-2 bg-glass px-3.5 py-3 backdrop-blur-xl ${tone.border}`}
     >
       <TrafficLight verdict={verdict} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -198,7 +237,7 @@ export function ClaimCard({
   after: string;
 }) {
   return (
-    <figure className="flex w-fit flex-col gap-2.5 rounded-card bg-glass px-[18px] py-3.5 shadow-float">
+    <figure className="flex w-fit flex-col gap-2.5 rounded-card bg-glass px-[18px] py-3.5 shadow-float backdrop-blur-xl">
       <figcaption className="flex items-center gap-2">
         <img alt="" className="h-[17px] w-auto" src={symbolOnDarkNoDot} />
         <span className="font-display text-[13px] font-bold text-white">
