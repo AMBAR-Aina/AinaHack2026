@@ -1,4 +1,4 @@
-name: Ambar
+name: Fals
 options:
   deploymentTarget:
     iOS: "27.0"
@@ -10,7 +10,7 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: 7J38XYS6ZC
 targets:
-  Ambar:
+  Fals:
     type: application
     platform: iOS
     sources:
@@ -39,9 +39,9 @@ targets:
           NSAllowsLocalNetworking: true
         UIBackgroundModes: [screen-capture, audio]
     dependencies:
-      - target: AmbarWidget
+      - target: FalsWidget
         embed: true
-  AmbarWidget:
+  FalsWidget:
     type: app-extension
     platform: iOS
     sources:

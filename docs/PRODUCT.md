@@ -1,5 +1,12 @@
 # Product context
 
+## Name
+
+The brand is Falç (the meme spelling, what users see); the code name is `fals` for files, types,
+targets and identifiers; the domain is fals.cat. The iOS bundle ids keep `com.ainahack.ambar` on
+purpose so TestFlight and App Store Connect keep working.
+
+
 A smartphone fact-checker for Catalan content, for both viewers and creators.
 
 ## Planned surfaces
