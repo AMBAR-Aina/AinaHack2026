@@ -1,5 +1,7 @@
 import asyncio
 import io
+import logging
+import re
 import struct
 import wave
 from collections.abc import Awaitable, Callable
@@ -22,10 +24,15 @@ from .domain import (
     LiveProtocolError,
     LiveScreenKind,
     ScreenClassification,
+    StorageError,
     Verdict,
     VerdictDisplay,
 )
 from .screen_classifier import has_frame_changed
+
+LOGGER = logging.getLogger(__name__)
+TOKEN_PATTERN = re.compile(r"[a-z0-9]{3,}")
+SAME_CONTENT_OVERLAP_THRESHOLD = 0.40
 
 BINARY_HEADER_FORMAT = ">BQ"
 BINARY_HEADER_BYTES = 9
@@ -86,12 +93,41 @@ def pcm16_to_wav(pcm_bytes: bytes, *, sample_rate_hz: int = PCM_SAMPLE_RATE_HZ) 
     return AudioRecording(content=buffer.getvalue(), media_type="audio/wav")
 
 
+def normalized_tokens(text: str) -> set[str]:
+    return set(TOKEN_PATTERN.findall(text.casefold()))
+
+
+def token_overlap_ratio(first: str, second: str) -> float:
+    first_tokens = normalized_tokens(first)
+    second_tokens = normalized_tokens(second)
+    if not first_tokens or not second_tokens:
+        return 0.0
+    smaller = min(len(first_tokens), len(second_tokens))
+    return len(first_tokens & second_tokens) / smaller
+
+
+def is_same_content(
+    previous_id: str,
+    previous_text: str,
+    new_id: str,
+    new_text: str,
+) -> bool:
+    if not previous_id:
+        return False
+    if previous_id == new_id:
+        return True
+    if token_overlap_ratio(previous_id, new_id) >= SAME_CONTENT_OVERLAP_THRESHOLD:
+        return True
+    return token_overlap_ratio(previous_text, new_text) >= SAME_CONTENT_OVERLAP_THRESHOLD
+
+
 def display_to_payload(
     display: LiveDisplay,
     *,
     platform: LivePlatform = LivePlatform.IOS,
     source_app: str = "",
     screen_kind: LiveScreenKind = LiveScreenKind.OTHER,
+    detected_text: str = "",
 ) -> dict[str, str]:
     payload: dict[str, str]
     if isinstance(display, VerdictDisplay):
@@ -107,6 +143,7 @@ def display_to_payload(
     if platform == LivePlatform.WEB:
         payload["source_app"] = source_app
         payload["screen_kind"] = screen_kind.value
+        payload["detected_text"] = detected_text
     return payload
 
 
@@ -130,7 +167,7 @@ class LiveSessionServices:
     transcribe_audio: Callable[[AudioRecording], str]
     has_checkable_claim: Callable[[str], bool]
     check_text: Callable[[str], FactCheck]
-    send_display: Callable[[LiveDisplay, str, LiveScreenKind], Awaitable[None]]
+    send_display: Callable[[LiveDisplay, str, LiveScreenKind, str], Awaitable[None]]
 
 
 @dataclass
@@ -147,6 +184,7 @@ class LiveSession:
     in_flight_reel_id: str = ""
     last_sent_display: LiveDisplay = field(default_factory=HiddenDisplay)
     last_sent_source_app: str = ""
+    last_sent_detected_text: str = ""
     background_tasks: set[asyncio.Task[None]] = field(default_factory=set)
 
     def is_checkable_surface(self, screen_kind: LiveScreenKind) -> bool:
@@ -155,17 +193,19 @@ class LiveSession:
         return screen_kind == LiveScreenKind.REEL
 
     async def emit_display(self, display: LiveDisplay, *, force: bool = False) -> None:
-        source_changed = (
-            self.platform == LivePlatform.WEB
-            and self.current_source_app != self.last_sent_source_app
+        meta_changed = self.platform == LivePlatform.WEB and (
+            self.current_source_app != self.last_sent_source_app
+            or self.current_visible_text != self.last_sent_detected_text
         )
-        if force or display != self.last_sent_display or source_changed:
+        if force or display != self.last_sent_display or meta_changed:
             self.last_sent_display = display
             self.last_sent_source_app = self.current_source_app
+            self.last_sent_detected_text = self.current_visible_text
             await self.services.send_display(
                 display,
                 self.current_source_app,
                 self.current_screen_kind,
+                self.current_visible_text,
             )
 
     async def send_keepalive(self) -> None:
@@ -173,6 +213,7 @@ class LiveSession:
             self.last_sent_display,
             self.current_source_app,
             self.current_screen_kind,
+            self.current_visible_text,
         )
 
     def spawn_task(self, coroutine: Awaitable[None]) -> None:
@@ -183,7 +224,8 @@ class LiveSession:
     async def _run_safely(self, coroutine: Awaitable[None]) -> None:
         try:
             await coroutine
-        except FactCheckError:
+        except (FactCheckError, StorageError) as error:
+            LOGGER.warning("Live session check failed: %s", error)
             self.in_flight_reel_id = ""
 
     async def handle_frame(self, frame: LiveBinaryFrame) -> None:
@@ -211,19 +253,27 @@ class LiveSession:
             await self.emit_display(HiddenDisplay())
             return
 
-        if classification.reel_identity != self.current_reel_id:
-            self.current_reel_id = classification.reel_identity
-            self.current_visible_text = classification.visible_text
-            self.pcm_buffer.clear()
-            cached = self.verdict_cache.get(self.current_reel_id)
-            if cached is not None:
-                await self.emit_display(cached)
-            else:
-                await self.emit_display(ListeningDisplay())
-                if len(self.current_visible_text) >= MIN_VISIBLE_TEXT_CHARS:
-                    self.schedule_check(self.current_reel_id, self.current_visible_text, b"")
-        elif classification.visible_text and not self.current_visible_text:
-            self.current_visible_text = classification.visible_text
+        if is_same_content(
+            self.current_reel_id,
+            self.current_visible_text,
+            classification.reel_identity,
+            classification.visible_text,
+        ):
+            if len(classification.visible_text) > len(self.current_visible_text):
+                self.current_visible_text = classification.visible_text
+                await self.emit_display(self.last_sent_display)
+            return
+
+        self.current_reel_id = classification.reel_identity
+        self.current_visible_text = classification.visible_text
+        self.pcm_buffer.clear()
+        cached = self.verdict_cache.get(self.current_reel_id)
+        if cached is not None:
+            await self.emit_display(cached)
+        else:
+            await self.emit_display(ListeningDisplay())
+            if len(self.current_visible_text) >= MIN_VISIBLE_TEXT_CHARS:
+                self.schedule_check(self.current_reel_id, self.current_visible_text, b"")
 
     async def handle_audio(self, pcm_chunk: bytes) -> None:
         if (

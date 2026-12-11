@@ -10,9 +10,9 @@ import { VerdictTag } from "./VerdictTag";
 
 type CaptureStatus = "idle" | "connecting" | "live" | "error";
 
-const SCREENSHOT_INTERVAL_MS = 1000;
-const SCREENSHOT_TARGET_WIDTH = 400;
-const SCREENSHOT_QUALITY = 0.6;
+const SCREENSHOT_INTERVAL_MS = 2000;
+const SCREENSHOT_TARGET_WIDTH = 1024;
+const SCREENSHOT_QUALITY = 0.75;
 const TARGET_SAMPLE_RATE = 16000;
 const PCM_CHUNK_SAMPLES = 3200;
 const STALE_TIMEOUT_MS = 5000;
@@ -438,6 +438,14 @@ export function LiveWidget() {
                     `catdecide-1` filtra bromes o opinió i només activa el
                     veredicte si detecta una afirmació comprovable.
                   </p>
+                  {display.detected_text && (
+                    <p className="rounded-xl bg-stone-100 p-2.5 text-xs text-slate-700">
+                      <strong className="block text-[11px] text-slate-500 uppercase">
+                        Text detectat
+                      </strong>
+                      {display.detected_text}
+                    </p>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-1.5">
