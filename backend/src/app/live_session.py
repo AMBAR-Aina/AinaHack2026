@@ -710,7 +710,9 @@ class LiveSession:
                 self.services.triage_claim,
                 combined_text,
             )
-            if triage.is_verifiable and reel_id not in self.verdict_cache:
+            if not triage.is_verifiable and self.current_reel_id == reel_id:
+                await self.emit_display(HiddenDisplay())
+            elif triage.is_verifiable and reel_id not in self.verdict_cache:
                 result = await asyncio.to_thread(self.services.check_text, combined_text)
                 if result.claims:
                     triaged_result = FactCheck(
@@ -728,6 +730,8 @@ class LiveSession:
                         )
                         await self.record_and_emit_verdict(reel_id, visible_text, display)
                         self.spawn_task(self.persist_results(record, combined_text, triaged_result))
+                elif self.current_reel_id == reel_id:
+                    await self.emit_display(HiddenDisplay())
 
     async def run_reel_check(
         self,
