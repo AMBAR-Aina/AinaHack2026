@@ -1,0 +1,9 @@
+supabase/migrations/20261212090000_create_synthetic_detections.sql
+  ai_agent 164,180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "0cfb46ca85bbdcad71eb4db1e3605bd96372c43b",
+  "prompts": {}
+}
