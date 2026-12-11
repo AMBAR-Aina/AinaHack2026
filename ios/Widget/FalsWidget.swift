@@ -6,32 +6,24 @@ import WidgetKit
 struct FalsWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: FactCheckActivityAttributes.self) { context in
-            LockScreenView(state: context.state)
-                .activityBackgroundTint(Brand.glass)
+            VerdictCard(state: context.state)
+                .padding(16)
+                .activityBackgroundTint(.black.opacity(0.85))
                 .activitySystemActionForegroundColor(.white)
+                .widgetURL(context.state.sourceURL)
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) {
-                    FalcTag(state: context.state)
-                }
-                DynamicIslandExpandedRegion(.trailing) {
-                    Image(context.state.semaphoreAsset)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(height: 13)
-                        .accessibilityHidden(true)
-                }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VerdictDetails(state: context.state)
+                    VerdictCard(state: context.state)
                 }
             } compactLeading: {
-                Image("SymbolOnDarkNoDot").resizable().scaledToFit().frame(height: 16)
-                    .accessibilityLabel("Falç")
+                LiveIndicator(state: context.state)
             } compactTrailing: {
-                PixelLight(state: context.state).frame(width: 12, height: 12)
+                EmptyView()
             } minimal: {
-                PixelLight(state: context.state).frame(width: 12, height: 12)
+                LiveIndicator(state: context.state)
             }
+            .widgetURL(context.state.sourceURL)
             .keylineTint(keyline(for: context.state))
         }
     }
@@ -44,48 +36,31 @@ struct FalsWidget: Widget {
     }
 }
 
-private struct LockScreenView: View {
-    let state: DisplayState
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                FalcTag(state: state)
-                Spacer()
-                Text(status).font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
-            }
-            VerdictDetails(state: state)
-        }
-        .padding(16)
-    }
-
-    private var status: String {
-        switch state {
-        case .hidden: "Mode de verificació actiu"
-        case .listening: "Escoltant…"
-        case .verdict(let verdict, _, _): verdict.label.uppercased()
-        }
-    }
-}
-
-private struct VerdictDetails: View {
+private struct VerdictCard: View {
     let state: DisplayState
 
     var body: some View {
         switch state {
-        case .verdict(let verdict, let claim, let reason):
-            HStack(alignment: .top, spacing: 12) {
-                TrafficLight(verdict: verdict)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verdict.title).font(.subheadline.bold()).foregroundStyle(verdict.videoColor)
-                    Text(claim).font(.headline).foregroundStyle(.white).lineLimit(2)
-                    Text(reason).font(.caption).foregroundStyle(.white.opacity(0.85)).lineLimit(2)
+        case .verdict(let verdict, let reason, let sources):
+            HStack(alignment: .top, spacing: 10) {
+                VerdictBadge(verdict: verdict, color: verdict.videoColor, size: 20)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(reason).font(.subheadline.bold()).foregroundStyle(.white).lineLimit(3)
+                    if let source = sources.first {
+                        Label(source.title, systemImage: "arrow.up.right.square")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.7))
+                            .lineLimit(1)
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Spacer(minLength: 0)
             }
             .accessibilityElement(children: .combine)
         default:
-            EmptyView()
+            HStack {
+                LiveIndicator(state: state)
+                Spacer()
+            }
         }
     }
 }

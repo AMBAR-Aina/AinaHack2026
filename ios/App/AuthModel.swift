@@ -1,0 +1,88 @@
+import Foundation
+import Security
+
+@MainActor
+final class AuthModel: ObservableObject {
+    @Published private(set) var session: AuthSession?
+    @Published private(set) var isSigningIn = false
+    @Published private(set) var message = ""
+    private var refreshTask: Task<AuthSession, Error>?
+
+    init() {
+        do {
+            session = try Keychain.load()
+        } catch {
+            Keychain.delete()
+            message = error.localizedDescription
+        }
+    }
+
+    func signIn(email: String, password: String) async {
+        isSigningIn = true
+        message = ""
+        do {
+            let signedIn = try await APIClient().signIn(email: email, password: password)
+            try Keychain.save(signedIn)
+            session = signedIn
+        } catch {
+            message = error.localizedDescription
+        }
+        isSigningIn = false
+    }
+
+    func validAccessToken() async throws -> String {
+        guard let current = session else { throw SignedOutError() }
+        if current.expiresAt > Date().addingTimeInterval(Self.refreshMarginSeconds) {
+            return current.accessToken
+        }
+        let task = refreshTask ?? Task { try await APIClient().refresh(current.refreshToken) }
+        refreshTask = task
+        defer { refreshTask = nil }
+        do {
+            let refreshed = try await task.value
+            if session == current {
+                try Keychain.save(refreshed)
+                session = refreshed
+            }
+            return refreshed.accessToken
+        } catch let error as APIError where error.status == 401 {
+            Keychain.delete()
+            session = nil
+            throw error
+        }
+    }
+
+    struct SignedOutError: Error {}
+
+    private static let refreshMarginSeconds: TimeInterval = 60
+}
+
+private enum Keychain {
+    static func load() throws -> AuthSession? {
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query.merging([kSecReturnData as String: true]) { $1 } as CFDictionary, &item)
+        switch (status, item) {
+        case (errSecItemNotFound, _): return nil
+        case (errSecSuccess, let data as Data): return try JSONDecoder().decode(AuthSession.self, from: data)
+        default: throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        }
+    }
+
+    static func save(_ session: AuthSession) throws {
+        delete()
+        let data = try JSONEncoder().encode(session)
+        let status = SecItemAdd(query.merging([kSecValueData as String: data]) { $1 } as CFDictionary, nil)
+        if status != errSecSuccess {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        }
+    }
+
+    static func delete() {
+        SecItemDelete(query as CFDictionary)
+    }
+
+    private static let query: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "cat.fals.session",
+    ]
+}

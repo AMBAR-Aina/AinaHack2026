@@ -33,8 +33,13 @@ final class CapturePipeline: @unchecked Sendable {
 
 @MainActor
 final class FactCheckMode: ObservableObject {
+    typealias AccessToken = @Sendable () async throws -> String
+
     enum Phase {
-        case idle, selecting, running, stopping
+        case idle
+        case selecting(AccessToken)
+        case running
+        case stopping
     }
 
     @Published private(set) var phase = Phase.idle
@@ -49,20 +54,21 @@ final class FactCheckMode: ObservableObject {
     init() {
         session.onCancelled = { [weak self] in
             Task { @MainActor in
-                if self?.phase == .selecting { await self?.stop() }
+                if self?.isSelecting == true { await self?.stop() }
             }
         }
         session.onError = { [weak self] error in
             Task { @MainActor in
                 self?.message = error.localizedDescription
-                if self?.phase == .selecting { await self?.stop() }
+                if self?.isSelecting == true { await self?.stop() }
             }
         }
         session.onStopped = { [weak self] error in
             Task { @MainActor in
-                guard self?.phase == .running else { return }
-                self?.message = error.localizedDescription
-                await self?.stop()
+                if self?.isRunning == true {
+                    self?.message = error.localizedDescription
+                    await self?.stop()
+                }
             }
         }
         session.onFilter = { [weak self] filter in
@@ -70,79 +76,133 @@ final class FactCheckMode: ObservableObject {
         }
     }
 
-    func start() {
-        guard phase == .idle else { return }
+    var isOn: Bool {
+        if case .idle = phase { false } else { true }
+    }
+
+    var isStopping: Bool {
+        if case .stopping = phase { true } else { false }
+    }
+
+    private var isSelecting: Bool {
+        if case .selecting = phase { true } else { false }
+    }
+
+    private var isRunning: Bool {
+        if case .running = phase { true } else { false }
+    }
+
+    func toggle(accessToken: @escaping AccessToken) {
+        switch phase {
+        case .idle: start(accessToken: accessToken)
+        case .selecting, .running: Task { await stop() }
+        case .stopping: break
+        }
+    }
+
+    private func start(accessToken: @escaping AccessToken) {
         message = ""
         do {
-            _ = try LiveConnection()
             try presenter.start()
             session.presentPicker()
-            phase = .selecting
+            phase = .selecting(accessToken)
         } catch {
             message = error.localizedDescription
         }
     }
 
     func stop() async {
-        guard phase != .idle, phase != .stopping else { return }
-        phase = .stopping
-        session.setOutputs(audio: nil, screen: nil)
-        connection?.stop()
-        connection = nil
-        pipeline = nil
-        await session.stop()
-        await presenter.stop()
-        display = .hidden
-        phase = .idle
+        if isSelecting || isRunning {
+            phase = .stopping
+            session.setOutputs(audio: nil, screen: nil)
+            connection?.stop()
+            connection = nil
+            pipeline = nil
+            await session.stop()
+            await presenter.stop()
+            display = .hidden
+            phase = .idle
+        }
+    }
+
+    private func show(_ state: DisplayState) async {
+        display = state.continuing(from: display)
+        await presenter.update(display)
     }
 
     private func startCapture(with filter: SCContentFilter) async {
-        guard phase == .selecting else { return }
-        do {
-            let connection = try LiveConnection()
-            connection.onDisplayState = { [weak self] state in
-                Task { @MainActor in
-                    self?.display = state
-                    await self?.presenter.update(state)
+        if case .selecting(let accessToken) = phase {
+            do {
+                let connection = try LiveConnection(accessToken: accessToken)
+                connection.onDisplayState = { [weak self] state in
+                    Task { @MainActor in await self?.show(state) }
                 }
-            }
-            connection.onError = { [weak self] error in
-                Task { @MainActor in self?.message = error.localizedDescription }
-            }
-            let pipeline = CapturePipeline(connection: connection) { [weak self] error in
-                Task { @MainActor in
-                    self?.message = error.localizedDescription
-                    await self?.stop()
+                connection.onError = { [weak self] error in
+                    Task { @MainActor in self?.message = error.localizedDescription }
                 }
+                let pipeline = CapturePipeline(connection: connection) { [weak self] error in
+                    Task { @MainActor in
+                        self?.message = error.localizedDescription
+                        await self?.stop()
+                    }
+                }
+                connection.start()
+                self.connection = connection
+                self.pipeline = pipeline
+                session.setOutputs(
+                    audio: { buffer, milliseconds in pipeline.audio(buffer, milliseconds: milliseconds) },
+                    screen: { buffer, milliseconds in pipeline.screen(buffer, milliseconds: milliseconds) }
+                )
+                try await session.startCapture(with: filter)
+                if connection === self.connection { phase = .running }
+            } catch {
+                message = error.localizedDescription
+                await stop()
             }
-            connection.start()
-            self.connection = connection
-            self.pipeline = pipeline
-            session.setOutputs(
-                audio: { buffer, milliseconds in pipeline.audio(buffer, milliseconds: milliseconds) },
-                screen: { buffer, milliseconds in pipeline.screen(buffer, milliseconds: milliseconds) }
-            )
-            try await session.startCapture(with: filter)
-            if connection === self.connection { phase = .running }
-        } catch {
-            message = error.localizedDescription
-            await stop()
         }
     }
 }
 
 @main
 struct FalsApp: App {
+    @StateObject private var auth = AuthModel()
     @StateObject private var mode = FactCheckMode()
 
     var body: some Scene {
         WindowGroup {
-            TabView {
-                StudioView()
-                    .tabItem { Label("Studio", systemImage: "mic.fill") }
-                FactCheckScreen(mode: mode)
-                    .tabItem { Label("En directe", systemImage: "dot.radiowaves.left.and.right") }
+            RootView(auth: auth, mode: mode)
+        }
+    }
+}
+
+private struct RootView: View {
+    @ObservedObject var auth: AuthModel
+    @ObservedObject var mode: FactCheckMode
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Group {
+            if auth.session == nil {
+                SignInView(auth: auth)
+            } else {
+                TabView {
+                    LiveView(auth: auth, mode: mode)
+                        .tabItem { tabIcon("dot.radiowaves.left.and.right", label: "En directe") }
+                    StudioView(auth: auth)
+                        .tabItem { tabIcon("mic", label: "Studio") }
+                    HistoryView(auth: auth)
+                        .tabItem { tabIcon("clock.arrow.circlepath", label: "Historial") }
+                }
+                .tint(Brand.ampolla)
             }
         }
+        .onOpenURL { openURL($0) }
+        .onChange(of: auth.session == nil) { _, isSignedOut in
+            if isSignedOut { Task { await mode.stop() } }
+        }
+    }
+
+    private func tabIcon(_ systemName: String, label: String) -> some View {
+        Image(systemName: systemName).accessibilityLabel(label)
     }
 }

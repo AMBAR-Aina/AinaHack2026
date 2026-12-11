@@ -1,23 +1,30 @@
 import Foundation
 
-struct Source: Decodable, Hashable {
-    let title: String
-    let url: URL
-}
-
 struct Claim: Decodable, Hashable {
     let text: String
     let verdict: Verdict
     let reason: String
-    let suggestedRewrite: String
     let sources: [Source]
 
     enum CodingKeys: String, CodingKey {
         case text, verdict, reason, sources
-        case suggestedRewrite = "suggested_rewrite"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        text = try container.decode(String.self, forKey: .text)
+        verdict = try container.decode(Verdict.self, forKey: .verdict)
+        reason = try container.decode(String.self, forKey: .reason)
+        sources = try container.decode([SourceWire].self, forKey: .sources).webSources
     }
 }
 
 struct FactCheck: Decodable, Hashable {
     let claims: [Claim]
+}
+
+extension [Claim] {
+    var mostSevere: Claim? {
+        self.max { $0.verdict.severity < $1.verdict.severity }
+    }
 }
