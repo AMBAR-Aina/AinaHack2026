@@ -1,5 +1,5 @@
 or {
-  `$value as $type`,
+  TsAsExpression(),
   TsTypeAssertionExpression()
 } as $assertion where {
   not $assertion <: `$_ as const`,

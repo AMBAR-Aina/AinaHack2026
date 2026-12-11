@@ -493,9 +493,7 @@ def build_transcriber(
 
 def read_media(upload: UploadFile) -> AudioRecording:
     media_type = upload.content_type
-    if media_type is None or not (
-        media_type.startswith("audio/") or media_type.startswith("video/")
-    ):
+    if media_type is None or not (media_type.startswith(("audio/", "video/"))):
         raise HTTPException(status_code=415, detail="Expected an audio or video file.")
     content = upload.file.read(MAX_AUDIO_BYTES + 1)
     if len(content) > MAX_AUDIO_BYTES:

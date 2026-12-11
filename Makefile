@@ -1,16 +1,27 @@
-.PHONY: setup check check-backend check-frontend fix dev-api dev-web ios-ipa ios-testflight repo-bootstrap
+.PHONY: setup check check-agent-files check-workflows check-no-escape-hatches check-backend check-frontend check-android check-ios fix dev-api dev-web ios-ipa ios-testflight repo-bootstrap
 
 setup:
 	uv sync --all-packages
 	cd frontend && pnpm install
 	git config core.hooksPath .githooks
 
-check: check-backend check-frontend
+check: check-agent-files check-workflows check-no-escape-hatches check-backend check-frontend
+
+check-agent-files:
+	git ls-files -z '*AGENTS.md' '*CLAUDE.md' | LC_ALL=C xargs -0 awk -f .github/agent-files.awk
+
+check-workflows:
+	uv run actionlint
+
+check-no-escape-hatches:
+	! git grep -nE '@ts-(expect-error|nocheck)|biome-ignore' -- '*.ts' '*.tsx'
+
 
 check-backend:
 	uv run ruff format --check
 	uv run ruff check
 	uv run mypy backend/src
+	uv run lint-imports
 
 check-frontend:
 	cd frontend && pnpm check
@@ -49,3 +60,9 @@ ios-testflight:
 repo-bootstrap:
 	gh repo edit --default-branch main --enable-squash-merge --squash-merge-commit-message pr-title-description --enable-merge-commit=false --enable-rebase-merge=false --delete-branch-on-merge --enable-auto-merge --allow-update-branch
 	gh api -X POST 'repos/{owner}/{repo}/rulesets' --input .github/rulesets/main.json
+
+check-android:
+	cd android && ./gradlew ktlintCheck lintDebug
+
+check-ios:
+	xcrun swift-format lint --strict -r ios/App ios/Widget ios/Shared
