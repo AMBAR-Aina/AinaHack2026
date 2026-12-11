@@ -15,6 +15,34 @@ class SourceKind(StrEnum):
     RSS = "rss"
 
 
+class ScreenApp(StrEnum):
+    TWITTER = "twitter"
+    INSTAGRAM = "instagram"
+    TIKTOK = "tiktok"
+    BROWSER = "browser"
+    OTHER = "other"
+
+
+class ScreenAction(StrEnum):
+    CHECKED = "checked"
+    SKIP = "skip"
+
+
+@dataclass(frozen=True)
+class ScreenCandidate:
+    id: str
+    text: str
+    visibility: float
+    has_audio: bool
+
+
+@dataclass(frozen=True)
+class SlopAssessment:
+    candidate_id: str
+    is_slop: bool
+    probability: float
+
+
 @dataclass(frozen=True)
 class EvidenceLink:
     title: str
@@ -33,6 +61,15 @@ class Claim:
 @dataclass(frozen=True)
 class FactCheck:
     claims: tuple[Claim, ...]
+
+
+@dataclass(frozen=True)
+class ScreenCheckResult:
+    action: ScreenAction
+    selected_id: str
+    chooser_confidence: float
+    slop: tuple[SlopAssessment, ...]
+    fact_check: FactCheck
 
 
 @dataclass(frozen=True)

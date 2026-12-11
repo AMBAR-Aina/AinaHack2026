@@ -1,4 +1,5 @@
 from typing import Annotated, Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 from pydantic import BaseModel, Field, HttpUrl, ValidationError, WithJsonSchema
@@ -68,13 +69,33 @@ class CheckedClaims(BaseModel, extra="forbid"):
     claims: tuple[CheckedClaim, ...]
 
 
+def normalize_url(url: HttpUrl) -> str:
+    parsed = urlsplit(str(url))
+    filtered_query = [
+        (key, value)
+        for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+        if not key.lower().startswith("utm_")
+    ]
+    normalized_path = parsed.path.rstrip("/") or "/"
+    return urlunsplit(
+        (
+            parsed.scheme.lower(),
+            parsed.netloc.lower(),
+            normalized_path,
+            urlencode(filtered_query),
+            "",
+        )
+    )
+
+
 def parse_fact_check(response: OpenAIResponse, *, extra_urls: set[HttpUrl]) -> FactCheck:
-    search_urls = {
+    raw_urls = {
         source.url
         for output in response.output
         if isinstance(output, WebSearchOutput)
         for source in output.action.sources
     } | extra_urls
+    normalized_urls = {normalize_url(url) for url in raw_urls}
     messages = [
         content.text
         for output in response.output
@@ -84,11 +105,11 @@ def parse_fact_check(response: OpenAIResponse, *, extra_urls: set[HttpUrl]) -> F
     if len(messages) != 1:
         raise FactCheckError("OpenAI did not return one fact-check result.")
     result = CheckedClaims.model_validate_json(messages[0])
-    return FactCheck(claims=tuple(to_claim(claim, search_urls) for claim in result.claims))
+    return FactCheck(claims=tuple(to_claim(claim, normalized_urls) for claim in result.claims))
 
 
-def to_claim(claim: CheckedClaim, search_urls: set[HttpUrl]) -> Claim:
-    if any(source.url not in search_urls for source in claim.sources):
+def to_claim(claim: CheckedClaim, normalized_search_urls: set[str]) -> Claim:
+    if any(normalize_url(source.url) not in normalized_search_urls for source in claim.sources):
         raise FactCheckError("OpenAI cited a URL that was not returned by web search.")
     if claim.verdict != Verdict.AMBER and not claim.sources:
         raise FactCheckError("OpenAI returned a definitive verdict without sources.")
