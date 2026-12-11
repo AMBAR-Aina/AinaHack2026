@@ -30,12 +30,17 @@ class LiveCaptureService : Service() {
 
     // Pre: MainActivity obtained RECORD_AUDIO and the screen capture consent passed in the intent.
     @SuppressLint("MissingPermission")
-    override fun onStartCommand(intent: Intent, flags: Int, startId: Int): Int {
+    override fun onStartCommand(
+        intent: Intent,
+        flags: Int,
+        startId: Int,
+    ): Int {
         startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         @Suppress("DEPRECATION")
         val projectionData: Intent = intent.getParcelableExtra(EXTRA_PROJECTION_DATA)!!
-        mediaProjection = getSystemService(MediaProjectionManager::class.java)
-            .getMediaProjection(intent.getIntExtra(EXTRA_RESULT_CODE, 0), projectionData)
+        mediaProjection =
+            getSystemService(MediaProjectionManager::class.java)
+                .getMediaProjection(intent.getIntExtra(EXTRA_RESULT_CODE, 0), projectionData)
         mediaProjection.registerCallback(
             object : MediaProjection.Callback() {
                 override fun onStop() {
@@ -46,19 +51,25 @@ class LiveCaptureService : Service() {
         )
         connection = LiveConnection({ SessionStore.freshAccessToken(this) }) { display -> DisplayBridge.show(display) }
         connection.connect()
-        val captureConfiguration = AudioPlaybackCaptureConfiguration.Builder(mediaProjection)
-            .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
-            .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
-            .build()
-        val audioFormat = AudioFormat.Builder()
-            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-            .setSampleRate(SAMPLE_RATE_HERTZ)
-            .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
-            .build()
-        val audioRecord = AudioRecord.Builder()
-            .setAudioFormat(audioFormat)
-            .setAudioPlaybackCaptureConfig(captureConfiguration)
-            .build()
+        val captureConfiguration =
+            AudioPlaybackCaptureConfiguration
+                .Builder(mediaProjection)
+                .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+                .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+                .build()
+        val audioFormat =
+            AudioFormat
+                .Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(SAMPLE_RATE_HERTZ)
+                .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+                .build()
+        val audioRecord =
+            AudioRecord
+                .Builder()
+                .setAudioFormat(audioFormat)
+                .setAudioPlaybackCaptureConfig(captureConfiguration)
+                .build()
         audioStreamer = AudioStreamer(audioRecord, connection)
         audioStreamer.start()
         screenshotSampler = ScreenshotSampler(mediaProjection, resources.displayMetrics, connection)
@@ -76,7 +87,8 @@ class LiveCaptureService : Service() {
     private fun notification(): Notification {
         val channel = NotificationChannel(CHANNEL_ID, getString(R.string.live_capture_channel), NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        return Notification.Builder(this, CHANNEL_ID)
+        return Notification
+            .Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.presence_audio_online)
             .setContentTitle(getString(R.string.live_capture_notification))
             .build()
@@ -91,7 +103,11 @@ class LiveCaptureService : Service() {
         // The live protocol's audio format: 16 kHz mono signed 16-bit PCM.
         private const val SAMPLE_RATE_HERTZ = 16_000
 
-        fun startIntent(context: Context, resultCode: Int, projectionData: Intent): Intent =
+        fun startIntent(
+            context: Context,
+            resultCode: Int,
+            projectionData: Intent,
+        ): Intent =
             Intent(context, LiveCaptureService::class.java)
                 .putExtra(EXTRA_RESULT_CODE, resultCode)
                 .putExtra(EXTRA_PROJECTION_DATA, projectionData)

@@ -29,9 +29,10 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.start_live_capture).setOnClickListener {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), LIVE_RECORD_AUDIO_REQUEST_CODE)
         }
-        studio = StudioPanel(this, findViewById(R.id.studio_panel)) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), STUDIO_RECORD_AUDIO_REQUEST_CODE)
-        }
+        studio =
+            StudioPanel(this, findViewById(R.id.studio_panel)) {
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), STUDIO_RECORD_AUDIO_REQUEST_CODE)
+            }
         val studioTab = findViewById<TextView>(R.id.studio_tab)
         val liveTab = findViewById<TextView>(R.id.live_tab)
         studioTab.setOnClickListener { showTab(isStudio = true) }
@@ -45,7 +46,11 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<String>,
+        grantResults: IntArray,
+    ) {
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
             when (requestCode) {
                 LIVE_RECORD_AUDIO_REQUEST_CODE -> {
@@ -57,7 +62,11 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?,
+    ) {
         if (resultCode == RESULT_OK && data != null) {
             startForegroundService(LiveCaptureService.startIntent(this, resultCode, data))
         }

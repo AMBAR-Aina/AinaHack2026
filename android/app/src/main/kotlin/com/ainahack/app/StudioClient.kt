@@ -13,27 +13,38 @@ import java.util.concurrent.TimeUnit
 // Studio's HTTP calls: transcribe one spoken phrase, then fact-check its text.
 object StudioClient {
     private const val API_URL = "https://ainahack2026.vercel.app/v1"
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .build()
+    private val client =
+        OkHttpClient
+            .Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .build()
 
     fun transcribe(wav: ByteArray): String {
-        val body = MultipartBody.Builder()
-            .setType(MultipartBody.FORM)
-            .addFormDataPart("audio", "phrase.wav", wav.toRequestBody("audio/wav".toMediaType()))
-            .build()
+        val body =
+            MultipartBody
+                .Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("audio", "phrase.wav", wav.toRequestBody("audio/wav".toMediaType()))
+                .build()
         return JSONObject(post("$API_URL/transcriptions", body)).getString("text")
     }
 
     // `fast` and `fast_gate` are what backend asks live screens to send (docs/MESSAGES.md).
-    fun checkText(text: String, accessToken: String): FactCheck {
+    fun checkText(
+        text: String,
+        accessToken: String,
+    ): FactCheck {
         val request = JSONObject().put("text", text).put("fast", true).put("fast_gate", true)
         val body = request.toString().toRequestBody("application/json".toMediaType())
         return parseFactCheck(post("$API_URL/fact-checks", body, accessToken))
     }
 
-    private fun post(url: String, body: RequestBody, accessToken: String? = null): String {
+    private fun post(
+        url: String,
+        body: RequestBody,
+        accessToken: String? = null,
+    ): String {
         val request = Request.Builder().url(url).post(body)
         if (accessToken != null) {
             request.header("Authorization", "Bearer $accessToken")
@@ -61,8 +72,9 @@ object StudioClient {
         )
     }
 
-    private fun parseSources(sources: JSONArray): List<Source> = (0 until sources.length()).map { index ->
-        val source = sources.getJSONObject(index)
-        Source(title = source.getString("title"), url = source.getString("url"))
-    }
+    private fun parseSources(sources: JSONArray): List<Source> =
+        (0 until sources.length()).map { index ->
+            val source = sources.getJSONObject(index)
+            Source(title = source.getString("title"), url = source.getString("url"))
+        }
 }
