@@ -16,6 +16,7 @@ class ClaimTopic(StrEnum):
     POLITICS = "politics"
     ECONOMY = "economy"
     CLIMATE = "climate"
+    IMMIGRATION = "immigration"
     SOCIETY = "society"
     TECHNOLOGY = "technology"
     SPORTS = "sports"
@@ -29,6 +30,14 @@ class DangerLevel(StrEnum):
     MODERATE = "moderate"
     HIGH = "high"
     CRITICAL = "critical"
+
+
+@dataclass(frozen=True)
+class TextTriage:
+    is_verifiable: bool
+    topic: ClaimTopic = ClaimTopic.NONE
+    danger_level: DangerLevel = DangerLevel.NONE
+    danger_score: int = 0
 
 
 class SourceKind(StrEnum):
@@ -148,6 +157,7 @@ class LivePlatform(StrEnum):
 class LiveHello:
     platform: LivePlatform
     access_token: str | None
+    include_triage: bool = True
 
 
 class LiveScreenKind(StrEnum):
@@ -194,6 +204,9 @@ class VerdictDisplay:
     claim: str
     reason: str
     state: Literal["verdict"] = "verdict"
+    topic: ClaimTopic = ClaimTopic.NONE
+    danger_level: DangerLevel = DangerLevel.NONE
+    danger_score: int = 0
 
 
 type LiveDisplay = HiddenDisplay | ListeningDisplay | VerdictDisplay

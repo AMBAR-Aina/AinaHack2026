@@ -15,6 +15,7 @@ from .domain import (
     FactCheckError,
     ScreenCandidate,
     SlopAssessment,
+    TextTriage,
     Verdict,
 )
 
@@ -60,7 +61,8 @@ VERIFIABLE_GATE_QUESTION = (
 CLAIM_TOPIC_QUESTION = (
     "Pregunta: De quin àmbit temàtic és l'afirmació principal?\n"
     "Opcions: Salut i medicina; Nutrició i benestar; Política i institucions; Economia; "
-    "Ciència i clima; Societat i seguretat; Tecnologia; Esport i cultura; Cap"
+    "Ciència i clima; Immigració i demografia; Societat i seguretat; Tecnologia; "
+    "Esport i cultura; Cap"
 )
 CLAIM_DANGER_QUESTION = (
     "Pregunta: Quin nivell de perill o dany potencial té si algú s'ho creu i actua en "
@@ -74,6 +76,7 @@ TOPIC_LABEL_KEYWORDS: tuple[tuple[tuple[str, ...], ClaimTopic], ...] = (
     (("polít", "polit"), ClaimTopic.POLITICS),
     (("econom",), ClaimTopic.ECONOMY),
     (("cièn", "cien", "clima"), ClaimTopic.CLIMATE),
+    (("immigr", "demograf"), ClaimTopic.IMMIGRATION),
     (("societat",), ClaimTopic.SOCIETY),
     (("tecnolog",), ClaimTopic.TECHNOLOGY),
     (("esport",), ClaimTopic.SPORTS),
@@ -161,14 +164,6 @@ class RankedIndex:
 class DecisionResult:
     label: str
     probability: float
-
-
-@dataclass(frozen=True)
-class TextTriage:
-    is_verifiable: bool
-    topic: ClaimTopic
-    danger_level: DangerLevel
-    danger_score: int
 
 
 @dataclass(frozen=True)
@@ -697,28 +692,41 @@ def evaluate_claim(
     )
 
 
+@dataclass(frozen=True)
+class BscCheckOptions:
+    evidence_snippets: tuple[EvidenceSnippet, ...] = ()
+    models: BscModels = DEFAULT_BSC_MODELS
+    response_language: Literal["match", "ca"] = "match"
+    include_triage: bool = True
+
+
+DEFAULT_BSC_CHECK_OPTIONS = BscCheckOptions()
+
+
 def check_with_bsc(
     text: str,
     *,
     config: BscConfig,
-    evidence_snippets: tuple[EvidenceSnippet, ...] = (),
-    models: BscModels = DEFAULT_BSC_MODELS,
-    response_language: Literal["match", "ca"] = "match",
+    options: BscCheckOptions = DEFAULT_BSC_CHECK_OPTIONS,
 ) -> FactCheck:
-    triage = triage_text_with_catdecide(text, config=config)
+    triage = (
+        triage_text_with_catdecide(text, config=config)
+        if options.include_triage
+        else TextTriage(is_verifiable=has_verifiable_claim(text, config=config))
+    )
     if triage.is_verifiable:
-        extracted_claims = extract_claims(text, config=config, model=models.extractor)
+        extracted_claims = extract_claims(text, config=config, model=options.models.extractor)
         if extracted_claims:
             claims = tuple(
                 evaluate_claim(
                     ClaimEvaluationInput(
                         source_text=text,
                         claim_text=claim_text,
-                        evidence_snippets=evidence_snippets,
+                        evidence_snippets=options.evidence_snippets,
                     ),
                     config=config,
-                    reason_model=models.reason,
-                    response_language=response_language,
+                    reason_model=options.models.reason,
+                    response_language=options.response_language,
                 )
                 for claim_text in extracted_claims
             )
