@@ -528,6 +528,7 @@ def build_live_services(
         display: LiveDisplay,
         source_app: str,
         screen_kind: LiveScreenKind,
+        detected_text: str,
     ) -> None:
         async with send_lock:
             await websocket.send_json(
@@ -536,6 +537,7 @@ def build_live_services(
                     platform=platform,
                     source_app=source_app,
                     screen_kind=screen_kind,
+                    detected_text=detected_text,
                 )
             )
 

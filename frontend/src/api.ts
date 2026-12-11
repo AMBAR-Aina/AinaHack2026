@@ -44,6 +44,7 @@ const liveMetadataFields = {
   screen_kind: z
     .enum(["reel", "story", "feed", "messages", "other"])
     .optional(),
+  detected_text: z.string().optional(),
 };
 
 export const liveDisplayMessageSchema = z.discriminatedUnion("state", [
