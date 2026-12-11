@@ -1,1 +1,222 @@
 @import "tailwindcss";
+
+.app-shell {
+  box-shadow: 0 1.5rem 6rem #4a38241a;
+}
+
+.brand-dot {
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 50%;
+  background: #fbbd35;
+  box-shadow: inset 0 0 0 3px #0f172a;
+}
+
+.screen-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.3rem;
+  padding: 0.3rem;
+  border-radius: 1rem;
+  background: #ede9df;
+}
+
+.screen-switch button {
+  border-radius: 0.75rem;
+  padding: 0.65rem;
+  font-size: 0.875rem;
+  font-weight: 750;
+}
+
+.screen-switch button[aria-pressed="true"] {
+  color: #fff;
+  background: #0f172a;
+}
+
+.eyebrow {
+  margin-bottom: 0.4rem;
+  color: #795006;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.screen-title {
+  font-size: clamp(2rem, 7vw, 2.8rem);
+  font-weight: 900;
+  letter-spacing: -0.055em;
+  line-height: 1;
+}
+
+.editor-card,
+.claim-card {
+  border: 1px solid #e7e1d6;
+  border-radius: 1.2rem;
+  background: white;
+  padding: 0.9rem;
+}
+
+.editor-card {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.editor-card textarea {
+  width: 100%;
+  min-height: 7rem;
+  resize: vertical;
+  border: 1px solid #e7e1d6;
+  border-radius: 0.85rem;
+  padding: 0.75rem;
+  background: #faf8f2;
+}
+
+.primary-button,
+.secondary-button {
+  min-height: 2.75rem;
+  border-radius: 0.8rem;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+.primary-button {
+  background: #ffcb55;
+  color: #211806;
+}
+
+.secondary-button {
+  border: 1px solid #ded7c9;
+  background: white;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.52;
+}
+
+button:not(:disabled),
+summary {
+  cursor: pointer;
+}
+
+:is(button, textarea, summary, a):focus-visible {
+  outline: 2px solid #8a5500;
+  outline-offset: 3px;
+}
+
+.claim-card summary {
+  padding-bottom: 0.25rem;
+  list-style-position: inside;
+}
+
+.verdict-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 99px;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.claim-card summary > .verdict-tag {
+  margin-bottom: 0.4rem;
+}
+
+.verdict-tag > span {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.verdict-tag[data-verdict="green"] {
+  color: #12613f;
+  background: #d9f7e5;
+}
+
+.verdict-tag[data-verdict="amber"] {
+  color: #714800;
+  background: #ffedbf;
+}
+
+.verdict-tag[data-verdict="red"] {
+  color: #9c2929;
+  background: #ffe0db;
+}
+
+.mock-feed {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: 23rem;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 9rem;
+  overflow: hidden;
+  border-radius: 1.35rem;
+  padding: 1rem;
+  background: #0f172a;
+  color: #fff;
+}
+
+.feed-art {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(
+    circle at 55% 30%,
+    #aee2b9 0%,
+    #206e63 29%,
+    #122338 63%
+  );
+}
+
+.mock-feed[data-verdict="red"] .feed-art {
+  background: radial-gradient(
+    circle at 55% 30%,
+    #ffbd94 0%,
+    #a54851 31%,
+    #24162a 64%
+  );
+}
+
+.mock-feed[data-verdict="amber"] .feed-art {
+  background: radial-gradient(
+    circle at 55% 30%,
+    #ffe1a6 0%,
+    #a66025 31%,
+    #221c2a 64%
+  );
+}
+
+.feed-label {
+  align-self: flex-start;
+  border-radius: 99px;
+  padding: 0.3rem 0.65rem;
+  background: #0f172a;
+  font-size: 0.7rem;
+  font-weight: 750;
+}
+
+.bubble-button {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  margin-left: auto;
+  border-radius: 99px;
+  padding: 0 0.3rem;
+  background: #fff;
+}
+
+.bubble-explanation {
+  border-radius: 1rem;
+  padding: 0.75rem;
+  background: #fff;
+  color: #0f172a;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
