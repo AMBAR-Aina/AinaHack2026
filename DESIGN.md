@@ -2,7 +2,7 @@
 
 Falç is a Catalan overlay app that fact-checks reels while you scroll. It listens to each claim and compares it with a fact base and a fact search engine. Then it shows a verdict on top of the video.
 
-This file describes the brand and the interface. The source design is the `Falç — Brand Kit` board in `Brand/ambar-design-system.pen`. Tokens are in `Brand/tokens/`, and exported assets are in `Brand/logo/`, `Brand/app-icon/` and `Brand/graphics/`.
+This file describes the brand and the interface. The source design is the `Falç — Brand Kit` board in `Brand/ambar-design-system.pen`. Tokens are in `Brand/tokens/` (JSON, CSS variables and a Tailwind v4 theme). Exported assets are in `Brand/logo/`, `Brand/app-icon/` and `Brand/graphics/`. The landing page build kit is in `Brand/landing/`.
 
 ---
 
@@ -113,13 +113,15 @@ Everything is built from one **dot grid**.
 
 | Graphic | Meaning | Files |
 |---|---|---|
-| Halftone wave | An image you can't fully trust until it is checked. Use it for hero and CTA backgrounds and edges, in Ampolla on paper. | `graphics/*halftone-wave*` |
-| Dot waveform | A reel being listened to. The part already heard is in colour, the part still to come is faded, and a wood playhead sits between them. | `graphics/*dot-waveform*` |
-| Halftone falç | The symbol drawn in dots, for posters and stickers. | Brand Kit board, section 04 |
+| Halftone wave | An image you can't fully trust until it is checked. Use it for hero and CTA backgrounds and edges, in Ampolla on paper. | `graphics/svg/falc-halftone-wave-hero.svg`, `…-wave-cta.svg`, `…-corner.svg` |
+| Dot waveform | A reel being listened to. The part already heard is in colour, the part still to come is faded, and a wood playhead sits between them. | `graphics/svg/falc-dot-waveform.svg` |
+| Pixel light | The light in the Falç tag, drawn on the same grid. White while listening; red, amber or green for the verdict. | `graphics/pixel-light/` |
+| Pixel traffic light | The open tag: three pixel lights, with only the active one lit. | `graphics/semaphore/` |
+| Pixel pulse | Five animation frames, 120 ms apart. | `graphics/pixel-pulse/` |
+| Slash trail | The trail of dots the falç leaves when it cuts a false claim. | `graphics/svg/falc-slash-trail.svg` |
+| Bold question mark | The symbol drawn heavier, to sit inside bold headlines ("És fals?"). | `logo/question-mark/` |
 
 Don't use gradient "flame" bars. The dot waveform replaced them.
-
----
 
 ## 7. Icons
 
@@ -133,6 +135,9 @@ Don't use gradient "flame" bars. The dot waveform replaced them.
 
 ## 8. Components
 
+The landing page (section 09 of the Brand Kit) is the reference for every new screen: paper background, Ciutadella headlines with a wood eyebrow above, white cards with a 1 px line border, Ampolla for primary actions and stats bands, and dark glass only on top of video.
+
+
 These are the reusable components in the `.pen` file, all named "Kit /":
 
 | Component | Notes |
@@ -140,7 +145,9 @@ These are the reusable components in the `.pen` file, all named "Kit /":
 | `Kit / Button` | Primary (Ampolla), secondary (white with a line), accent (wood), dark (ink). Radius 10, padding 13 × 20, Aribau Medium 15. |
 | `Kit / Verdict Chip` | Tint background, colour dot and label (Aribau Bold 11, uppercase). Radius 6. |
 | `Kit / Verdict Banner` | The banner on top of video: dark glass, a 2 px border in the verdict colour, a traffic light, a one-line verdict and a short correction. |
-| `Kit / Falç Pill` | The top-left tag on video: symbol, "falç", status dot and text, count badge. |
+| `Kit / Falç Pill` | The tag on top of video: symbol, "falç" and a pixelated light in the traffic-light colour. States: `escoltant` (white, pulsing), `fals`, `enganyos`, `cert`. `open: yes` (after a tap) shows the full traffic light and the verdict label. |
+| `Kit / Claim Card` | Dark glass card from the landing hero: tag, verdict chip and the claim with the flagged words highlighted. Variants: `fals`, `enganyos`, `cert`. |
+| `Kit / FAQ Item` | Question in Ciutadella, round plus/minus button, divider below. `open: yes` shows the answer. |
 | `Kit / Claim Caption` | Native-style subtitles: bold white text with a soft shadow. Only the flagged words get a highlight in the verdict colour. |
 | `Kit / Source Row` | Icon, source name and detail, chevron. |
 | `Kit / Verify Field` | Paste a link or type a claim, with a primary button. |
@@ -151,18 +158,22 @@ These are the reusable components in the `.pen` file, all named "Kit /":
 
 ## 9. The overlay on a reel
 
-The overlay always has the same parts, from top to bottom:
+The overlay stays out of the way:
 
-1. **Falç tag:** the symbol, "falç", the status ("actiu") and a count of checks.
-2. **Verdict banner:** the traffic light (red, amber or green), the verdict in one line (for example "No t'ho creguis · Fals") and the correct fact with its source.
-3. **The reel itself:** the side buttons, the account and the caption stay native.
-4. **Claim caption:** the sentence heard in the video, with the flagged words highlighted.
+1. **Falç tag** (top left): the symbol, "falç" and a pixel light in the traffic-light colour. Nothing else.
+2. **Claim caption:** the sentence heard in the video, in native subtitle style, with the flagged words highlighted.
+3. **When false:** the falç cuts the subtitle. A paper card shows the real fact and its source.
+4. **Tap the tag:** it opens into the full traffic light, and a paper card shows the verdict, the data and the source.
 
-Tapping the banner opens the full check: what was said, what the data says, the sources, and Share or Report.
+The reel itself (side buttons, account, caption) stays native.
 
----
+## 10. Motion
 
-## 10. Voice
+- **Pixel light:** while listening, the light in the tag pulses in white (5 frames, 120 ms apart). When a verdict lands, it changes colour and pulses once.
+- **The slash (false claims only):** at 0 ms the claim is heard and the light turns red. At 180 ms the falç swings in from the top right, leaving a trail of dots. At 320 ms it cuts across the subtitle. At 600 ms the cut subtitle stays dimmed and a paper card shows the real fact and its source.
+- **Tap the tag:** it opens into the traffic light, and a paper card shows the verdict, the data, the source, and the "Veure-ho tot" and "Comparteix" buttons.
+
+## 11. Voice
 
 - Catalan first. Short, direct sentences.
 - State the fact. Don't lecture: Falç says what the data says and where it comes from.
@@ -170,15 +181,17 @@ Tapping the banner opens the full check: what was said, what the data says, the 
 
 ---
 
-## 11. Files
+## 12. Files
 
 ```
 DESIGN.md
 Brand/
-├── tokens/        tokens.json, tokens.css
+├── tokens/         tokens.json, tokens.css, tailwind.css (Tailwind v4 @theme)
 ├── logo/
-│   ├── symbol/    svg + png @4x, on-light / on-dark, with or without dot
-│   └── wordmark/  svg + png @4x, on-light / on-dark, with or without dot
-├── app-icon/      ios/, android/, previews/
-└── graphics/      halftone waves and dot waveform, svg + png @3x
+│   ├── symbol/         svg + png @4x, on-light / on-dark, with or without dot
+│   ├── wordmark/       svg + png @4x, on-light / on-dark, with or without dot
+│   └── question-mark/  bold symbol for headlines
+├── app-icon/       ios/, android/, previews/
+├── graphics/       svg/, png/, pixel-light/, semaphore/, pixel-pulse/
+└── landing/        LANDING.md (spec and one-shot prompt), copy.json, landing-reference.html
 ```

@@ -2,27 +2,99 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:gravity="center"
-    android:orientation="vertical"
-    android:padding="24dp">
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
 
-    <TextView
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center"
-        android:text="@string/enable_service_hint" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="16dp">
 
-    <Button
-        android:id="@+id/open_accessibility_settings"
-        android:layout_width="wrap_content"
+        <ImageView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:importantForAccessibility="no"
+            android:src="@drawable/falc_symbol" />
+
+        <ImageView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:contentDescription="@string/brand_name"
+            android:src="@drawable/falc_wordmark" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:text="@string/brand_tagline"
+            android:textColor="@color/grey"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginHorizontal="20dp"
         android:layout_marginTop="16dp"
-        android:text="@string/open_accessibility_settings" />
+        android:background="@drawable/tab_switch_background"
+        android:orientation="horizontal"
+        android:padding="4dp">
 
-    <Button
-        android:id="@+id/start_live_capture"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:text="@string/start_live_capture" />
+        <TextView
+            android:id="@+id/studio_tab"
+            style="@style/Tab"
+            android:text="@string/studio_tab" />
+
+        <TextView
+            android:id="@+id/live_tab"
+            style="@style/Tab"
+            android:layout_marginStart="4dp"
+            android:text="@string/live_tab" />
+    </LinearLayout>
+
+    <include
+        android:id="@+id/studio_panel"
+        layout="@layout/studio_panel"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <LinearLayout
+        android:id="@+id/live_panel"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            style="@style/Eyebrow"
+            android:layout_marginTop="8dp"
+            android:text="@string/live_eyebrow" />
+
+        <TextView
+            style="@style/ScreenTitle"
+            android:text="@string/live_title" />
+
+        <TextView
+            style="@style/Body"
+            android:text="@string/enable_service_hint" />
+
+        <Button
+            android:id="@+id/open_accessibility_settings"
+            style="@style/SecondaryButton"
+            android:layout_marginTop="24dp"
+            android:text="@string/open_accessibility_settings" />
+
+        <Button
+            android:id="@+id/start_live_capture"
+            style="@style/PrimaryButton"
+            android:layout_marginTop="10dp"
+            android:text="@string/start_live_capture" />
+    </LinearLayout>
 </LinearLayout>

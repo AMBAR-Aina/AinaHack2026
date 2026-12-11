@@ -9,6 +9,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import java.nio.ByteBuffer
 import kotlin.math.min
@@ -39,14 +40,28 @@ class LiveConnection(private val onDisplay: (Display) -> Unit) {
     }
 
     // Frames sent while disconnected are dropped: the server starts a new session on reconnect.
+    // A screenshot that would wait behind unsent data is dropped too: it would arrive stale,
+    // and the next one, a second later, is newer. Audio is never dropped, so speech stays whole.
     fun send(kind: LiveFrameKind, payload: ByteArray) {
+        val currentSocket = socket
+        if (currentSocket != null) {
+            val unsentBytes = currentSocket.queueSize()
+            if (kind == LiveFrameKind.SCREENSHOT && unsentBytes > MAX_UNSENT_BYTES_BEFORE_SCREENSHOT) {
+                Log.d(TAG, "Dropped a screenshot: $unsentBytes bytes still unsent")
+            } else {
+                currentSocket.send(frame(kind, payload))
+            }
+        }
+    }
+
+    private fun frame(kind: LiveFrameKind, payload: ByteArray): ByteString {
         val capturedAtMilliseconds = SystemClock.elapsedRealtime() - captureStartMilliseconds
-        val frame = ByteBuffer.allocate(HEADER_BYTES + payload.size)
+        return ByteBuffer.allocate(HEADER_BYTES + payload.size)
             .put(kind.code)
             .putLong(capturedAtMilliseconds)
             .put(payload)
             .array()
-        socket?.send(frame.toByteString())
+            .toByteString()
     }
 
     fun close() {
@@ -95,6 +110,9 @@ class LiveConnection(private val onDisplay: (Display) -> Unit) {
         const val LIVE_URL = "wss://ainahack2026.vercel.app/v1/live"
         const val HELLO = """{"type":"hello","protocol":1,"platform":"android"}"""
         const val HEADER_BYTES = 9
+
+        // About half a second of audio: more than this unsent means the network is falling behind.
+        const val MAX_UNSENT_BYTES_BEFORE_SCREENSHOT = 16 * 1024L
         const val NORMAL_CLOSURE_CODE = 1000
         const val INITIAL_RECONNECT_DELAY_SECONDS = 1L
         const val MAX_RECONNECT_DELAY_SECONDS = 10L

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Brand/logo/wordmark/svg/falc-wordmark-on-light.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="42dp"
+    android:height="28dp"
+    android:viewportWidth="190"
+    android:viewportHeight="126">
+    <path
+        android:fillColor="@color/ink"
+        android:pathData="M2.88 45.96h7.8v44.04h16.8v-44.04h11.4v-14.16h-11.4v-2.4c0-4.080 2.520-6.480 7.8-6.480h4.2v-14.16h-6.24c-14.64 0-22.56 7.2-22.56 21.6v1.44h-7.8zM41.64 67.92c0 13.44 6.48 23.28 19.8 23.28 6.24 0 10.8-2.52 13.68-6.24l.96 5.04h14.76v-58.8h-14.76l-.96 5.04c-2.88-3.6-7.44-6.24-13.68-6.24-13.32 0-19.8 9.84-19.8 23.28zM66 76.56c-4.92 0-7.56-3.6-7.56-8.64v-14.64c0-5.04 2.64-8.64 7.56-8.64 4.92 0 8.04 3.6 8.04 8.64v14.64c0 5.040-3.12 8.640-8.04 8.640zM99.72 8.76v81.24h16.8v-81.24z" />
+    <group
+        android:translateX="123.36"
+        android:translateY="30">
+        <path
+            android:fillColor="@color/ink"
+            android:pathData="M56.772 17.33c-9.818-21.058-36.035-20.948-48.332-10.257-11.217 10.111-10.301 24.838-2.919 36.127 7.956 12.364 23.324 15.259 33.777 18l4.781-5.312c-9.403-4.677-20.967-8.212-27.238-18.708-6.271-10.496-2.161-20.979 7.541-26.139 9.702-5.159 21.767-3.272 32.39 6.289z" />
+        <path
+            android:fillColor="@color/ink"
+            android:pathData="M39.3 61.2c1.43 2.7 1.93 1.05 3.84 4.64l3.78-2.01c-1.91-3.59-1.4-5.24-2.84-7.94z" />
+        <path
+            android:fillColor="@color/ink"
+            android:pathData="M40.04 65.22l8.1-4.31 1.3 2.43-8.11 4.31z" />
+        <path
+            android:fillColor="@color/fusta"
+            android:pathData="M42.15 67.22l6.46-3.44c3.85 5.72 7.64 13.68 7.61 13.63 2.24 4.21-4.78 7.95-7.02 3.73 .03 .06-4.46-7.54-7.05-13.92z" />
+    </group>
+    <path
+        android:fillColor="@color/fusta"
+        android:pathData="M178.0007,119.8143a3.672,3.672 0,1 0,7.344 0a3.672,3.672 0,1 0,-7.344 0z" />
+</vector>

@@ -1,12 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Themed icon (Android 13+): the traffic light body with its three lights cut out. -->
+<!-- Brand/logo/symbol/svg/falc-symbol-on-light-nodot.svg in one colour, for themed icons. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#FFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M48,26h12a8,8 0,0 1,8 8v40a8,8 0,0 1,-8 8h-12a8,8 0,0 1,-8 -8v-40a8,8 0,0 1,8 -8z M47,36a7,7 0,1 0,14 0a7,7 0,1 0,-14 0z M47,54a7,7 0,1 0,14 0a7,7 0,1 0,-14 0z M47,72a7,7 0,1 0,14 0a7,7 0,1 0,-14 0z" />
+    <group
+        android:scaleX="0.2255"
+        android:scaleY="0.2255"
+        android:translateX="40.5"
+        android:translateY="31">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M4.8 72c-2.4-45.6 43.2-69.6 74.4-62.4 28.8 7.2 40.8 33.6 38.4 60-2.4 28.8-26.4 48-42 62.4l-13.2-4.8c12-16.8 28.8-33.6 30-57.6 1.2-24-15.6-38.4-37.2-38.4-21.6 0-40.8 14.4-50.4 40.8z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M75.6 132c-1.8 3-2.4 5.4-2.4 9h-8.4c0-4.8-.6-9-2.4-13.8z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M60.6,139.8h16.8v6h-16.8z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M61.8 145.2h14.4c1.2 18 .6 34.8 .6 46.8 0 7.8-15.6 7.8-15.6 0 0-12-.6-28.8 .6-46.8z" />
+    </group>
 </vector>

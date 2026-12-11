@@ -3,9 +3,10 @@
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:background="@drawable/reel_popup_background"
+    android:lineSpacingMultiplier="1.15"
     android:maxWidth="320dp"
     android:paddingHorizontal="16dp"
-    android:paddingVertical="10dp"
+    android:paddingVertical="12dp"
     android:text="@string/popup_listening"
-    android:textColor="#FFFFFF"
-    android:textSize="16sp" />
+    android:textColor="@color/white"
+    android:textSize="15sp" />

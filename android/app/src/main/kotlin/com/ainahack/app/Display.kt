@@ -2,6 +2,7 @@ package com.ainahack.app
 
 import org.json.JSONObject
 
+// Declared from least to most severe, so ordinal ranks severity.
 enum class Verdict { GREEN, AMBER, RED }
 
 // What the popup shows: exactly the server's last `display` message (docs/LIVE_PROTOCOL.md).
