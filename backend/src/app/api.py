@@ -133,8 +133,12 @@ class TranscriptionResponse(BaseModel):
     text: str
 
 
-class CredentialsRequest(BaseModel):
+class SignInRequest(BaseModel):
     email: Annotated[str, Field(pattern=r"^[^@\s]+@[^@\s]+$", max_length=320)]
+    password: Annotated[SecretStr, Field(min_length=1)]
+
+
+class SignUpRequest(SignInRequest):
     password: Annotated[SecretStr, Field(min_length=6)]
 
 
@@ -543,7 +547,7 @@ def get_news() -> NewsResponse:
 
 @app.post("/v1/auth/sign-up", status_code=204)
 def create_account(
-    request: CredentialsRequest,
+    request: SignUpRequest,
     config: Annotated[SupabaseAuthConfig, Depends(get_supabase_auth_config)],
 ) -> None:
     sign_up(config, email=request.email, password=request.password.get_secret_value())
@@ -551,7 +555,7 @@ def create_account(
 
 @app.post("/v1/auth/sign-in")
 def create_session(
-    request: CredentialsRequest,
+    request: SignInRequest,
     config: Annotated[SupabaseAuthConfig, Depends(get_supabase_auth_config)],
 ) -> AuthSession:
     return sign_in(config, email=request.email, password=request.password.get_secret_value())
