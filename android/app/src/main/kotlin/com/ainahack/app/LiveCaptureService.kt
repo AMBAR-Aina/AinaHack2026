@@ -17,15 +17,14 @@ import android.media.projection.MediaProjectionManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.util.Log
-import java.io.File
-import java.util.concurrent.Executors
 
-// Android only allows capturing other apps' audio through a MediaProjection held by a foreground service.
-class AudioCaptureService : Service() {
+// Streams app audio and screenshots to the server; Android only allows this capture through a
+// MediaProjection held by a foreground service.
+class LiveCaptureService : Service() {
     private lateinit var mediaProjection: MediaProjection
-    private lateinit var recorder: ReelAudioRecorder
-    private val factCheckExecutor = Executors.newSingleThreadExecutor()
+    private lateinit var connection: LiveConnection
+    private lateinit var audioStreamer: AudioStreamer
+    private lateinit var screenshotSampler: ScreenshotSampler
 
     override fun onBind(intent: Intent): IBinder? = null
 
@@ -45,6 +44,8 @@ class AudioCaptureService : Service() {
             },
             Handler(Looper.getMainLooper()),
         )
+        connection = LiveConnection { display -> DisplayBridge.show(display) }
+        connection.connect()
         val captureConfiguration = AudioPlaybackCaptureConfiguration.Builder(mediaProjection)
             .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
             .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
@@ -58,53 +59,40 @@ class AudioCaptureService : Service() {
             .setAudioFormat(audioFormat)
             .setAudioPlaybackCaptureConfig(captureConfiguration)
             .build()
-        recorder = ReelAudioRecorder(audioRecord, File(filesDir, "reel-audio").apply { mkdirs() }, ::checkFacts)
-        recorder.start()
+        audioStreamer = AudioStreamer(audioRecord, connection)
+        audioStreamer.start()
+        screenshotSampler = ScreenshotSampler(mediaProjection, resources.displayMetrics, connection)
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
-        recorder.finish()
-        factCheckExecutor.shutdown()
+        screenshotSampler.stop()
+        audioStreamer.finish()
+        connection.close()
         mediaProjection.stop()
         super.onDestroy()
     }
 
-    private fun checkFacts(chunk: File) {
-        factCheckExecutor.execute {
-            // Caught to show on the popup: a failed check must not stop capturing the next chunks.
-            val outcome = try {
-                FactCheckOutcome.Checked(FactCheckClient.checkAudio(chunk))
-            } catch (error: Exception) {
-                Log.e(TAG, "Fact check of ${chunk.name} failed", error)
-                FactCheckOutcome.Failed(error.toString())
-            }
-            Log.d(TAG, "Fact check of ${chunk.name}: $outcome")
-            ReelState.showFactCheckOutcome(outcome)
-        }
-    }
-
     private fun notification(): Notification {
-        val channel = NotificationChannel(CHANNEL_ID, getString(R.string.audio_capture_channel), NotificationManager.IMPORTANCE_LOW)
+        val channel = NotificationChannel(CHANNEL_ID, getString(R.string.live_capture_channel), NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.presence_audio_online)
-            .setContentTitle(getString(R.string.audio_capture_notification))
+            .setContentTitle(getString(R.string.live_capture_notification))
             .build()
     }
 
     companion object {
-        private const val TAG = "ReelAudio"
         private const val EXTRA_RESULT_CODE = "result_code"
         private const val EXTRA_PROJECTION_DATA = "projection_data"
-        private const val CHANNEL_ID = "audio_capture"
+        private const val CHANNEL_ID = "live_capture"
         private const val NOTIFICATION_ID = 1
 
-        // 16 kHz mono is what speech-to-text models expect.
+        // The live protocol's audio format: 16 kHz mono signed 16-bit PCM.
         private const val SAMPLE_RATE_HERTZ = 16_000
 
         fun startIntent(context: Context, resultCode: Int, projectionData: Intent): Intent =
-            Intent(context, AudioCaptureService::class.java)
+            Intent(context, LiveCaptureService::class.java)
                 .putExtra(EXTRA_RESULT_CODE, resultCode)
                 .putExtra(EXTRA_PROJECTION_DATA, projectionData)
     }

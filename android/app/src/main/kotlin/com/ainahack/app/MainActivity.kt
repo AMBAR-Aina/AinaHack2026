@@ -16,7 +16,7 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.open_accessibility_settings).setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
-        findViewById<Button>(R.id.start_audio_capture).setOnClickListener {
+        findViewById<Button>(R.id.start_live_capture).setOnClickListener {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), RECORD_AUDIO_REQUEST_CODE)
         }
     }
@@ -30,7 +30,7 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (resultCode == RESULT_OK && data != null) {
-            startForegroundService(AudioCaptureService.startIntent(this, resultCode, data))
+            startForegroundService(LiveCaptureService.startIntent(this, resultCode, data))
         }
     }
 
