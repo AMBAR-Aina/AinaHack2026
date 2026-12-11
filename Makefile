@@ -16,7 +16,6 @@ check-workflows:
 check-no-escape-hatches:
 	! git grep -nE '@ts-(expect-error|nocheck)|biome-ignore' -- '*.ts' '*.tsx'
 
-
 check-backend:
 	uv run ruff format --check
 	uv run ruff check
@@ -26,6 +25,12 @@ check-backend:
 check-frontend:
 	cd frontend && pnpm check
 	cd frontend && pnpm build
+
+check-android:
+	cd android && ./gradlew ktlintCheck lintDebug
+
+check-ios:
+	xcrun swift-format lint --strict -r ios/App ios/Widget ios/Shared
 
 fix:
 	uv run ruff format
@@ -60,9 +65,3 @@ ios-testflight:
 repo-bootstrap:
 	gh repo edit --default-branch main --enable-squash-merge --squash-merge-commit-message pr-title-description --enable-merge-commit=false --enable-rebase-merge=false --delete-branch-on-merge --enable-auto-merge --allow-update-branch
 	gh api -X POST 'repos/{owner}/{repo}/rulesets' --input .github/rulesets/main.json
-
-check-android:
-	cd android && ./gradlew ktlintCheck lintDebug
-
-check-ios:
-	xcrun swift-format lint --strict -r ios/App ios/Widget ios/Shared
