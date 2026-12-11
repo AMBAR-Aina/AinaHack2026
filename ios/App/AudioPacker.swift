@@ -54,7 +54,7 @@ final class AudioPacker {
 
         var pieces: [(Data, UInt64)] = []
         if let channel = converted.int16ChannelData {
-            pending.append(UnsafeBufferPointer(start: channel[0], count: Int(converted.frameLength) * 2))
+            pending.append(UnsafeBufferPointer(start: channel[0], count: Int(converted.frameLength)))
         }
         while pending.count >= Self.pieceBytes {
             pieces.append((Data(pending.prefix(Self.pieceBytes)), nextPieceMilliseconds))
