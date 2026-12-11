@@ -7,7 +7,8 @@ from .domain import FactCheckError, LiveScreenKind, ScreenClassification
 
 CLASSIFIER_MODEL = "gpt-5.4-mini"
 GEMINI_CLASSIFIER_MODEL = "gemini-2.5-flash"
-CLASSIFIER_TIMEOUT = httpx.Timeout(15.0, connect=5.0)
+CLASSIFIER_MAX_OUTPUT_TOKENS = 400
+CLASSIFIER_TIMEOUT = httpx.Timeout(8.0, connect=3.0)
 HTTP_CLIENT = httpx.Client(
     timeout=CLASSIFIER_TIMEOUT,
     limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
@@ -15,6 +16,20 @@ HTTP_CLIENT = httpx.Client(
 FRAME_SIZE_CHANGE_RATIO = 0.04
 FRAME_SAMPLE_STRIDE = 64
 FRAME_DIFF_THRESHOLD = 0.08
+GEMINI_MEDIA_RESOLUTION = "MEDIA_RESOLUTION_MEDIUM"
+GEMINI_RESPONSE_SCHEMA: dict[str, object] = {
+    "type": "OBJECT",
+    "properties": {
+        "screen_kind": {
+            "type": "STRING",
+            "enum": [kind.value for kind in LiveScreenKind],
+        },
+        "source_app": {"type": "STRING"},
+        "reel_identity": {"type": "STRING"},
+        "visible_text": {"type": "STRING"},
+    },
+    "required": ["screen_kind", "source_app", "reel_identity", "visible_text"],
+}
 
 CLASSIFIER_PROMPT = """Classify this phone or desktop browser screenshot.
 Return strict JSON with:
@@ -22,11 +37,17 @@ Return strict JSON with:
   "feed" (social feed like Twitter/X, Threads, Reddit, YouTube video page, or a news website/article like 3Cat, VilaWeb, Ara, El País),
   "story" (ephemeral story with top progress bars),
   "messages" (private chat/DM/WhatsApp/Slack/email screen),
-  or "other" (desktop, IDE, settings, blank page).
+  or "other" (phone home screen, app switcher, lock screen, desktop, IDE, settings, blank page).
 - source_app: short label for the detected app or site (e.g. "Twitter / X", "Instagram Reels", "TikTok", "YouTube", "3Cat", "Notícies", "Missatges", "Altres").
-- reel_identity: if screen_kind is "reel" or "feed", a short stable lowercase slug identifying THIS specific
-  video, main tweet, or news article from visible handle/headline/topic (e.g. "x:orriols-ripoll", "3cat:casa-de-fusta"); otherwise "".
-- visible_text: the main visible headline, tweet text, or on-screen caption (verbatim, up to 350 chars) when screen_kind is "reel" or "feed"; otherwise ""."""
+- reel_identity: if screen_kind is "reel" or "feed", a deterministic lowercase slug in the form
+  "<platform>:<@handle-or-outlet>:<2-to-4-core-topic-keywords>" using the exact visible @handle or outlet
+  and stable topic words from the persistent title, overlay, or caption (e.g. "tiktok:@creator:salt-water-cure",
+  "reels:@handle:tax-reform", "x:@orriols:ripoll-budget", "3cat:casa-de-fusta"); never include transient
+  camera details, timestamps, or single spoken subtitle words. Otherwise "".
+- visible_text: when screen_kind is "reel" or "feed", transcribe verbatim (up to 350 chars) ALL prominent
+  on-screen text overlays, title banners, text boxes, headlines, tweet text, subtitles, and bottom captions,
+  putting the large overlaid text and factual statements first and ignoring UI chrome (like/comment counts,
+  Follow buttons, clock/battery); otherwise ""."""
 
 
 class ClassifiedScreenPayload(BaseModel, extra="forbid"):
@@ -88,7 +109,7 @@ def has_frame_changed(previous_jpeg: bytes, current_jpeg: bytes) -> bool:
 
 def to_screen_classification(classified: ClassifiedScreenPayload) -> ScreenClassification:
     is_content = classified.screen_kind in {LiveScreenKind.REEL, LiveScreenKind.FEED}
-    identity = classified.reel_identity.strip().lower() if is_content else ""
+    identity = "-".join(classified.reel_identity.strip().lower().split()) if is_content else ""
     visible_text = classified.visible_text.strip() if is_content else ""
     return ScreenClassification(
         screen_kind=classified.screen_kind,
@@ -120,8 +141,10 @@ def classify_screen_with_gemini(
                 ],
                 "generationConfig": {
                     "temperature": 0.0,
-                    "maxOutputTokens": 200,
+                    "maxOutputTokens": CLASSIFIER_MAX_OUTPUT_TOKENS,
+                    "mediaResolution": GEMINI_MEDIA_RESOLUTION,
                     "responseMimeType": "application/json",
+                    "responseSchema": GEMINI_RESPONSE_SCHEMA,
                     "thinkingConfig": {"thinkingBudget": 0},
                 },
             },
@@ -163,7 +186,7 @@ def classify_screen_with_openai(jpeg_bytes: bytes, *, api_key: str) -> ScreenCla
                         ],
                     }
                 ],
-                "max_completion_tokens": 200,
+                "max_completion_tokens": CLASSIFIER_MAX_OUTPUT_TOKENS,
                 "response_format": {
                     "type": "json_schema",
                     "json_schema": {
