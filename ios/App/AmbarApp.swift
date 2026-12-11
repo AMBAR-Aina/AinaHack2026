@@ -22,6 +22,7 @@ final class CapturePipeline: @unchecked Sendable {
     }
 
     func screen(_ buffer: CMSampleBuffer, milliseconds: UInt64) {
+        guard connection.canSendScreenshot else { return }
         do {
             if let jpeg = try sampler.sample(buffer, milliseconds: milliseconds) {
                 connection.send(kind: .screenshot, capturedAtMilliseconds: milliseconds, payload: jpeg)

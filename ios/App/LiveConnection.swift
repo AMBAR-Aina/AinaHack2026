@@ -34,6 +34,7 @@ final class LiveConnection: @unchecked Sendable {
     private var watchdogTask: Task<Void, Never>?
     private var reconnectTask: Task<Void, Never>?
     private var stopped = true
+    private var isScreenshotInFlight = false
     private var backoffSeconds: UInt64 = 1
     private let lock = NSLock()
 
@@ -69,15 +70,28 @@ final class LiveConnection: @unchecked Sendable {
         handles.0?.cancel(with: .normalClosure, reason: nil)
     }
 
+    var canSendScreenshot: Bool {
+        lock.withLock { task != nil && !isScreenshotInFlight }
+    }
+
     func send(kind: MediaKind, capturedAtMilliseconds: UInt64, payload: Data) {
-        lock.withLock { task }?.send(
+        let socket = lock.withLock { () -> URLSessionWebSocketTask? in
+            if kind == .screenshot { isScreenshotInFlight = true }
+            return task
+        }
+        socket?.send(
             .data(liveMessage(kind: kind, capturedAtMilliseconds: capturedAtMilliseconds, payload: payload))
-        ) { _ in }
+        ) { [weak self] _ in
+            if kind == .screenshot { self?.lock.withLock { self?.isScreenshotInFlight = false } }
+        }
     }
 
     private func connect() {
         let socket = session.webSocketTask(with: url)
-        lock.withLock { task = socket }
+        lock.withLock {
+            task = socket
+            isScreenshotInFlight = false
+        }
         socket.resume()
         socket.send(.string(#"{"type":"hello","protocol":1,"platform":"ios"}"#)) { _ in }
         armWatchdog()
