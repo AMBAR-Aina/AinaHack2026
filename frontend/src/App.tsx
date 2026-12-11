@@ -1,10 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { fetchMe, type Session } from "./api";
 import { LiveWidget } from "./LiveWidget";
 import { SignIn } from "./SignIn";
 import { Studio } from "./Studio";
 import { useSession } from "./session";
+
+const Dashboard = lazy(() =>
+  import("./Dashboard").then((module) => ({ default: module.Dashboard })),
+);
 
 function SignedInApp({
   session,
@@ -13,7 +17,9 @@ function SignedInApp({
   session: Session;
   onSignOut: () => void;
 }) {
-  const [screen, setScreen] = useState<"studio" | "live">("studio");
+  const [screen, setScreen] = useState<"studio" | "live" | "dashboard">(
+    "studio",
+  );
   const meQuery = useQuery({
     queryKey: ["me", session.user.id],
     queryFn: () => fetchMe(session.access_token),
@@ -32,7 +38,7 @@ function SignedInApp({
             Verificació en directe i Studio
           </span>
         </div>
-        <nav aria-label="Eines" className="screen-switch w-full sm:w-80">
+        <nav aria-label="Eines" className="screen-switch w-full sm:w-[28rem]">
           <button
             aria-pressed={screen === "studio"}
             onClick={() => setScreen("studio")}
@@ -47,6 +53,13 @@ function SignedInApp({
           >
             Widget en directe
           </button>
+          <button
+            aria-pressed={screen === "dashboard"}
+            onClick={() => setScreen("dashboard")}
+            type="button"
+          >
+            Tauler
+          </button>
         </nav>
         <div className="flex w-full items-center justify-end gap-2 text-xs text-slate-600">
           {isAdmin && <span className="meta-chip">Admin</span>}
@@ -56,10 +69,16 @@ function SignedInApp({
           </button>
         </div>
       </header>
-      {screen === "studio" ? (
+      {screen === "studio" && (
         <Studio accessToken={session.access_token} isAdmin={isAdmin} />
-      ) : (
-        <LiveWidget accessToken={session.access_token} />
+      )}
+      {screen === "live" && <LiveWidget accessToken={session.access_token} />}
+      {screen === "dashboard" && (
+        <Suspense
+          fallback={<p className="text-sm text-slate-600">Carregant…</p>}
+        >
+          <Dashboard accessToken={session.access_token} />
+        </Suspense>
       )}
     </>
   );
