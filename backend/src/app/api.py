@@ -16,7 +16,7 @@ from fastapi import (
     UploadFile,
     WebSocket,
 )
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -96,7 +96,14 @@ from .openai_analytics_planner import plan_analytics_query
 from .openai_fact_checker import check_with_openai
 from .rss_news import NewsArticle, fetch_news_articles, select_relevant_articles_by_keywords
 from .screen_classifier import classify_screen_with_gemini, classify_screen_with_openai
-from .supabase_auth import SupabaseAuthConfig, get_user, refresh_session, sign_in, sign_up
+from .supabase_auth import (
+    SupabaseAuthConfig,
+    get_user,
+    google_sign_in_url,
+    refresh_session,
+    sign_in,
+    sign_up,
+)
 
 LOGGER = logging.getLogger(__name__)
 MAX_AUDIO_BYTES = 4 * 1024 * 1024
@@ -617,6 +624,14 @@ def create_session(
     config: Annotated[SupabaseAuthConfig, Depends(get_supabase_auth_config)],
 ) -> AuthSession:
     return sign_in(config, email=request.email, password=request.password.get_secret_value())
+
+
+@app.get("/v1/auth/google")
+def redirect_to_google(
+    redirect_to: str,
+    config: Annotated[SupabaseAuthConfig, Depends(get_supabase_auth_config)],
+) -> RedirectResponse:
+    return RedirectResponse(google_sign_in_url(config, redirect_to=redirect_to))
 
 
 @app.post("/v1/auth/refresh")

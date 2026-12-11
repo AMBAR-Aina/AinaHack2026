@@ -1,7 +1,17 @@
-import { useMutation } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { CircleExclamationPoint } from "lucide-react";
-import { useState } from "react";
-import { type Session, signIn, signUp } from "./api";
+import { useEffect, useState } from "react";
+import {
+  googleSignInUrl,
+  refreshSession,
+  type Session,
+  signIn,
+  signUp,
+} from "./api";
+
+function readGoogleRedirect(): URLSearchParams {
+  return new URLSearchParams(window.location.hash.slice(1));
+}
 
 export function SignIn({
   onSignedIn,
@@ -12,6 +22,30 @@ export function SignIn({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [notice, setNotice] = useState("");
+  const [googleRedirect] = useState(readGoogleRedirect);
+  const googleRefreshToken = googleRedirect.get("refresh_token");
+  const googleSession = useQuery({
+    queryKey: ["google-session", googleRefreshToken],
+    queryFn:
+      googleRefreshToken === null
+        ? skipToken
+        : () => refreshSession(googleRefreshToken),
+    retry: false,
+  });
+
+  useEffect(() => {
+    if (googleRedirect.size > 0 && googleSession.fetchStatus === "idle") {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    if (googleSession.data) {
+      onSignedIn(googleSession.data);
+    }
+  }, [
+    googleRedirect,
+    googleSession.fetchStatus,
+    googleSession.data,
+    onSignedIn,
+  ]);
 
   const submit = useMutation({
     mutationFn: async () => {
@@ -26,6 +60,11 @@ export function SignIn({
       }
     },
   });
+
+  const errorMessage =
+    submit.error?.message ??
+    googleSession.error?.message ??
+    googleRedirect.get("error_description");
 
   return (
     <main className="mx-auto max-w-sm space-y-6 px-4 pt-12 pb-20 sm:pt-16">
@@ -84,6 +123,14 @@ export function SignIn({
         >
           {mode === "sign-in" ? "Entra" : "Crea el compte"}
         </button>
+        <a
+          className="button-secondary w-full"
+          href={googleSignInUrl(
+            `${window.location.origin}${window.location.pathname}`,
+          )}
+        >
+          Entra amb Google
+        </a>
         <button
           className="button-secondary w-full"
           onClick={() => {
@@ -100,13 +147,13 @@ export function SignIn({
       </form>
       <div aria-live="polite" className="space-y-3 text-sm">
         {notice && <p className="card p-4 text-grey">{notice}</p>}
-        {submit.isError && (
+        {errorMessage && (
           <p className="card flex items-center gap-3 p-4" role="alert">
             <CircleExclamationPoint
               aria-hidden="true"
               className="size-5 shrink-0 text-fusta-dark"
             />
-            {submit.error.message}
+            {errorMessage}
           </p>
         )}
       </div>
