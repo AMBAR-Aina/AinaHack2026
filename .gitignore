@@ -16,3 +16,6 @@ xcuserdata/
 /ios/App/Info.plist
 /ios/App/Ambar.entitlements
 /ios/Widget/Info.plist
+/ios/build/
+/ios/Payload/
+/ios/Ambar.ipa
