@@ -1,0 +1,21 @@
+backend/src/app/live_session.py
+  s_f60ba497fca8dc::t_942e19356d7fce 8,352-354,413-418,424-425,428-431,433,447,762-764
+  s_f60ba497fca8dc::t_f48ae2048b0977 426
+  s_f60ba497fca8dc::t_1d99f7bbc3a524 432,434-446,632-633,661-673
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "2f5a3b07019432f355280c4f79173c5a9fa8b54d",
+  "prompts": {},
+  "sessions": {
+    "s_f60ba497fca8dc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cf0f2976-de64-4859-b1cc-43a139404245",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Laia MP <laiamogasp@gmail.com>"
+    }
+  }
+}
