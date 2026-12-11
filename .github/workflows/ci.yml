@@ -35,7 +35,7 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --all-packages --locked
-      - run: make check-backend
+      - run: make check-agent-files check-workflows check-backend
 
   frontend:
     runs-on: ubuntu-latest
@@ -51,4 +51,4 @@ jobs:
           cache-dependency-path: frontend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
         working-directory: frontend
-      - run: make check-frontend
+      - run: make check-no-escape-hatches check-frontend

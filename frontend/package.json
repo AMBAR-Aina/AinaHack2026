@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "check": "biome ci . && tsc --noEmit",
+    "check": "biome ci --error-on-warnings . && tsc --noEmit",
     "fix": "biome check --write ."
   },
   "dependencies": {

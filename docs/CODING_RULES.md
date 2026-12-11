@@ -29,34 +29,40 @@ Follow these exactly. When they conflict with a habit, the rules win; when they 
 - Prefer functions over state. A function that takes data and returns data beats a class that mutates itself through methods. A class earns its place only when it protects an invariant or a framework requires it.
 - A function computes from its arguments: no hidden state, no mutation of arguments, no I/O.
 - Data is immutable: `frozen=True` dataclasses, tuples over lists when the value will not change.
-- Side effects (database, network, clock, randomness) live in adapters and are passed in. A function that needs the time takes `now` as an argument.
+- Inject side effects (database, network, clock, randomness): they live in adapters and arrive as arguments, so a test passes a fake. A function that needs the time takes `now`.
 
 ## 5. One source of truth
 
 - A business rule, calculation, or mapping lives in exactly one function. Call it; never re-implement it.
 - Duplication is cheaper than a wrong abstraction. Three similar lines are fine; the same decision in two places is not.
+- A `Protocol` is written for its caller: reuse the port that exists, never copy a class's signature to fake it in a test, and leave out a parameter that every caller sets to the same value.
 
 ## 6. No escape hatches
 
-- No `# type: ignore`, `cast()`, `Any`, or `# noqa` outside adapters. Each hides a broken contract. Fix the type or the code. Inside an adapter, name the library and reason on the same line.
-- A badly typed third-party library gets one typed wrapper at the boundary, not an ignore at every call site.
+Each one hides a broken contract: fix the code instead.
+
+- No `# type: ignore`, `cast()`, `Any`, or `# noqa`. A badly typed library gets one typed wrapper; only there may an ignore live, naming the library and reason on its line.
+- No `mock.patch`, `patch.object`, or `monkeypatch.setattr`: inject (rule 4). `monkeypatch.setenv` is fine.
 
 ## 7. Functions and names
 
 - One function, one job. The name states what it does; the body does exactly that.
-- When types do not say it all, the docstring states **Pre** (what the caller guarantees) and **Post** (what the function guarantees). The body trusts its Pre completely.
 - Names are unambiguous: `retry_delay_seconds`, not `rd`. Units and qualifiers go in the name. No abbreviations except universal ones (`id`, `url`, `db`).
 - Booleans read as predicates (`is_ready`, `has_items`), never negated.
 
 ## 8. Comments
 
-Default count is **zero**. Allowed only for what code cannot carry: a non-obvious **why**, a Pre/Post **contract**, or a **reference** to a spec or issue. Forbidden: narrating what the code does, restating a signature, excusing weak code, commented-out code, changelog comments. A comment that justifies a workaround is a bug report: refactor.
+None. Comments go stale and readers trust them. The why goes in the commit; a constraint that must stay gets a test.
 
 ## 9. Leave it better than you found it
 
 - Dead code, stale comments, unused imports, or wrong logic in a file you already edit: fix it in the same change.
 - Problems in files you are not touching: report them in the PR description.
 - One way to do each thing. Match surrounding patterns; if a pattern violates these rules, refactor it. The formatter and linter own layout.
+
+## 10. Tests
+
+Write as few tests as possible: keep one only if a plausible bug turns it red and a user would notice that bug.
 
 ## Example
 
@@ -74,7 +80,5 @@ def get_discount(user):
 
 # Good: validated at the boundary, typed, trusts the contract
 def get_discount(user: User) -> float:
-    """Pre: user.plan is a key of PLANS (enforced at login).
-    Post: returns the plan's discount rate."""
     return PLANS[user.plan].discount
 ```

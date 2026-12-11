@@ -28,7 +28,9 @@ final class AudioPacker {
     func pack(_ sampleBuffer: CMSampleBuffer, milliseconds: UInt64) throws -> [(Data, UInt64)] {
         let input = try pcmBuffer(from: sampleBuffer)
         if converter == nil {
-            logger.notice("SCK audio format: \(input.format.sampleRate) Hz, \(input.format.channelCount) ch, commonFormat=\(input.format.commonFormat.rawValue), interleaved=\(input.format.isInterleaved)")
+            logger.notice(
+                "SCK audio format: \(input.format.sampleRate) Hz, \(input.format.channelCount) ch, commonFormat=\(input.format.commonFormat.rawValue), interleaved=\(input.format.isInterleaved)"
+            )
             converter = AVAudioConverter(from: input.format, to: outputFormat)
         }
         if pending.isEmpty { nextPieceMilliseconds = milliseconds }
@@ -85,16 +87,21 @@ final class AudioPacker {
             throw PackerError.missingBufferList
         }
         guard let description = CMSampleBufferGetFormatDescription(sampleBuffer),
-              let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(description),
-              let format = AVAudioFormat(streamDescription: asbd) else {
+            let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(description),
+            let format = AVAudioFormat(streamDescription: asbd)
+        else {
             raw.deallocate()
             throw PackerError.unsupportedFormat
         }
         let bufferList = raw.assumingMemoryBound(to: AudioBufferList.self)
-        guard let pcm = AVAudioPCMBuffer(pcmFormat: format, bufferListNoCopy: bufferList, deallocator: { _ in
-            raw.deallocate()
-            withExtendedLifetime(blockBuffer) {}
-        }) else {
+        guard
+            let pcm = AVAudioPCMBuffer(
+                pcmFormat: format, bufferListNoCopy: bufferList,
+                deallocator: { _ in
+                    raw.deallocate()
+                    withExtendedLifetime(blockBuffer) {}
+                })
+        else {
             raw.deallocate()
             throw PackerError.missingBufferList
         }
