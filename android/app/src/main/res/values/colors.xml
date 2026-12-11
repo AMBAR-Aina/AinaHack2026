@@ -1,22 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Falç brand tokens (Brand/tokens/tokens.css). -->
 <resources>
-    <color name="ic_launcher_background">#ECEFF1</color>
-    <color name="cream">#FAF8F2</color>
-    <color name="sand">#EDE9DF</color>
-    <color name="card_border">#E7E1D6</color>
-    <color name="ink">#0F172A</color>
-    <color name="ink_soft">#334155</color>
-    <color name="ink_muted">#64748B</color>
-    <color name="amber">#FFCB55</color>
-    <color name="amber_ink">#211806</color>
-    <color name="amber_brand">#FBBD35</color>
-    <color name="eyebrow">#795006</color>
-    <color name="link">#8A5500</color>
-    <color name="rewrite_background">#F5F5F4</color>
-    <color name="verdict_green">#12613F</color>
-    <color name="verdict_green_background">#D9F7E5</color>
-    <color name="verdict_amber">#714800</color>
-    <color name="verdict_amber_background">#FFEDBF</color>
-    <color name="verdict_red">#9C2929</color>
-    <color name="verdict_red_background">#FFE0DB</color>
+    <color name="paper">#F6F5F1</color>
+    <color name="paper_2">#EFEEE9</color>
+    <color name="line">#E2E0DA</color>
+    <color name="ink">#141414</color>
+    <color name="grey">#6B6A66</color>
+    <color name="white">#FFFFFF</color>
+    <color name="ampolla">#173F33</color>
+    <color name="salvia_light">#D3E2D8</color>
+    <color name="fusta">#C8742A</color>
+    <color name="fusta_dark">#8C4D17</color>
+    <!-- Verdicts on light surfaces: the colour for the dot, a tint for the chip and phrase highlight. -->
+    <color name="verdict_green">#2E9E6E</color>
+    <color name="verdict_green_background">#DDF1E8</color>
+    <color name="verdict_amber">#E08A1E</color>
+    <color name="verdict_amber_background">#FBEEDD</color>
+    <color name="verdict_red">#E5484D</color>
+    <color name="verdict_red_background">#FCE4E5</color>
+    <!-- Verdicts on top of video. -->
+    <color name="verdict_green_video">#35B37E</color>
+    <color name="verdict_amber_video">#F0A23B</color>
+    <color name="verdict_red_video">#E5484D</color>
+    <color name="overlay_glass">#E6141414</color>
 </resources>

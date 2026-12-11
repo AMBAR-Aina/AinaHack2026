@@ -14,9 +14,12 @@
         android:background="@drawable/verdict_tag_background"
         android:drawableStart="@drawable/verdict_dot"
         android:drawablePadding="6dp"
-        android:paddingHorizontal="10dp"
+        android:letterSpacing="0.11"
+        android:paddingHorizontal="8dp"
         android:paddingVertical="5dp"
-        android:textSize="12sp"
+        android:textAllCaps="true"
+        android:textColor="@color/ink"
+        android:textSize="11sp"
         android:textStyle="bold" />
 
     <TextView
@@ -32,7 +35,7 @@
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:layout_marginTop="12dp"
-        android:background="@color/card_border" />
+        android:background="@color/line" />
 
     <TextView
         android:id="@+id/claim_reason"
@@ -40,7 +43,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
         android:lineSpacingMultiplier="1.2"
-        android:textColor="@color/ink_soft"
+        android:textColor="@color/ink"
         android:textSize="14sp" />
 
     <LinearLayout

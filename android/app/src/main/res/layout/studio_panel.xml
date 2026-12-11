@@ -78,7 +78,7 @@
                     android:layout_width="16dp"
                     android:layout_height="16dp"
                     android:layout_marginEnd="8dp"
-                    android:indeterminateTint="@color/link"
+                    android:indeterminateTint="@color/fusta_dark"
                     android:visibility="gone" />
 
                 <TextView
@@ -87,7 +87,7 @@
                     android:layout_height="wrap_content"
                     android:accessibilityLiveRegion="polite"
                     android:gravity="center"
-                    android:textColor="@color/ink_soft"
+                    android:textColor="@color/ink"
                     android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -113,7 +113,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:text="@string/studio_transcript_hint"
-                android:textColor="@color/ink_muted"
+                android:textColor="@color/grey"
                 android:textSize="12sp" />
 
             <LinearLayout
@@ -152,7 +152,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:text="@string/studio_no_claims"
-            android:textColor="@color/ink_soft"
+            android:textColor="@color/ink"
             android:textSize="14sp"
             android:visibility="gone" />
     </LinearLayout>

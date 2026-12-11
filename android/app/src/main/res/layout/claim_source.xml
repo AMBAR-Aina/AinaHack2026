@@ -5,5 +5,5 @@
     android:background="?android:attr/selectableItemBackground"
     android:minHeight="32dp"
     android:gravity="center_vertical"
-    android:textColor="@color/link"
+    android:textColor="@color/fusta_dark"
     android:textSize="13sp" />

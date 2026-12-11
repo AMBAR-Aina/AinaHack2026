@@ -13,27 +13,25 @@
         android:paddingHorizontal="20dp"
         android:paddingTop="16dp">
 
-        <View
-            android:layout_width="16dp"
-            android:layout_height="16dp"
-            android:background="@drawable/brand_dot" />
-
-        <TextView
+        <ImageView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:fontFamily="sans-serif-black"
-            android:letterSpacing="-0.02"
-            android:text="@string/brand_name"
-            android:textColor="@color/ink"
-            android:textSize="21sp" />
+            android:importantForAccessibility="no"
+            android:src="@drawable/falc_symbol" />
+
+        <ImageView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:contentDescription="@string/brand_name"
+            android:src="@drawable/falc_wordmark" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
             android:text="@string/brand_tagline"
-            android:textColor="@color/ink_soft"
+            android:textColor="@color/grey"
             android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
