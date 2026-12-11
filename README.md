@@ -25,6 +25,7 @@ Needs uv, pnpm and make.
 | `backend/src/app/api.py` | FastAPI app, the `/v1` routes, serves the built page |
 | `frontend/` | React site; `src/api.ts` is the typed client for `/v1` |
 | `supabase/migrations/` | SQL migrations, applied on push to main |
+| `android/` | Kotlin Android app that runs beside Instagram; build with `cd android && ./gradlew assembleDebug` |
 | `.github/` | CI, preview and production checks, the `main` ruleset |
 
 Rules: `AGENTS.md` in each directory, explained in [docs/CODING_RULES.md](docs/CODING_RULES.md). PR workflow: [CONTRIBUTING.md](CONTRIBUTING.md).
