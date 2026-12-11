@@ -8,6 +8,7 @@
     <string name="live_capture_notification">Falç verifica el que mires</string>
     <string name="popup_listening">Verificant…</string>
     <string name="brand_name">Falç</string>
+    <string name="brand_tag">falç</string>
     <string name="brand_tagline">Verificació i Studio</string>
     <string name="studio_tab">Studio</string>
     <string name="live_tab">En directe</string>

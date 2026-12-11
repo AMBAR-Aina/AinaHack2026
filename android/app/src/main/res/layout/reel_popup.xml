@@ -1,12 +1,107 @@
 <?xml version="1.0" encoding="utf-8"?>
-<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:background="@drawable/reel_popup_background"
-    android:lineSpacingMultiplier="1.15"
-    android:maxWidth="320dp"
-    android:paddingHorizontal="16dp"
-    android:paddingVertical="12dp"
-    android:text="@string/popup_listening"
-    android:textColor="@color/white"
-    android:textSize="15sp" />
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:id="@+id/falc_tag"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/falc_pill_background"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="10dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="6dp">
+
+        <ImageView
+            android:layout_width="10dp"
+            android:layout_height="17dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/falc_symbol_on_dark" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:text="@string/brand_tag"
+            android:textColor="@color/white"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/pixel_light"
+            android:layout_width="12dp"
+            android:layout_height="12dp"
+            android:layout_marginStart="6dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/pixel_light" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/verdict_banner"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/reel_popup_background"
+        android:orientation="horizontal"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="12dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/traffic_light_background"
+            android:orientation="vertical"
+            android:paddingHorizontal="4dp"
+            android:paddingVertical="6dp">
+
+            <View
+                android:id="@+id/light_red"
+                android:layout_width="9dp"
+                android:layout_height="9dp"
+                android:background="@drawable/verdict_dot" />
+
+            <View
+                android:id="@+id/light_amber"
+                android:layout_width="9dp"
+                android:layout_height="9dp"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/verdict_dot" />
+
+            <View
+                android:id="@+id/light_green"
+                android:layout_width="9dp"
+                android:layout_height="9dp"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/verdict_dot" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/verdict_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/verdict_reason"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:lineSpacingMultiplier="1.15"
+                android:maxWidth="260dp"
+                android:textColor="#D9FFFFFF"
+                android:textSize="12.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

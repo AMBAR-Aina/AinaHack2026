@@ -23,4 +23,6 @@
     <color name="verdict_amber_video">#F0A23B</color>
     <color name="verdict_red_video">#E5484D</color>
     <color name="overlay_glass">#E6141414</color>
+    <color name="overlay_pill">#B8141414</color>
+    <color name="traffic_light_off">#3A3A3A</color>
 </resources>
