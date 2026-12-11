@@ -1,0 +1,48 @@
+# Live protocol: phone ↔ server
+
+The only way iOS and Android talk to the server while someone scrolls. Phones are dumb: they capture, stream and render. The server decides everything. Replaces `POST /v1/screen/check`, on-device text extraction and on-device reel detection.
+
+## Connection
+
+- One WebSocket per capture session: `wss://<host>/v1/live` (`ws://` on the local network).
+- The phone sends `hello` first, then streams until the person stops capture.
+- On close, the phone hides the verdict and reconnects after 1 s, then 2 s, 4 s, up to 10 s. The server treats each connection as a new session.
+- Invalid messages: the server closes with code 1008 and a reason. It never guesses.
+
+## Phone → server
+
+Text, once:
+
+```json
+{"type": "hello", "protocol": 1, "platform": "ios"}
+```
+
+`platform` is `"ios"` or `"android"`.
+
+Binary, continuously: `[kind: 1 byte][captured_at_ms: 8 bytes, unsigned big-endian, since capture start][payload]`
+
+| kind | Payload | Rate |
+| --- | --- | --- |
+| `0x01` audio | Played-back app audio, 16 kHz mono signed 16-bit little-endian PCM, no header | about 200 ms per message |
+| `0x02` screenshot | Full-screen JPEG, 400 px wide, quality 0.6 | 1 per second; drop extra frames |
+
+The phone never sends microphone audio.
+
+## Server → phone
+
+Text, only when what the phone should show changes:
+
+```json
+{"type": "display", "state": "hidden"}
+{"type": "display", "state": "listening"}
+{"type": "display", "state": "verdict", "verdict": "red", "claim": "…", "reason": "…"}
+```
+
+`verdict` is `"green"`, `"amber"` or `"red"`. The phone shows the last `display` message exactly. With no message for 5 s, or a closed socket, it shows `hidden`.
+
+## Server rules
+
+- Screenshots and audio live only in memory and are dropped after use. Never store, log or forward a frame to anything but the screen classifier.
+- Each screenshot is classified as `reel`, `story`, `feed`, `messages` or `other`, and each reel gets an identity. The vision model runs only when the picture changes.
+- BSC `catdecide-1` decides whether the current reel has a checkable claim.
+- A verdict belongs to one reel and is cached by its identity. Send `verdict` only while that reel is on screen; send `hidden` the moment it leaves. Never show a colour on a timer.
