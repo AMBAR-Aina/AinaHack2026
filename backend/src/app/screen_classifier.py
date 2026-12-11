@@ -1,0 +1,179 @@
+import base64
+
+import httpx
+from pydantic import BaseModel, Field, ValidationError
+
+from .domain import FactCheckError, LiveScreenKind, ScreenClassification
+
+CLASSIFIER_MODEL = "gpt-5.4-mini"
+GEMINI_CLASSIFIER_MODEL = "gemini-2.5-flash-lite"
+CLASSIFIER_TIMEOUT = httpx.Timeout(15.0, connect=5.0)
+FRAME_SIZE_CHANGE_RATIO = 0.04
+FRAME_SAMPLE_STRIDE = 64
+FRAME_DIFF_THRESHOLD = 0.08
+
+CLASSIFIER_PROMPT = """Classify this mobile phone screenshot.
+Return strict JSON with:
+- screen_kind: "reel" (vertical full-screen short video like Instagram Reels or TikTok),
+  "story" (ephemeral story with top progress bars), "feed" (scrollable timeline of posts/tweets),
+  "messages" (chat/DM screen), or "other".
+- reel_identity: if screen_kind is "reel", a short stable lowercase slug identifying THIS specific
+  video from visible handle/caption/topic (e.g. "3catinfo:fiscalia-ripoll"); otherwise "".
+- visible_text: short readable caption or headline overlay shown on the reel/post if present, else ""."""
+
+
+class ClassifiedScreenPayload(BaseModel, extra="forbid"):
+    screen_kind: LiveScreenKind
+    reel_identity: str
+    visible_text: str
+
+
+class VisionChoiceMessage(BaseModel):
+    content: str
+
+
+class VisionChoice(BaseModel):
+    message: VisionChoiceMessage
+
+
+class VisionResponse(BaseModel):
+    choices: tuple[VisionChoice, ...] = Field(min_length=1)
+
+
+class GeminiPart(BaseModel):
+    text: str
+
+
+class GeminiContent(BaseModel):
+    parts: tuple[GeminiPart, ...] = Field(min_length=1)
+
+
+class GeminiCandidate(BaseModel):
+    content: GeminiContent
+
+
+class GeminiResponse(BaseModel):
+    candidates: tuple[GeminiCandidate, ...] = Field(min_length=1)
+
+
+def has_frame_changed(previous_jpeg: bytes, current_jpeg: bytes) -> bool:
+    if not previous_jpeg:
+        return True
+    if previous_jpeg == current_jpeg:
+        return False
+    max_length = max(len(previous_jpeg), len(current_jpeg))
+    size_delta_ratio = abs(len(previous_jpeg) - len(current_jpeg)) / max_length
+    if size_delta_ratio >= FRAME_SIZE_CHANGE_RATIO:
+        return True
+    min_length = min(len(previous_jpeg), len(current_jpeg))
+    sampled_positions = range(0, min_length, FRAME_SAMPLE_STRIDE)
+    total_samples = 0
+    differing_samples = 0
+    for position in sampled_positions:
+        total_samples += 1
+        if previous_jpeg[position] != current_jpeg[position]:
+            differing_samples += 1
+    if total_samples == 0:
+        return True
+    return (differing_samples / total_samples) >= FRAME_DIFF_THRESHOLD
+
+
+def to_screen_classification(classified: ClassifiedScreenPayload) -> ScreenClassification:
+    identity = classified.reel_identity.strip().lower()
+    if classified.screen_kind != LiveScreenKind.REEL:
+        identity = ""
+    return ScreenClassification(
+        screen_kind=classified.screen_kind,
+        reel_identity=identity,
+        visible_text=classified.visible_text.strip(),
+    )
+
+
+def classify_screen_with_gemini(
+    jpeg_bytes: bytes,
+    *,
+    api_key: str,
+    model: str = GEMINI_CLASSIFIER_MODEL,
+) -> ScreenClassification:
+    encoded_image = base64.b64encode(jpeg_bytes).decode("ascii")
+    try:
+        response = httpx.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+            headers={"x-goog-api-key": api_key},
+            json={
+                "contents": [
+                    {
+                        "parts": [
+                            {"text": CLASSIFIER_PROMPT},
+                            {"inline_data": {"mime_type": "image/jpeg", "data": encoded_image}},
+                        ]
+                    }
+                ],
+                "generationConfig": {
+                    "temperature": 0.0,
+                    "maxOutputTokens": 200,
+                    "responseMimeType": "application/json",
+                },
+            },
+            timeout=CLASSIFIER_TIMEOUT,
+        )
+        response.raise_for_status()
+        parsed_response = GeminiResponse.model_validate_json(response.content)
+        raw_text = parsed_response.candidates[0].content.parts[0].text
+        classified = ClassifiedScreenPayload.model_validate_json(raw_text)
+    except httpx.HTTPError as error:
+        raise FactCheckError("The Gemini screen classification request failed.") from error
+    except ValidationError as error:
+        raise FactCheckError(
+            "Gemini returned an invalid screen classification response."
+        ) from error
+    return to_screen_classification(classified)
+
+
+def classify_screen_with_openai(jpeg_bytes: bytes, *, api_key: str) -> ScreenClassification:
+    encoded_image = base64.b64encode(jpeg_bytes).decode("ascii")
+    try:
+        response = httpx.post(
+            "https://api.openai.com/v1/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={
+                "model": CLASSIFIER_MODEL,
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": CLASSIFIER_PROMPT},
+                            {
+                                "type": "image_url",
+                                "image_url": {
+                                    "url": f"data:image/jpeg;base64,{encoded_image}",
+                                    "detail": "low",
+                                },
+                            },
+                        ],
+                    }
+                ],
+                "max_completion_tokens": 200,
+                "response_format": {
+                    "type": "json_schema",
+                    "json_schema": {
+                        "name": "screen_classification",
+                        "strict": True,
+                        "schema": ClassifiedScreenPayload.model_json_schema(),
+                    },
+                },
+            },
+            timeout=CLASSIFIER_TIMEOUT,
+        )
+        response.raise_for_status()
+        parsed_response = VisionResponse.model_validate_json(response.content)
+        classified = ClassifiedScreenPayload.model_validate_json(
+            parsed_response.choices[0].message.content
+        )
+    except httpx.HTTPError as error:
+        raise FactCheckError("The OpenAI screen classification request failed.") from error
+    except ValidationError as error:
+        raise FactCheckError(
+            "OpenAI returned an invalid screen classification response."
+        ) from error
+    return to_screen_classification(classified)
