@@ -14,6 +14,14 @@ Needs uv, pnpm and make.
 
 From the repository root, copy `.env.example` to the gitignored `.env` and fill in the API keys before running `make dev-api`.
 
+## iOS
+
+On a Mac, run `brew install xcodegen`, then `cd ios && xcodegen generate`. Open `Ambar.xcodeproj` in Xcode 27, set your signing team for both targets, and run `Ambar` on a physical iPhone with iOS 27. The app uses the Screen Recording entitlement from Apple's ScreenCaptureKit sample; verify your team's provisioning profile includes it.
+
+For a local demo, configure `.env` as above and run `UVICORN_HOST=0.0.0.0 make dev-api` from the repository root. Set the app target's `API_BASE_URL` to `http://<your-Mac-LAN-IP>:8000` and put both devices on the same Wi-Fi. `localhost` on the phone is the phone itself. Allow Local Network access when prompted.
+
+In Àmbar, start verification and confirm full-display sharing in the system picker. Switch to an app playing audio. Àmbar sends only audio chunks to the fact-check server; the verdict appears in the Dynamic Island or on the Lock Screen. Return to Àmbar and stop verification to end the capture.
+
 ## Setup notes
 
 - `make setup`, then `make repo-bootstrap` once (repo admin): squash-only merges, auto-deleted branches, the `main` ruleset. Rulesets on a private repo need a paid GitHub plan.
@@ -28,6 +36,7 @@ From the repository root, copy `.env.example` to the gitignored `.env` and fill 
 | `frontend/` | React site; `src/api.ts` is the typed client for `/v1` |
 | `supabase/migrations/` | SQL migrations, applied on push to main |
 | `android/` | Kotlin Android app that runs beside Instagram; build with `cd android && ./gradlew assembleDebug` |
+| `ios/` | SwiftUI fact-check mode and Live Activity; generate with `cd ios && xcodegen generate` |
 | `.github/` | CI, preview and production checks, the `main` ruleset |
 
 Rules: `AGENTS.md` in each directory, explained in [docs/CODING_RULES.md](docs/CODING_RULES.md). PR workflow: [CONTRIBUTING.md](CONTRIBUTING.md).
