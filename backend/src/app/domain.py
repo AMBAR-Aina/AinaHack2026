@@ -26,3 +26,7 @@ class Claim:
 @dataclass(frozen=True)
 class FactCheck:
     claims: tuple[Claim, ...]
+
+
+class FactCheckError(Exception):
+    pass
