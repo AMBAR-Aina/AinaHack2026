@@ -7,5 +7,6 @@ def check_facts(text: str) -> FactCheck:
         verdict=Verdict.AMBER,
         reason="Placeholder: no evidence has been checked.",
         suggested_rewrite="",
+        sources=(),
     )
     return FactCheck(claims=(claim,))
