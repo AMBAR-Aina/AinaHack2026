@@ -1,0 +1,21 @@
+from dataclasses import dataclass
+from enum import StrEnum
+
+
+class Verdict(StrEnum):
+    GREEN = "green"
+    AMBER = "amber"
+    RED = "red"
+
+
+@dataclass(frozen=True)
+class Claim:
+    text: str
+    verdict: Verdict
+    reason: str
+    suggested_rewrite: str
+
+
+@dataclass(frozen=True)
+class FactCheck:
+    claims: tuple[Claim, ...]
