@@ -23,10 +23,10 @@ import {
 } from "./analytics";
 import type { AnalyticsPanel } from "./api";
 
-const axisTick = { fill: "#475569", fontSize: 11 };
+const axisTick = { fill: "#6B6A66", fontSize: 11 };
 
 function legendText(value: string) {
-  return <span className="text-xs text-slate-700">{displayLabel(value)}</span>;
+  return <span className="text-xs text-ink">{displayLabel(value)}</span>;
 }
 
 function PanelPlot({ panel }: { panel: AnalyticsPanel }) {
@@ -36,16 +36,14 @@ function PanelPlot({ panel }: { panel: AnalyticsPanel }) {
 
   if (panel.chart === "number") {
     return (
-      <p className="py-2 text-4xl font-black tracking-tight">
+      <p className="py-1 font-display text-[40px]/[44px] font-bold tracking-[-1.4px]">
         {firstPoint ? format(firstPoint.value) : "–"}
       </p>
     );
   }
 
   if (panel.points.length === 0) {
-    return (
-      <p className="py-6 text-sm text-slate-600">Cap detecció coincideix.</p>
-    );
+    return <p className="py-6 text-sm text-grey">Cap detecció coincideix.</p>;
   }
 
   if (panel.chart === "table") {
@@ -72,7 +70,7 @@ function PanelPlot({ panel }: { panel: AnalyticsPanel }) {
     return (
       <ResponsiveContainer height={260} width="100%">
         <LineChart data={rows} margin={{ left: -8, right: 12, top: 8 }}>
-          <CartesianGrid stroke="#e7e1d6" vertical={false} />
+          <CartesianGrid stroke="#E2E0DA" vertical={false} />
           <XAxis dataKey="label" tick={axisTick} tickLine={false} />
           <YAxis
             axisLine={false}
@@ -139,7 +137,7 @@ function PanelPlot({ panel }: { panel: AnalyticsPanel }) {
   return (
     <ResponsiveContainer height={Math.max(160, rows.length * 34)} width="100%">
       <BarChart data={rows} layout="vertical" margin={{ left: 8, right: 16 }}>
-        <CartesianGrid horizontal={false} stroke="#e7e1d6" />
+        <CartesianGrid horizontal={false} stroke="#E2E0DA" />
         <XAxis
           axisLine={false}
           tick={axisTick}
@@ -154,7 +152,7 @@ function PanelPlot({ panel }: { panel: AnalyticsPanel }) {
           type="category"
           width={92}
         />
-        <Tooltip cursor={{ fill: "#f4f1ea" }} formatter={format} />
+        <Tooltip cursor={{ fill: "#EFEEE9" }} formatter={format} />
         <Bar
           dataKey="value"
           fill={singleSeriesColor}
@@ -171,10 +169,12 @@ function PanelPlot({ panel }: { panel: AnalyticsPanel }) {
 export function AnalyticsChart({ panel }: { panel: AnalyticsPanel }) {
   const metric = panel.query.metric;
   return (
-    <article className="claim-card space-y-2">
-      <h3 className="font-bold leading-snug">{panel.query.title}</h3>
+    <article className="card space-y-3 p-5">
+      <h3 className="text-[15px] font-bold leading-snug">
+        {panel.query.title}
+      </h3>
       <PanelPlot panel={panel} />
-      <details className="text-xs text-slate-600">
+      <details className="text-xs text-grey">
         <summary className="cursor-pointer font-semibold">Dades i SQL</summary>
         <table className="mt-2 w-full text-left">
           <thead>
@@ -198,7 +198,7 @@ export function AnalyticsChart({ panel }: { panel: AnalyticsPanel }) {
             ))}
           </tbody>
         </table>
-        <pre className="mt-2 overflow-x-auto rounded-lg bg-stone-100 p-2 font-mono">
+        <pre className="mt-2 overflow-x-auto rounded-lg bg-paper-2 p-2 font-mono">
           {panel.sql}
         </pre>
       </details>

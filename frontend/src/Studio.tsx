@@ -1,5 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  ChevronDown,
+  ChevronRight,
+  CircleExclamationPoint,
+  ExternalLink,
+  type LucideIcon,
+  Mic,
+  Newspaper,
+  Rss,
+  ScanSearch,
+  Square,
+  Type,
+  Upload,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import dotWaveformUrl from "../../Brand/graphics/svg/falc-dot-waveform.svg";
 import {
   createAudioFactCheck,
   createFactCheck,
@@ -9,10 +24,25 @@ import {
   fetchRecentFactChecks,
   type StoredFactCheck,
 } from "./api";
-import { VerdictTag } from "./VerdictTag";
+import { PageHeader } from "./PageHeader";
+import { VerdictChip } from "./Verdict";
 
 type StudioInput = { text: string } | { media: Blob };
 type RecordingStatus = "idle" | "requesting" | "recording" | "stopping";
+
+const engineLabel: Record<EngineKind, string> = {
+  openai: "OpenAI + 3Cat RSS",
+  bsc: "BSC AINA",
+};
+
+const sourceKind: Record<
+  StoredFactCheck["source_kind"],
+  { label: string; Icon: LucideIcon }
+> = {
+  text: { label: "Text", Icon: Type },
+  audio: { label: "Àudio", Icon: Mic },
+  rss: { label: "Notícia", Icon: Rss },
+};
 
 function stopMicrophone(stream: MediaStream) {
   for (const track of stream.getTracks()) {
@@ -20,34 +50,73 @@ function stopMicrophone(stream: MediaStream) {
   }
 }
 
+function SourceRowContent({
+  Icon,
+  title,
+  detail,
+  TrailingIcon,
+}: {
+  Icon: LucideIcon;
+  title: string;
+  detail: string;
+  TrailingIcon: LucideIcon;
+}) {
+  return (
+    <>
+      <Icon aria-hidden="true" className="size-[18px] shrink-0 text-ampolla" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium">{title}</span>
+        <span className="block truncate text-xs text-grey">{detail}</span>
+      </span>
+      <TrailingIcon aria-hidden="true" className="size-4 shrink-0 text-grey" />
+    </>
+  );
+}
+
 function ClaimCard({ claim }: { claim: FactCheck["claims"][number] }) {
   return (
-    <details className="claim-card" open>
-      <summary>
-        <VerdictTag verdict={claim.verdict} />
-        <span className="block font-bold">{claim.text}</span>
+    <details className="group card" open>
+      <summary className="flex list-none items-start gap-4 p-5 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 flex-1 space-y-3">
+          <VerdictChip verdict={claim.verdict} />
+          <span className="block text-[18px]/[26px] font-bold">
+            {claim.text}
+          </span>
+        </span>
+        <ChevronDown
+          aria-hidden="true"
+          className="mt-0.5 size-5 shrink-0 text-grey transition-transform group-open:rotate-180"
+        />
       </summary>
-      <div className="space-y-3 border-t border-stone-200 pt-3 text-sm leading-relaxed">
+      <div className="space-y-4 border-t border-line px-5 pt-4 pb-5 text-[15px]/[22px]">
         <p>{claim.reason}</p>
         {claim.suggested_rewrite && (
-          <p className="rounded-xl bg-stone-100 p-3">
-            <strong className="block">Correcció suggerida</strong>
-            {claim.suggested_rewrite}
-          </p>
+          <div className="rounded-[14px] bg-salvia/60 p-4">
+            <p className="label text-ampolla">Correcció suggerida</p>
+            <p className="mt-2">{claim.suggested_rewrite}</p>
+          </div>
         )}
         {claim.sources.length > 0 && (
           <div>
-            <p className="font-bold">Fonts</p>
-            <ul className="mt-1 list-disc space-y-1 pl-4">
+            <p className="label text-grey">Fonts</p>
+            <ul className="mt-2 space-y-2">
               {claim.sources.map((source) => (
                 <li key={source.url}>
                   <a
-                    className="break-words font-medium underline underline-offset-2"
+                    className="source-row"
                     href={source.url}
                     rel="noreferrer"
                     target="_blank"
                   >
-                    {source.title}
+                    <SourceRowContent
+                      detail={new URL(source.url).hostname.replace(
+                        /^www\./,
+                        "",
+                      )}
+                      Icon={Newspaper}
+                      title={source.title}
+                      TrailingIcon={ExternalLink}
+                    />
                   </a>
                 </li>
               ))}
@@ -67,29 +136,33 @@ function HistoryItem({
   onSelect: (text: string) => void;
 }) {
   const firstClaim = check.claims[0];
+  const { label, Icon } = sourceKind[check.source_kind];
   return (
     <button
-      className="history-card w-full text-left"
+      className="card w-full p-3.5 text-left transition-colors hover:border-grey"
       onClick={() => onSelect(check.input_text)}
       type="button"
     >
-      <div className="flex items-center justify-between gap-2">
+      <span className="flex items-center justify-between gap-2">
         {firstClaim ? (
-          <VerdictTag verdict={firstClaim.verdict} />
+          <VerdictChip verdict={firstClaim.verdict} />
         ) : (
-          <span className="meta-chip">Sense afirmacions</span>
+          <span className="label rounded-chip bg-paper-2 px-2.5 py-[5px] text-grey">
+            Sense afirmacions
+          </span>
         )}
-        <span className="text-[11px] font-semibold text-slate-500 uppercase">
-          {check.source_kind}
+        <span className="inline-flex items-center gap-1 text-xs text-grey">
+          <Icon aria-hidden="true" className="size-3.5" />
+          {label}
         </span>
-      </div>
-      <p className="mt-2 line-clamp-2 text-xs font-bold text-slate-900">
+      </span>
+      <span className="mt-2.5 line-clamp-2 block text-sm font-medium">
         {check.input_text}
-      </p>
+      </span>
       {firstClaim && (
-        <p className="mt-1 line-clamp-2 text-xs text-slate-600">
+        <span className="mt-1 line-clamp-2 block text-[13px]/[18px] text-grey">
           {firstClaim.reason}
-        </p>
+        </span>
       )}
     </button>
   );
@@ -206,58 +279,50 @@ export function Studio({
   const recording = useRecording(factCheck.mutate);
 
   return (
-    <section aria-labelledby="studio-heading" className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="eyebrow">Per a creadors</p>
-          <h1 id="studio-heading" className="screen-title">
-            Comprova el teu guió.
-          </h1>
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-700">
-            Enganxa un text, enregistra àudio o puja un clip curt en català (o
-            qualsevol idioma) per revisar afirmacions abans de publicar.
-          </p>
-        </div>
-        <fieldset aria-label="Motor de verificació" className="pill-toggle">
-          <button
-            aria-pressed={engine === "openai"}
-            onClick={() => setEngine("openai")}
-            type="button"
-          >
-            OpenAI + 3Cat RSS
-          </button>
-          <button
-            aria-pressed={engine === "bsc"}
-            onClick={() => setEngine("bsc")}
-            type="button"
-          >
-            BSC AINA
-          </button>
+    <section aria-labelledby="studio-heading" className="space-y-10">
+      <PageHeader
+        description="Enganxa un text, enregistra àudio o puja un clip curt en català (o qualsevol idioma) per revisar afirmacions abans de publicar."
+        eyebrow="Per a creadors"
+        title="Comprova el teu guió."
+        titleId="studio-heading"
+      >
+        <fieldset aria-label="Motor de verificació" className="segmented">
+          {(["openai", "bsc"] as const).map((kind) => (
+            <button
+              aria-pressed={engine === kind}
+              key={kind}
+              onClick={() => setEngine(kind)}
+              type="button"
+            >
+              {engineLabel[kind]}
+            </button>
+          ))}
         </fieldset>
-      </div>
+      </PageHeader>
 
-      <div className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
-        <div className="space-y-4">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="space-y-6">
           <form
-            className="editor-card"
+            className="card-large space-y-4 p-5 sm:p-6"
             onSubmit={(event) => {
               event.preventDefault();
               factCheck.mutate({ text: script });
             }}
           >
-            <label className="text-sm font-bold" htmlFor="script">
+            <label className="label block text-grey" htmlFor="script">
               El teu guió
             </label>
             <textarea
+              className="min-h-40 w-full resize-y rounded-[14px] border border-line bg-paper p-4 text-[15px]/[22px] placeholder:text-grey focus:border-ampolla-2 focus:outline-none"
               id="script"
               onChange={(event) => setScript(event.target.value)}
               placeholder="Escriu o enganxa el teu text…"
-              rows={5}
+              rows={6}
               value={script}
             />
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="flex flex-wrap gap-2">
               <button
-                className="primary-button"
+                className="button-primary grow sm:grow-0"
                 disabled={
                   !script.trim() ||
                   factCheck.isPending ||
@@ -265,10 +330,15 @@ export function Studio({
                 }
                 type="submit"
               >
+                <ScanSearch aria-hidden="true" className="size-4" />
                 Comprova el guió
               </button>
               <button
-                className="secondary-button"
+                className={
+                  recording.status === "recording"
+                    ? "button-dark grow sm:grow-0"
+                    : "button-secondary grow sm:grow-0"
+                }
                 disabled={
                   factCheck.isPending ||
                   recording.status === "requesting" ||
@@ -281,16 +351,25 @@ export function Studio({
                 }
                 type="button"
               >
-                {recording.status === "recording"
-                  ? "Atura i comprova"
-                  : "Enregistra àudio"}
+                {recording.status === "recording" ? (
+                  <>
+                    <Square aria-hidden="true" className="size-4" />
+                    Atura i comprova
+                  </>
+                ) : (
+                  <>
+                    <Mic aria-hidden="true" className="size-4" />
+                    Enregistra àudio
+                  </>
+                )}
               </button>
               <button
-                className="secondary-button"
+                className="button-secondary grow sm:grow-0"
                 disabled={factCheck.isPending || recording.status !== "idle"}
                 onClick={() => fileInputRef.current?.click()}
                 type="button"
               >
+                <Upload aria-hidden="true" className="size-4" />
                 Puja àudio / vídeo
               </button>
               <input
@@ -309,50 +388,102 @@ export function Studio({
             </div>
 
             {newsQuery.data && newsQuery.data.length > 0 && (
-              <div className="space-y-1.5 border-t border-stone-200 pt-3">
-                <p className="text-xs font-bold text-slate-600">
-                  Prova amb una notícia d'ara mateix (3Cat / VilaWeb):
+              <div className="space-y-3 border-t border-line pt-5">
+                <p className="label text-grey">
+                  Prova amb una notícia d'ara mateix
                 </p>
-                <div className="flex flex-wrap gap-1.5">
+                <ul className="grid gap-2 sm:grid-cols-2">
                   {newsQuery.data.slice(0, 4).map((article) => (
-                    <button
-                      className="news-chip"
-                      key={article.url}
-                      onClick={() => setScript(article.title)}
-                      type="button"
-                    >
-                      {article.source}: {article.title.slice(0, 52)}…
-                    </button>
+                    <li key={article.url}>
+                      <button
+                        className="source-row"
+                        onClick={() => setScript(article.title)}
+                        type="button"
+                      >
+                        <SourceRowContent
+                          detail={article.source}
+                          Icon={Newspaper}
+                          title={article.title}
+                          TrailingIcon={ChevronRight}
+                        />
+                      </button>
+                    </li>
                   ))}
-                </div>
+                </ul>
               </div>
             )}
           </form>
 
-          <div aria-live="polite" className="space-y-3 text-sm">
+          <div aria-live="polite" className="space-y-4">
             {recording.status === "requesting" && (
-              <p>Esperant permís del micròfon…</p>
+              <p className="text-sm text-grey">Esperant permís del micròfon…</p>
             )}
-            {recording.status === "recording" && <p>Enregistrant…</p>}
-            {recording.error && <p role="alert">{recording.error}</p>}
-            {factCheck.isPending && (
-              <p className="font-semibold text-slate-700">
-                Cercant fonts i comprovant afirmacions (
-                {engine === "bsc" ? "BSC AINA" : "OpenAI + 3Cat RSS"})…
+            {recording.status === "recording" && (
+              <p className="flex items-center gap-2 text-sm font-medium">
+                <span
+                  aria-hidden="true"
+                  className="pixel-pulse size-2.5 rounded-full bg-fusta"
+                />
+                Enregistrant…
               </p>
             )}
+            {recording.error && (
+              <p
+                className="card flex items-center gap-3 p-4 text-sm"
+                role="alert"
+              >
+                <CircleExclamationPoint
+                  aria-hidden="true"
+                  className="size-5 shrink-0 text-fusta-dark"
+                />
+                {recording.error}
+              </p>
+            )}
+            {factCheck.isPending && (
+              <div className="card-large flex flex-col items-start gap-4 p-5 sm:flex-row sm:items-center">
+                <img
+                  alt=""
+                  className="pixel-pulse h-14 w-auto [animation-duration:1.2s]"
+                  src={dotWaveformUrl}
+                />
+                <div className="space-y-2">
+                  <VerdictChip verdict="checking" />
+                  <p className="text-[15px]/[22px] text-grey">
+                    Cercant fonts i comprovant afirmacions amb{" "}
+                    {engineLabel[engine]}.
+                  </p>
+                </div>
+              </div>
+            )}
             {factCheck.isError && (
-              <p role="alert">
+              <p
+                className="card flex items-center gap-3 p-4 text-sm"
+                role="alert"
+              >
+                <CircleExclamationPoint
+                  aria-hidden="true"
+                  className="size-5 shrink-0 text-fusta-dark"
+                />
                 No s'ha pogut completar la verificació. Torna-ho a provar.
               </p>
             )}
             {factCheck.data && (
-              <section aria-labelledby="claims-heading" className="space-y-3">
-                <h2 id="claims-heading" className="text-lg font-black">
-                  Afirmacions
-                </h2>
+              <section aria-labelledby="claims-heading" className="space-y-4">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2
+                    className="font-display text-[32px]/[36px] font-bold tracking-[-0.8px]"
+                    id="claims-heading"
+                  >
+                    Afirmacions
+                  </h2>
+                  <span className="text-sm text-grey">
+                    {factCheck.data.claims.length} trobades
+                  </span>
+                </div>
                 {factCheck.data.claims.length === 0 && (
-                  <p>No s'han trobat afirmacions verificables.</p>
+                  <p className="card p-5 text-[15px] text-grey">
+                    No s'han trobat afirmacions verificables.
+                  </p>
                 )}
                 {factCheck.data.claims.map((claim) => (
                   <ClaimCard claim={claim} key={claim.text} />
@@ -362,22 +493,25 @@ export function Studio({
           </div>
         </div>
 
-        <aside className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-black tracking-wide text-slate-800 uppercase">
+        <aside
+          aria-labelledby="history-heading"
+          className="space-y-3 rounded-panel bg-paper-2 p-4 sm:p-5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="label" id="history-heading">
               {isAdmin ? "Totes les verificacions" : "Les teves verificacions"}
             </h2>
-            <span className="text-xs text-slate-500">Web · iOS · Android</span>
+            <span className="text-xs text-grey">Web · iOS · Android</span>
           </div>
           {historyQuery.isPending && (
-            <p className="text-xs text-slate-500">Carregant historial…</p>
+            <p className="text-sm text-grey">Carregant historial…</p>
           )}
           {historyQuery.data && historyQuery.data.length === 0 && (
-            <p className="text-xs text-slate-500">
+            <p className="text-sm text-grey">
               Encara no hi ha verificacions guardades.
             </p>
           )}
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             {historyQuery.data?.map((item) => (
               <HistoryItem
                 check={item}

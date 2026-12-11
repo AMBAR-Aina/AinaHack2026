@@ -1,5 +1,7 @@
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
-import { VerdictTag } from "./VerdictTag";
+import halftoneWaveUrl from "../../Brand/graphics/svg/falc-halftone-wave-hero.svg";
+import { FalcPill, VerdictChip, verdictTitle } from "./Verdict";
 
 const clips = {
   science: {
@@ -37,56 +39,81 @@ export function BubbleDemo() {
   const clip = clips[clipId];
 
   return (
-    <section aria-labelledby="bubble-heading">
-      <p className="eyebrow">Demostració</p>
-      <h1 id="bubble-heading" className="screen-title">
-        Un semàfor al teu feed.
-      </h1>
-      <p className="mt-2 mb-5 text-sm leading-relaxed text-slate-700">
-        Toca la bombolla per veure l'afirmació i el motiu del veredicte. Els
-        vídeos d'aquesta demostració són simulats.
-      </p>
-      <article className="mock-feed" data-verdict={clip.verdict}>
-        <span className="feed-label">
-          Feed simulat · {clip.position}/{Object.keys(clips).length}
-        </span>
-        <div aria-hidden="true" className="feed-art" />
-        <div className="relative space-y-2">
-          <p className="text-xs font-bold tracking-wider uppercase">
-            {clip.topic}
-          </p>
-          <p className="text-[1.65rem] leading-tight font-black tracking-tight">
-            {clip.claim}
-          </p>
+    <section
+      aria-labelledby="bubble-heading"
+      className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_380px]"
+    >
+      <div className="max-w-lg">
+        <p className="eyebrow">Demostració</p>
+        <h2
+          className="mt-3 font-display text-[32px]/[36px] font-bold tracking-[-0.8px]"
+          id="bubble-heading"
+        >
+          Un semàfor al teu feed.
+        </h2>
+        <p className="mt-4 text-[18px]/[28px] text-grey">
+          Toca l'etiqueta falç per veure l'afirmació i el motiu del veredicte.
+          Els vídeos d'aquesta demostració són simulats.
+        </p>
+        <button
+          className="button-secondary mt-6"
+          onClick={() => {
+            setClipId(clip.next);
+            setIsOpen(false);
+          }}
+          type="button"
+        >
+          Vídeo següent
+          <ChevronRight aria-hidden="true" className="size-4" />
+        </button>
+      </div>
+
+      <article className="relative mx-auto flex aspect-[9/16] w-full max-w-[360px] flex-col overflow-hidden rounded-[28px] bg-ampolla-3 p-4 text-white shadow-card">
+        <img
+          alt=""
+          className="pointer-events-none absolute inset-x-0 bottom-0 w-full scale-[2.2] origin-bottom"
+          src={halftoneWaveUrl}
+        />
+        <div className="relative flex items-center justify-between gap-2">
           <button
             aria-controls="bubble-explanation"
             aria-expanded={isOpen}
-            className="bubble-button"
+            aria-label={`Veredicte de falç: ${verdictTitle[clip.verdict]}`}
+            className="rounded-full"
             onClick={() => setIsOpen(!isOpen)}
             type="button"
           >
-            <VerdictTag verdict={clip.verdict} />
+            <FalcPill isOpen={isOpen} state={clip.verdict} />
           </button>
+          <span className="text-xs text-white/70">
+            Feed simulat · {clip.position}/{Object.keys(clips).length}
+          </span>
+        </div>
+
+        <div className="relative mt-auto space-y-3">
+          <p className="label text-white/70">{clip.topic}</p>
+          <p
+            className={`claim-caption text-[22px]/[28px] transition-opacity ${
+              isOpen && clip.verdict === "red"
+                ? "line-through decoration-fals decoration-[3px] opacity-60"
+                : ""
+            }`}
+          >
+            {clip.claim}
+          </p>
           <div
-            className="bubble-explanation"
+            className="space-y-2 rounded-[20px] bg-paper p-4 text-ink shadow-float"
             hidden={!isOpen}
             id="bubble-explanation"
           >
-            <p className="mb-1 font-bold">{clip.claim}</p>
-            <p>{clip.reason}</p>
+            <VerdictChip verdict={clip.verdict} />
+            <p className="font-display text-xl/6 font-bold tracking-[-0.4px]">
+              {verdictTitle[clip.verdict]}
+            </p>
+            <p className="text-sm/5 text-grey">{clip.reason}</p>
           </div>
         </div>
       </article>
-      <button
-        className="secondary-button mt-3 w-full"
-        onClick={() => {
-          setClipId(clip.next);
-          setIsOpen(false);
-        }}
-        type="button"
-      >
-        Vídeo següent
-      </button>
     </section>
   );
 }
