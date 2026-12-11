@@ -1,6 +1,8 @@
 # Android: Kotlin, Gradle Kotlin DSL, AGP. One module `app`, package com.ainahack.app.
-Runs beside Instagram through an accessibility service and draws a popup over Instagram reels.
-- InstagramWatcherService.kt: gets window events from every app (to see Instagram open and close), detects the reels viewer by view id.
-- ReelPopup.kt: the TYPE_ACCESSIBILITY_OVERLAY window shown over a reel; needs no extra permission.
-- MainActivity.kt: the launcher screen; sends the user to accessibility settings to enable the service.
+Runs beside Instagram: detects reels, captures their audio, fact-checks it, shows the verdict over the reel.
+- InstagramWatcherService.kt: gets window events from every app, detects the reels viewer by view id, owns the popup.
+- ReelPopup.kt: TYPE_ACCESSIBILITY_OVERLAY window over a reel, coloured by the most severe verdict.
+- AudioCaptureService.kt: foreground MediaProjection service; ReelAudioRecorder saves 15 s WAV chunks while a reel is on screen.
+- FactCheckClient.kt: posts each chunk to the deployed backend's /v1/fact-checks/audio. ReelState.kt links both services.
+- MainActivity.kt: opens accessibility settings and asks for microphone and screen capture consent.
 - Versions only in gradle/libs.versions.toml. Build: `./gradlew assembleDebug` (needs JDK 17 and the Android SDK).

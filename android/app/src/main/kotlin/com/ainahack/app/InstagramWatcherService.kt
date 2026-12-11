@@ -1,6 +1,8 @@
 package com.ainahack.app
 
 import android.accessibilityservice.AccessibilityService
+import android.os.Handler
+import android.os.Looper
 import android.text.TextUtils
 import android.view.accessibility.AccessibilityEvent
 
@@ -9,6 +11,8 @@ class InstagramWatcherService : AccessibilityService() {
 
     override fun onServiceConnected() {
         reelPopup = ReelPopup(this)
+        val mainThread = Handler(Looper.getMainLooper())
+        ReelState.showFactCheckOutcome = { outcome -> mainThread.post { reelPopup.show(outcome) } }
     }
 
     // Window changes from every app are needed to notice the user leaving Instagram;
@@ -17,7 +21,8 @@ class InstagramWatcherService : AccessibilityService() {
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
             TextUtils.equals(event.packageName, INSTAGRAM_PACKAGE)
         ) {
-            reelPopup.setVisible(isReelOnScreen())
+            ReelState.isReelOnScreen = isReelOnScreen()
+            reelPopup.setVisible(ReelState.isReelOnScreen)
         }
     }
 

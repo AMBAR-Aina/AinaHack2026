@@ -4,4 +4,9 @@
     <string name="enable_service_hint">Enable the AinaHack accessibility service so the app can run while you use Instagram.</string>
     <string name="open_accessibility_settings">Open accessibility settings</string>
     <string name="reel_popup_text">AinaHack sees this reel</string>
+    <string name="start_audio_capture">Start capturing reel audio</string>
+    <string name="audio_capture_channel">Reel audio capture</string>
+    <string name="audio_capture_notification">Capturing reel audio</string>
+    <string name="fact_check_no_claims">No claims to check</string>
+    <string name="fact_check_failed">Fact check failed</string>
 </resources>
