@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 
 
@@ -6,6 +7,12 @@ class Verdict(StrEnum):
     GREEN = "green"
     AMBER = "amber"
     RED = "red"
+
+
+class SourceKind(StrEnum):
+    TEXT = "text"
+    AUDIO = "audio"
+    RSS = "rss"
 
 
 @dataclass(frozen=True)
@@ -29,10 +36,23 @@ class FactCheck:
 
 
 @dataclass(frozen=True)
+class StoredFactCheck:
+    id: str
+    input_text: str
+    source_kind: SourceKind
+    created_at: datetime
+    claims: tuple[Claim, ...]
+
+
+@dataclass(frozen=True)
 class AudioRecording:
     content: bytes
     media_type: str
 
 
 class FactCheckError(Exception):
+    pass
+
+
+class StorageError(Exception):
     pass
