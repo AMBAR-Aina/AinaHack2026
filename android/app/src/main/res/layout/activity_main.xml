@@ -37,35 +37,7 @@
     </LinearLayout>
 
     <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="20dp"
-        android:layout_marginTop="16dp"
-        android:background="@drawable/tab_switch_background"
-        android:orientation="horizontal"
-        android:padding="4dp">
-
-        <TextView
-            android:id="@+id/studio_tab"
-            style="@style/Tab"
-            android:text="@string/studio_tab" />
-
-        <TextView
-            android:id="@+id/live_tab"
-            style="@style/Tab"
-            android:layout_marginStart="4dp"
-            android:text="@string/live_tab" />
-    </LinearLayout>
-
-    <include
-        android:id="@+id/studio_panel"
-        layout="@layout/studio_panel"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1" />
-
-    <LinearLayout
-        android:id="@+id/live_panel"
+        android:id="@+id/sign_in_form"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -75,26 +47,126 @@
         <TextView
             style="@style/Eyebrow"
             android:layout_marginTop="8dp"
-            android:text="@string/live_eyebrow" />
+            android:text="@string/sign_in_eyebrow" />
 
         <TextView
             style="@style/ScreenTitle"
-            android:text="@string/live_title" />
+            android:text="@string/sign_in_title" />
 
         <TextView
             style="@style/Body"
-            android:text="@string/enable_service_hint" />
+            android:text="@string/sign_in_hint" />
 
-        <Button
-            android:id="@+id/open_accessibility_settings"
-            style="@style/SecondaryButton"
+        <EditText
+            android:id="@+id/email"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            android:text="@string/open_accessibility_settings" />
+            android:autofillHints="emailAddress"
+            android:hint="@string/email"
+            android:inputType="textEmailAddress"
+            android:textColor="@color/ink" />
+
+        <EditText
+            android:id="@+id/password"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:autofillHints="password"
+            android:hint="@string/password"
+            android:inputType="textPassword"
+            android:textColor="@color/ink" />
 
         <Button
-            android:id="@+id/start_live_capture"
+            android:id="@+id/sign_in"
             style="@style/PrimaryButton"
-            android:layout_marginTop="10dp"
-            android:text="@string/start_live_capture" />
+            android:layout_marginTop="16dp"
+            android:text="@string/sign_in" />
+
+        <TextView
+            android:id="@+id/sign_in_error"
+            style="@style/Body"
+            android:textColor="@color/verdict_red" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/signed_in_content"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="20dp"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/tab_switch_background"
+            android:orientation="horizontal"
+            android:padding="4dp">
+
+            <TextView
+                android:id="@+id/studio_tab"
+                style="@style/Tab"
+                android:text="@string/studio_tab" />
+
+            <TextView
+                android:id="@+id/live_tab"
+                style="@style/Tab"
+                android:layout_marginStart="4dp"
+                android:text="@string/live_tab" />
+        </LinearLayout>
+
+        <include
+            android:id="@+id/studio_panel"
+            layout="@layout/studio_panel"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <LinearLayout
+            android:id="@+id/live_panel"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:padding="20dp">
+
+            <TextView
+                style="@style/Eyebrow"
+                android:layout_marginTop="8dp"
+                android:text="@string/live_eyebrow" />
+
+            <TextView
+                style="@style/ScreenTitle"
+                android:text="@string/live_title" />
+
+            <TextView
+                style="@style/Body"
+                android:text="@string/enable_service_hint" />
+
+            <Button
+                android:id="@+id/open_accessibility_settings"
+                style="@style/SecondaryButton"
+                android:layout_marginTop="24dp"
+                android:text="@string/open_accessibility_settings" />
+
+            <Button
+                android:id="@+id/start_live_capture"
+                style="@style/PrimaryButton"
+                android:layout_marginTop="10dp"
+                android:text="@string/start_live_capture" />
+
+            <TextView
+                android:id="@+id/signed_in_as"
+                style="@style/Body"
+                android:layout_marginTop="24dp" />
+
+            <Button
+                android:id="@+id/sign_out"
+                style="@style/SecondaryButton"
+                android:layout_marginTop="8dp"
+                android:text="@string/sign_out" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

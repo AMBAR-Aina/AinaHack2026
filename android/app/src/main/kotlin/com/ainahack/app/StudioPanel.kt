@@ -134,7 +134,7 @@ class StudioPanel(private val activity: Activity, root: View, private val reques
     // Runs on a request thread.
     private fun checkPhrase(text: String, phrase: TextView) {
         val outcome = try {
-            FactCheckOutcome.Checked(StudioClient.checkText(text))
+            FactCheckOutcome.Checked(StudioClient.checkText(text, SessionStore.freshAccessToken(activity)))
         } catch (error: Exception) {
             Log.e(TAG, "Fact check of \"$text\" failed", error)
             FactCheckOutcome.Failed(error.toString())
