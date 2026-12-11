@@ -1,5 +1,5 @@
-# AinaHack2026 monorepo (backend, frontend, supabase).
-Read the AGENTS.md of every directory you touch. Full rationale, only if a rule is unclear: docs/CODING_RULES.md.
+# AinaHack2026 monorepo (Android, backend, frontend, Supabase).
+Read [product context and ownership](docs/PRODUCT.md), the AGENTS.md of every directory you touch, and the [parallel-work rules](CONTRIBUTING.md). For coding rationale, see [CODING_RULES.md](docs/CODING_RULES.md).
 - Validate untrusted input once, at the boundary, into typed domain values. Interior code trusts its types: no None/isinstance/hasattr checks, no impossible branches.
 - Make invalid states unrepresentable: frozen dataclasses, enums, branded types. No raw dicts/JSON past the boundary, no Optional after validation.
 - Fail loud: never catch to return None or a default, never swallow or log-and-continue. Errors propagate to the layer that can act.
