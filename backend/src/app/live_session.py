@@ -41,8 +41,8 @@ MAX_AUDIO_CHUNK_BYTES = 512 * 1024
 MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024
 PCM_SAMPLE_RATE_HZ = 16000
 PCM_BYTES_PER_SECOND = PCM_SAMPLE_RATE_HZ * 2
-AUDIO_CHECK_TRIGGER_BYTES = PCM_BYTES_PER_SECOND * 5
-AUDIO_BUFFER_MAX_BYTES = PCM_BYTES_PER_SECOND * 16
+AUDIO_CHECK_TRIGGER_BYTES = PCM_BYTES_PER_SECOND * 7 // 2
+AUDIO_BUFFER_MAX_BYTES = PCM_BYTES_PER_SECOND * 14
 MIN_VISIBLE_TEXT_CHARS = 25
 
 VERDICT_SEVERITY: dict[Verdict, int] = {
@@ -168,6 +168,9 @@ class LiveSessionServices:
     transcribe_audio: Callable[[AudioRecording], str]
     has_checkable_claim: Callable[[str], bool]
     check_text: Callable[[str], FactCheck]
+    load_cached_verdict: Callable[[str], VerdictDisplay | None]
+    store_cached_verdict: Callable[[str, VerdictDisplay], None]
+    persist_fact_check: Callable[[str, FactCheck], None]
     send_display: Callable[[LiveDisplay, str, LiveScreenKind, str], Awaitable[None]]
 
 
@@ -180,6 +183,8 @@ class LiveSession:
     current_reel_id: str = ""
     current_visible_text: str = ""
     last_jpeg: bytes = b""
+    pending_screenshot: bytes = b""
+    screenshot_event: asyncio.Event = field(default_factory=asyncio.Event)
     pcm_buffer: bytearray = field(default_factory=bytearray)
     verdict_cache: dict[str, LiveDisplay] = field(default_factory=dict)
     in_flight_reel_id: str = ""
@@ -232,9 +237,22 @@ class LiveSession:
 
     async def handle_frame(self, frame: LiveBinaryFrame) -> None:
         if frame.kind == LiveFrameKind.SCREENSHOT:
-            await self.handle_screenshot(frame.payload)
+            self.enqueue_screenshot(frame.payload)
         else:
             await self.handle_audio(frame.payload)
+
+    def enqueue_screenshot(self, jpeg_bytes: bytes) -> None:
+        self.pending_screenshot = jpeg_bytes
+        self.screenshot_event.set()
+
+    async def run_screenshot_worker(self) -> None:
+        while True:
+            await self.screenshot_event.wait()
+            self.screenshot_event.clear()
+            jpeg_bytes = self.pending_screenshot
+            self.pending_screenshot = b""
+            if jpeg_bytes:
+                await self.handle_screenshot(jpeg_bytes)
 
     async def handle_screenshot(self, jpeg_bytes: bytes) -> None:
         if has_frame_changed(self.last_jpeg, jpeg_bytes):
@@ -254,6 +272,16 @@ class LiveSession:
             self.consecutive_classifier_errors = 0
             self.last_jpeg = jpeg_bytes
             await self.apply_classification(classification)
+
+    async def lookup_cached_verdict(self, reel_id: str) -> LiveDisplay | None:
+        local = self.verdict_cache.get(reel_id)
+        if local is not None:
+            return local
+        shared = await asyncio.to_thread(self.services.load_cached_verdict, reel_id)
+        if shared is not None:
+            self.verdict_cache[reel_id] = shared
+            return shared
+        return None
 
     async def apply_classification(self, classification: ScreenClassification) -> None:
         self.current_screen_kind = classification.screen_kind
@@ -282,7 +310,7 @@ class LiveSession:
         self.current_reel_id = classification.reel_identity
         self.current_visible_text = classification.visible_text
         self.pcm_buffer.clear()
-        cached = self.verdict_cache.get(self.current_reel_id)
+        cached = await self.lookup_cached_verdict(self.current_reel_id)
         if cached is not None:
             await self.emit_display(cached)
         else:
@@ -313,6 +341,16 @@ class LiveSession:
             self.in_flight_reel_id = reel_id
             self.spawn_task(self.run_reel_check(reel_id, visible_text, pcm_snapshot))
 
+    async def persist_results(
+        self,
+        reel_id: str,
+        combined_text: str,
+        fact_check: FactCheck,
+        display: VerdictDisplay,
+    ) -> None:
+        await asyncio.to_thread(self.services.store_cached_verdict, reel_id, display)
+        await asyncio.to_thread(self.services.persist_fact_check, combined_text, fact_check)
+
     async def run_reel_check(self, reel_id: str, visible_text: str, pcm_snapshot: bytes) -> None:
         try:
             transcript = ""
@@ -337,6 +375,9 @@ class LiveSession:
                         )
                         if should_emit:
                             await self.emit_display(display)
+                        self.spawn_task(
+                            self.persist_results(reel_id, combined_text, result, display)
+                        )
         finally:
             if self.in_flight_reel_id == reel_id:
                 self.in_flight_reel_id = ""
@@ -347,4 +388,5 @@ class LiveSession:
         if self.background_tasks:
             await asyncio.gather(*self.background_tasks, return_exceptions=True)
         self.pcm_buffer.clear()
+        self.pending_screenshot = b""
         self.last_jpeg = b""
