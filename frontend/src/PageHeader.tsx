@@ -11,7 +11,7 @@ export function PageHeader({
   title: string;
   titleId: string;
   description: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-6">

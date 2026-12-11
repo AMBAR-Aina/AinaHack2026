@@ -83,12 +83,49 @@ export const liveDisplayMessageSchema = z.discriminatedUnion("state", [
   }),
 ]);
 
+const analyticsDimensionSchema = z.enum([
+  "platform",
+  "client",
+  "source_kind",
+  "topic",
+  "language",
+  "verdict",
+  "claim_text",
+]);
+
+const analyticsPanelSchema = z.object({
+  query: z.object({
+    title: z.string(),
+    metric: z.enum(["detections", "views", "false_share"]),
+    group_by: analyticsDimensionSchema.nullable(),
+    time_bucket: z.enum(["none", "day", "week", "month"]),
+    days_back: z.number(),
+  }),
+  chart: z.enum(["number", "bar", "pie", "line", "table"]),
+  sql: z.string(),
+  points: z.array(
+    z.object({ label: z.string(), series: z.string(), value: z.number() }),
+  ),
+});
+
+const analyticsDashboardResponse = z.object({
+  panels: z.array(analyticsPanelSchema),
+});
+
+const analyticsAnswerResponse = z.object({
+  question: z.string(),
+  panel: analyticsPanelSchema,
+});
+
 export type FactCheck = z.infer<typeof factCheckResponse>;
 export type StoredFactCheck = z.infer<typeof storedFactCheckSchema>;
 export type NewsArticle = z.infer<typeof newsArticleSchema>;
 export type LiveDisplayMessage = z.infer<typeof liveDisplayMessageSchema>;
 export type Session = z.infer<typeof sessionSchema>;
 export type Me = z.infer<typeof meSchema>;
+export type AnalyticsDimension = z.infer<typeof analyticsDimensionSchema>;
+export type AnalyticsPanel = z.infer<typeof analyticsPanelSchema>;
+export type AnalyticsAnswer = z.infer<typeof analyticsAnswerResponse>;
 
 function bearer(accessToken: string): { Authorization: string } {
   return { Authorization: `Bearer ${accessToken}` };
@@ -205,6 +242,56 @@ export async function fetchRecentFactChecks(
     throw new Error(`GET /v1/fact-checks answered ${response.status}`);
   }
   return factCheckHistoryResponse.parse(await response.json()).checks;
+}
+
+export async function fetchAnalyticsDashboard(
+  accessToken: string,
+): Promise<AnalyticsPanel[]> {
+  const response = await fetch("/v1/analytics/dashboard", {
+    headers: bearer(accessToken),
+  });
+  if (!response.ok) {
+    throw new Error(
+      await failureMessage(response, "GET /v1/analytics/dashboard"),
+    );
+  }
+  return analyticsDashboardResponse.parse(await response.json()).panels;
+}
+
+export async function askAnalyticsQuestion(
+  question: string,
+  accessToken: string,
+): Promise<AnalyticsAnswer> {
+  const response = await fetch("/v1/analytics/questions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...bearer(accessToken) },
+    body: JSON.stringify({ question }),
+  });
+  if (!response.ok) {
+    throw new Error(
+      await failureMessage(response, "POST /v1/analytics/questions"),
+    );
+  }
+  return analyticsAnswerResponse.parse(await response.json());
+}
+
+export async function askSpokenAnalyticsQuestion(
+  media: Blob,
+  accessToken: string,
+): Promise<AnalyticsAnswer> {
+  const body = new FormData();
+  body.append("audio", media, "question");
+  const response = await fetch("/v1/analytics/questions/audio", {
+    method: "POST",
+    headers: bearer(accessToken),
+    body,
+  });
+  if (!response.ok) {
+    throw new Error(
+      await failureMessage(response, "POST /v1/analytics/questions/audio"),
+    );
+  }
+  return analyticsAnswerResponse.parse(await response.json());
 }
 
 export async function fetchLiveNews(): Promise<NewsArticle[]> {

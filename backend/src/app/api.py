@@ -25,6 +25,9 @@ from starlette.websockets import WebSocketDisconnect
 
 from .application import (
     FactCheckStore,
+    answer_analytics_question,
+    answer_spoken_analytics_question,
+    build_analytics_dashboard,
     check_and_store_audio_facts,
     check_and_store_facts,
     check_facts,
@@ -45,14 +48,20 @@ from .db import (
     get_cached_live_verdict,
     is_admin,
     list_fact_checks,
+    run_analytics_query,
     save_cached_live_verdict,
     save_fact_check,
 )
 from .domain import (
+    AnalyticsAnswer,
+    AnalyticsPanel,
+    AnalyticsQuery,
+    AnalyticsResult,
     AudioRecording,
     AuthenticationError,
     AuthSession,
     AuthUser,
+    EmptyQuestionError,
     EvidenceLink,
     FactCheck,
     FactCheckError,
@@ -79,6 +88,7 @@ from .live_session import (
     parse_binary_frame,
     parse_hello,
 )
+from .openai_analytics_planner import plan_analytics_query
 from .openai_fact_checker import check_with_openai
 from .rss_news import NewsArticle, fetch_news_articles, select_relevant_articles_by_keywords
 from .screen_classifier import classify_screen_with_gemini, classify_screen_with_openai
@@ -160,6 +170,14 @@ class SignedInUser:
 
 class FactCheckHistoryResponse(BaseModel):
     checks: tuple[StoredFactCheck, ...]
+
+
+class AnalyticsQuestionRequest(BaseModel):
+    question: Annotated[str, Field(pattern=r"\S", max_length=500)]
+
+
+class AnalyticsDashboardResponse(BaseModel):
+    panels: tuple[AnalyticsPanel, ...]
 
 
 class NewsResponse(BaseModel):
@@ -530,6 +548,11 @@ def handle_storage_error(_request: Request, error: StorageError) -> JSONResponse
     return JSONResponse(status_code=502, content={"detail": str(error)})
 
 
+@app.exception_handler(EmptyQuestionError)
+def handle_empty_question_error(_request: Request, error: EmptyQuestionError) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": str(error)})
+
+
 @app.exception_handler(AuthenticationError)
 def handle_authentication_error(_request: Request, error: AuthenticationError) -> JSONResponse:
     return JSONResponse(status_code=401, content={"detail": str(error)})
@@ -686,6 +709,58 @@ def create_audio_fact_check(
         transcribe,
         fact_checker,
         make_store(config, user_id),
+    )
+
+
+def build_analytics_runner(
+    config: SupabaseConfig,
+) -> Callable[[AnalyticsQuery, datetime], AnalyticsResult]:
+    return lambda query, now: run_analytics_query(config, query=query, now=now)
+
+
+def build_analytics_planner(settings: Settings) -> Callable[[str], AnalyticsQuery]:
+    api_key = settings.openai_api_key.get_secret_value()
+    return lambda question: plan_analytics_query(question, api_key=api_key)
+
+
+@app.get("/v1/analytics/dashboard")
+def get_analytics_dashboard(
+    _signed_in: Annotated[SignedInUser, Depends(get_signed_in_user)],
+    config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
+) -> AnalyticsDashboardResponse:
+    return AnalyticsDashboardResponse(
+        panels=build_analytics_dashboard(build_analytics_runner(config))
+    )
+
+
+@app.post("/v1/analytics/questions")
+def create_analytics_answer(
+    request: AnalyticsQuestionRequest,
+    settings: Annotated[Settings, Depends(get_settings)],
+    _signed_in: Annotated[SignedInUser, Depends(get_signed_in_user)],
+    config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
+) -> AnalyticsAnswer:
+    return answer_analytics_question(
+        request.question.strip(),
+        build_analytics_planner(settings),
+        build_analytics_runner(config),
+    )
+
+
+@app.post("/v1/analytics/questions/audio")
+def create_spoken_analytics_answer(
+    audio: UploadFile,
+    settings: Annotated[Settings, Depends(get_settings)],
+    options: Annotated[TranscriptionOptions, Depends()],
+    _signed_in: Annotated[SignedInUser, Depends(get_signed_in_user)],
+    config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
+) -> AnalyticsAnswer:
+    recording = read_media(audio)
+    return answer_spoken_analytics_question(
+        recording,
+        build_transcriber(settings, stt=options.stt, language_code=options.language_code),
+        build_analytics_planner(settings),
+        build_analytics_runner(config),
     )
 
 

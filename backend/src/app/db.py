@@ -5,12 +5,17 @@ import httpx
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from .domain import (
+    AnalyticsMetric,
+    AnalyticsPoint,
+    AnalyticsQuery,
+    AnalyticsResult,
     Claim,
     EvidenceLink,
     FactCheck,
     SourceKind,
     StorageError,
     StoredFactCheck,
+    TimeBucket,
     Verdict,
     VerdictDisplay,
 )
@@ -67,6 +72,23 @@ INSERTED_ROWS_ADAPTER = TypeAdapter(list[InsertedFactCheckRow])
 FACT_CHECK_ROWS_ADAPTER = TypeAdapter(list[FactCheckRow])
 LIVE_VERDICT_ROWS_ADAPTER = TypeAdapter(list[LiveVerdictCacheRow])
 IS_ADMIN_ADAPTER = TypeAdapter(bool)
+
+
+class AnalyticsRow(BaseModel, extra="forbid"):
+    label: str
+    series: str
+    value: float
+
+
+ANALYTICS_ROWS_ADAPTER = TypeAdapter(list[AnalyticsRow])
+ANALYTICS_METRIC_SQL: dict[AnalyticsMetric, str] = {
+    AnalyticsMetric.DETECTIONS: "count(*)",
+    AnalyticsMetric.VIEWS: "coalesce(sum(views), 0)",
+    AnalyticsMetric.FALSE_SHARE: (
+        "coalesce(round(100.0 * count(*) filter (where verdict = 'red') "
+        "/ nullif(count(*), 0), 1), 0)"
+    ),
+}
 
 
 def supabase_headers(config: SupabaseConfig) -> dict[str, str]:
@@ -270,3 +292,71 @@ def is_admin(config: SupabaseConfig, *, access_token: str) -> bool:
         raise StorageError("Failed to check the admin role in Supabase.") from error
     except ValidationError as error:
         raise StorageError("Supabase returned an invalid admin role.") from error
+
+
+def sql_text_literal(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def compile_analytics_sql(query: AnalyticsQuery, now: datetime) -> str:
+    """Pre: query satisfies AnalyticsQuery's contract.
+    Post: one SELECT over analytics.synthetic_detections returning label, series and value."""
+    metric_sql = ANALYTICS_METRIC_SQL[query.metric]
+    metric_label = sql_text_literal(query.metric.value)
+    conditions = [
+        f"detected_at >= {sql_text_literal(now.isoformat())}::timestamptz"
+        f" - interval '{query.days_back} days'"
+    ]
+    for analytics_filter in query.filters:
+        values_sql = ", ".join(sql_text_literal(value) for value in analytics_filter.values)
+        conditions.append(f"{analytics_filter.dimension.value} in ({values_sql})")
+    where_sql = "\n  and ".join(conditions)
+    group_sql = query.group_by.value if query.group_by is not None else ""
+    if query.time_bucket != TimeBucket.NONE:
+        label_sql = f"to_char(date_trunc('{query.time_bucket.value}', detected_at), 'YYYY-MM-DD')"
+        series_sql = group_sql or metric_label
+        tail_sql = "group by 1, 2\norder by 1, 2"
+    elif group_sql:
+        label_sql = group_sql
+        series_sql = metric_label
+        tail_sql = f"group by 1, 2\norder by 3 desc\nlimit {query.limit}"
+    else:
+        label_sql = sql_text_literal("total")
+        series_sql = metric_label
+        tail_sql = ""
+    return (
+        f"select {label_sql} as label,\n"
+        f"  {series_sql} as series,\n"
+        f"  {metric_sql} as value\n"
+        f"from synthetic_detections\n"
+        f"where {where_sql}\n"
+        f"{tail_sql}"
+    ).strip()
+
+
+def run_analytics_query(
+    config: SupabaseConfig,
+    *,
+    query: AnalyticsQuery,
+    now: datetime,
+) -> AnalyticsResult:
+    sql = compile_analytics_sql(query, now)
+    try:
+        response = HTTP_CLIENT.post(
+            f"{config.url.rstrip('/')}/rest/v1/rpc/run_analytics_query",
+            headers=supabase_headers(config),
+            json={"query": sql},
+            timeout=TIMEOUT,
+        )
+        response.raise_for_status()
+        rows = ANALYTICS_ROWS_ADAPTER.validate_json(response.content)
+    except httpx.HTTPError as error:
+        raise StorageError("Failed to run the analytics query in Supabase.") from error
+    except ValidationError as error:
+        raise StorageError("Supabase returned invalid analytics rows.") from error
+    return AnalyticsResult(
+        sql=sql,
+        points=tuple(
+            AnalyticsPoint(label=row.label, series=row.series, value=row.value) for row in rows
+        ),
+    )

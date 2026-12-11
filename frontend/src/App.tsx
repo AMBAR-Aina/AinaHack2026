@@ -1,11 +1,15 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import wordmarkUrl from "../../Brand/logo/wordmark/svg/falc-wordmark-on-light.svg";
 import { fetchMe, type Session } from "./api";
 import { LiveWidget } from "./LiveWidget";
 import { SignIn } from "./SignIn";
 import { Studio } from "./Studio";
 import { useSession } from "./session";
+
+const Dashboard = lazy(() =>
+  import("./Dashboard").then((module) => ({ default: module.Dashboard })),
+);
 
 function SignedInApp({
   session,
@@ -14,7 +18,9 @@ function SignedInApp({
   session: Session;
   onSignOut: () => void;
 }) {
-  const [screen, setScreen] = useState<"studio" | "live">("studio");
+  const [screen, setScreen] = useState<"studio" | "live" | "dashboard">(
+    "studio",
+  );
   const meQuery = useQuery({
     queryKey: ["me", session.user.id],
     queryFn: () => fetchMe(session.access_token),
@@ -46,6 +52,13 @@ function SignedInApp({
             >
               Widget en directe
             </button>
+            <button
+              aria-pressed={screen === "dashboard"}
+              onClick={() => setScreen("dashboard")}
+              type="button"
+            >
+              Tauler
+            </button>
           </nav>
           <div className="flex items-center gap-3 text-sm text-grey">
             {isAdmin && (
@@ -65,10 +78,14 @@ function SignedInApp({
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 pt-10 pb-20 sm:px-8 sm:pt-14">
-        {screen === "studio" ? (
+        {screen === "studio" && (
           <Studio accessToken={session.access_token} isAdmin={isAdmin} />
-        ) : (
-          <LiveWidget accessToken={session.access_token} />
+        )}
+        {screen === "live" && <LiveWidget accessToken={session.access_token} />}
+        {screen === "dashboard" && (
+          <Suspense fallback={<p className="text-sm text-grey">Carregant…</p>}>
+            <Dashboard accessToken={session.access_token} />
+          </Suspense>
         )}
       </main>
     </>

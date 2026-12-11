@@ -177,3 +177,174 @@ type LiveDisplay = HiddenDisplay | ListeningDisplay | VerdictDisplay
 
 class LiveProtocolError(Exception):
     pass
+
+
+class AnalyticsDimension(StrEnum):
+    PLATFORM = "platform"
+    CLIENT = "client"
+    SOURCE_KIND = "source_kind"
+    TOPIC = "topic"
+    LANGUAGE = "language"
+    VERDICT = "verdict"
+    CLAIM = "claim_text"
+
+
+class AnalyticsMetric(StrEnum):
+    DETECTIONS = "detections"
+    VIEWS = "views"
+    FALSE_SHARE = "false_share"
+
+
+class TimeBucket(StrEnum):
+    NONE = "none"
+    DAY = "day"
+    WEEK = "week"
+    MONTH = "month"
+
+
+class ChartKind(StrEnum):
+    NUMBER = "number"
+    BAR = "bar"
+    PIE = "pie"
+    LINE = "line"
+    TABLE = "table"
+
+
+ANALYTICS_FILTER_VALUES: dict[AnalyticsDimension, tuple[str, ...]] = {
+    AnalyticsDimension.PLATFORM: ("instagram", "tiktok", "twitter", "youtube", "web"),
+    AnalyticsDimension.CLIENT: ("extension", "android", "ios", "studio"),
+    AnalyticsDimension.SOURCE_KIND: ("text", "audio"),
+    AnalyticsDimension.TOPIC: (
+        "politics",
+        "health",
+        "climate",
+        "economy",
+        "immigration",
+        "technology",
+        "sports",
+    ),
+    AnalyticsDimension.LANGUAGE: ("ca", "es", "en"),
+    AnalyticsDimension.VERDICT: ("green", "amber", "red"),
+}
+MAX_ANALYTICS_DAYS_BACK = 90
+MAX_ANALYTICS_GROUPS = 50
+
+
+@dataclass(frozen=True)
+class AnalyticsFilter:
+    dimension: AnalyticsDimension
+    values: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        allowed_values = ANALYTICS_FILTER_VALUES[self.dimension]
+        if not self.values or not set(self.values) <= set(allowed_values):
+            raise ValueError(
+                f"Expected {self.dimension} filter values among {allowed_values}, got {self.values}."
+            )
+
+
+@dataclass(frozen=True)
+class AnalyticsQuery:
+    """Pre: 1 <= days_back <= MAX_ANALYTICS_DAYS_BACK and 1 <= limit <= MAX_ANALYTICS_GROUPS."""
+
+    title: str
+    metric: AnalyticsMetric
+    group_by: AnalyticsDimension | None = None
+    time_bucket: TimeBucket = TimeBucket.NONE
+    filters: tuple[AnalyticsFilter, ...] = ()
+    days_back: int = MAX_ANALYTICS_DAYS_BACK
+    limit: int = 10
+    shows_parts_of_whole: bool = False
+
+
+@dataclass(frozen=True)
+class AnalyticsPoint:
+    label: str
+    series: str
+    value: float
+
+
+@dataclass(frozen=True)
+class AnalyticsResult:
+    sql: str
+    points: tuple[AnalyticsPoint, ...]
+
+
+@dataclass(frozen=True)
+class AnalyticsPanel:
+    query: AnalyticsQuery
+    chart: ChartKind
+    sql: str
+    points: tuple[AnalyticsPoint, ...]
+
+
+@dataclass(frozen=True)
+class AnalyticsAnswer:
+    question: str
+    panel: AnalyticsPanel
+
+
+class EmptyQuestionError(Exception):
+    pass
+
+
+def chart_kind(query: AnalyticsQuery) -> ChartKind:
+    if query.time_bucket != TimeBucket.NONE:
+        return ChartKind.LINE
+    if query.group_by == AnalyticsDimension.CLAIM:
+        return ChartKind.TABLE
+    if query.group_by is not None:
+        return ChartKind.PIE if query.shows_parts_of_whole else ChartKind.BAR
+    return ChartKind.NUMBER
+
+
+ONLY_FALSE = (AnalyticsFilter(dimension=AnalyticsDimension.VERDICT, values=("red",)),)
+
+DASHBOARD_QUERIES: tuple[AnalyticsQuery, ...] = (
+    AnalyticsQuery(title="Deteccions (30 dies)", metric=AnalyticsMetric.DETECTIONS, days_back=30),
+    AnalyticsQuery(
+        title="Afirmacions falses (30 dies)",
+        metric=AnalyticsMetric.DETECTIONS,
+        filters=ONLY_FALSE,
+        days_back=30,
+    ),
+    AnalyticsQuery(
+        title="% d'afirmacions falses (30 dies)", metric=AnalyticsMetric.FALSE_SHARE, days_back=30
+    ),
+    AnalyticsQuery(
+        title="Deteccions per setmana i veredicte",
+        metric=AnalyticsMetric.DETECTIONS,
+        group_by=AnalyticsDimension.VERDICT,
+        time_bucket=TimeBucket.WEEK,
+    ),
+    AnalyticsQuery(
+        title="Afirmacions falses per plataforma",
+        metric=AnalyticsMetric.DETECTIONS,
+        group_by=AnalyticsDimension.PLATFORM,
+        filters=ONLY_FALSE,
+    ),
+    AnalyticsQuery(
+        title="% d'afirmacions falses per tema",
+        metric=AnalyticsMetric.FALSE_SHARE,
+        group_by=AnalyticsDimension.TOPIC,
+    ),
+    AnalyticsQuery(
+        title="Deteccions per client",
+        metric=AnalyticsMetric.DETECTIONS,
+        group_by=AnalyticsDimension.CLIENT,
+        shows_parts_of_whole=True,
+    ),
+    AnalyticsQuery(
+        title="Visualitzacions de contingut fals per idioma",
+        metric=AnalyticsMetric.VIEWS,
+        group_by=AnalyticsDimension.LANGUAGE,
+        filters=ONLY_FALSE,
+        shows_parts_of_whole=True,
+    ),
+    AnalyticsQuery(
+        title="Afirmacions falses més vistes",
+        metric=AnalyticsMetric.VIEWS,
+        group_by=AnalyticsDimension.CLAIM,
+        filters=ONLY_FALSE,
+    ),
+)
