@@ -173,7 +173,7 @@ function statusBadgeText(
   return "En espera (sense afirmacions)";
 }
 
-export function LiveWidget() {
+export function LiveWidget({ accessToken }: { accessToken: string }) {
   const [mode, setMode] = useState<"pc" | "demo">("pc");
   const [captureStatus, setCaptureStatus] = useState<CaptureStatus>("idle");
   const [errorMessage, setErrorMessage] = useState("");
@@ -304,7 +304,12 @@ export function LiveWidget() {
 
       socket.onopen = () => {
         socket.send(
-          JSON.stringify({ type: "hello", protocol: 1, platform: "web" }),
+          JSON.stringify({
+            type: "hello",
+            protocol: 1,
+            platform: "web",
+            access_token: accessToken,
+          }),
         );
         setCaptureStatus("live");
         resetStaleWatchdog();

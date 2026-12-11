@@ -17,7 +17,7 @@ Text, once:
 {"type": "hello", "protocol": 1, "platform": "ios"}
 ```
 
-`platform` is `"ios"` or `"android"`.
+`platform` is `"ios"`, `"android"` or `"web"`. Optional `"access_token"`: the signed-in user's token from `POST /v1/auth/sign-in`. With it, the server saves the session's fact checks under that user; an invalid token closes the socket with 1008. Without it, the session is anonymous.
 
 Binary, continuously: `[kind: 1 byte][captured_at_ms: 8 bytes, unsigned big-endian, since capture start][payload]`
 

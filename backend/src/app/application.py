@@ -25,15 +25,6 @@ def check_and_store_facts(
     return result
 
 
-def check_audio_facts(
-    audio: AudioRecording,
-    transcribe: Callable[[AudioRecording], str],
-    fact_checker: Callable[[str], FactCheck],
-) -> FactCheck:
-    text = transcribe(audio)
-    return check_facts(text, fact_checker) if text.strip() else FactCheck(claims=())
-
-
 def check_and_store_audio_facts(
     audio: AudioRecording,
     transcribe: Callable[[AudioRecording], str],

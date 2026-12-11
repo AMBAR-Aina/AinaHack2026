@@ -17,6 +17,7 @@ from fastapi import (
     WebSocket,
 )
 from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from starlette.responses import Response
@@ -26,7 +27,6 @@ from .application import (
     FactCheckStore,
     check_and_store_audio_facts,
     check_and_store_facts,
-    check_audio_facts,
     check_facts,
     fetch_recent_fact_checks,
 )
@@ -43,12 +43,16 @@ from .bsc_client import (
 from .db import (
     SupabaseConfig,
     get_cached_live_verdict,
+    is_admin,
     list_fact_checks,
     save_cached_live_verdict,
     save_fact_check,
 )
 from .domain import (
     AudioRecording,
+    AuthenticationError,
+    AuthSession,
+    AuthUser,
     EvidenceLink,
     FactCheck,
     FactCheckError,
@@ -78,6 +82,7 @@ from .live_session import (
 from .openai_fact_checker import check_with_openai
 from .rss_news import NewsArticle, fetch_news_articles, select_relevant_articles_by_keywords
 from .screen_classifier import classify_screen_with_gemini, classify_screen_with_openai
+from .supabase_auth import SupabaseAuthConfig, get_user, refresh_session, sign_in, sign_up
 
 LOGGER = logging.getLogger(__name__)
 MAX_AUDIO_BYTES = 4 * 1024 * 1024
@@ -128,6 +133,27 @@ class TranscriptionResponse(BaseModel):
     text: str
 
 
+class CredentialsRequest(BaseModel):
+    email: Annotated[str, Field(pattern=r"^[^@\s]+@[^@\s]+$", max_length=320)]
+    password: Annotated[SecretStr, Field(min_length=6)]
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: Annotated[str, Field(min_length=1)]
+
+
+class MeResponse(BaseModel):
+    id: str
+    email: str
+    is_admin: bool
+
+
+@dataclass(frozen=True)
+class SignedInUser:
+    user: AuthUser
+    access_token: str
+
+
 class FactCheckHistoryResponse(BaseModel):
     checks: tuple[StoredFactCheck, ...]
 
@@ -166,6 +192,7 @@ class Settings(BaseSettings):
     bsc_api_base_url: str = DEFAULT_BSC_BASE_URL
     supabase_url: str = ""
     supabase_service_role_key: SecretStr = SecretStr("")
+    supabase_anon_key: str = ""
 
 
 @dataclass
@@ -245,9 +272,10 @@ def put_cached_fact_check(
     _FACT_CHECK_CACHE[key] = (now, fact_check)
 
 
-def save_fact_check_background(
+def save_fact_check_background(  # noqa: PLR0913
     config: SupabaseConfig,
     *,
+    user_id: str | None,
     input_text: str,
     source_kind: SourceKind,
     fact_check: FactCheck,
@@ -256,6 +284,7 @@ def save_fact_check_background(
     try:
         save_fact_check(
             config,
+            user_id=user_id,
             input_text=input_text,
             source_kind=source_kind,
             fact_check=fact_check,
@@ -284,12 +313,34 @@ def get_supabase_config(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> SupabaseConfig:
     service_role_key = settings.supabase_service_role_key.get_secret_value()
-    if not settings.supabase_url or not service_role_key:
+    if not settings.supabase_url or not service_role_key or not settings.supabase_anon_key:
         raise HTTPException(status_code=503, detail="Fact-check storage is not configured.")
-    return SupabaseConfig(url=settings.supabase_url, service_role_key=service_role_key)
+    return SupabaseConfig(
+        url=settings.supabase_url,
+        service_role_key=service_role_key,
+        anon_key=settings.supabase_anon_key,
+    )
 
 
-def make_store(config: SupabaseConfig) -> FactCheckStore:
+def get_supabase_auth_config(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> SupabaseAuthConfig:
+    if not settings.supabase_url or not settings.supabase_anon_key:
+        raise HTTPException(status_code=503, detail="Sign-in is not configured.")
+    return SupabaseAuthConfig(url=settings.supabase_url, anon_key=settings.supabase_anon_key)
+
+
+def get_signed_in_user(
+    credentials: Annotated[HTTPAuthorizationCredentials, Depends(HTTPBearer())],
+    config: Annotated[SupabaseAuthConfig, Depends(get_supabase_auth_config)],
+) -> SignedInUser:
+    return SignedInUser(
+        user=get_user(config, access_token=credentials.credentials),
+        access_token=credentials.credentials,
+    )
+
+
+def make_store(config: SupabaseConfig, user_id: str | None) -> FactCheckStore:
     def store(
         input_text: str,
         source_kind: SourceKind,
@@ -298,6 +349,7 @@ def make_store(config: SupabaseConfig) -> FactCheckStore:
     ) -> StoredFactCheck:
         return save_fact_check(
             config,
+            user_id=user_id,
             input_text=input_text,
             source_kind=source_kind,
             fact_check=fact_check,
@@ -462,6 +514,11 @@ def handle_storage_error(_request: Request, error: StorageError) -> JSONResponse
     return JSONResponse(status_code=502, content={"detail": str(error)})
 
 
+@app.exception_handler(AuthenticationError)
+def handle_authentication_error(_request: Request, error: AuthenticationError) -> JSONResponse:
+    return JSONResponse(status_code=401, content={"detail": str(error)})
+
+
 @app.get("/v1/health")
 def get_health() -> HealthResponse:
     return HealthResponse(status="ok")
@@ -472,14 +529,55 @@ def get_news() -> NewsResponse:
     return NewsResponse(articles=get_cached_news_articles(datetime.now(UTC)))
 
 
+@app.post("/v1/auth/sign-up", status_code=204)
+def create_account(
+    request: CredentialsRequest,
+    config: Annotated[SupabaseAuthConfig, Depends(get_supabase_auth_config)],
+) -> None:
+    sign_up(config, email=request.email, password=request.password.get_secret_value())
+
+
+@app.post("/v1/auth/sign-in")
+def create_session(
+    request: CredentialsRequest,
+    config: Annotated[SupabaseAuthConfig, Depends(get_supabase_auth_config)],
+) -> AuthSession:
+    return sign_in(config, email=request.email, password=request.password.get_secret_value())
+
+
+@app.post("/v1/auth/refresh")
+def renew_session(
+    request: RefreshRequest,
+    config: Annotated[SupabaseAuthConfig, Depends(get_supabase_auth_config)],
+) -> AuthSession:
+    return refresh_session(config, refresh_token=request.refresh_token)
+
+
+@app.get("/v1/me")
+def get_me(
+    signed_in: Annotated[SignedInUser, Depends(get_signed_in_user)],
+    config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
+) -> MeResponse:
+    return MeResponse(
+        id=signed_in.user.id,
+        email=signed_in.user.email,
+        is_admin=is_admin(config, access_token=signed_in.access_token),
+    )
+
+
 @app.get("/v1/fact-checks")
 def get_fact_checks(
+    signed_in: Annotated[SignedInUser, Depends(get_signed_in_user)],
     config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> FactCheckHistoryResponse:
     checks = fetch_recent_fact_checks(
         limit,
-        lambda max_rows: list_fact_checks(config, limit=max_rows),
+        lambda max_rows: list_fact_checks(
+            config,
+            access_token=signed_in.access_token,
+            limit=max_rows,
+        ),
     )
     return FactCheckHistoryResponse(checks=checks)
 
@@ -489,6 +587,8 @@ def create_fact_check(
     request: FactCheckRequest,
     background_tasks: BackgroundTasks,
     settings: Annotated[Settings, Depends(get_settings)],
+    signed_in: Annotated[SignedInUser, Depends(get_signed_in_user)],
+    config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
 ) -> FactCheck:
     now = datetime.now(UTC)
     cache_key = normalize_fact_check_cache_key(
@@ -507,30 +607,26 @@ def create_fact_check(
         use_rss_context=request.use_rss_context,
         fast=request.fast,
     )
-    service_role_key = settings.supabase_service_role_key.get_secret_value()
     if request.fast:
         result = check_facts(request.text, fact_checker)
         put_cached_fact_check(cache_key, result, now)
-        if result.claims and settings.supabase_url and service_role_key:
-            config = SupabaseConfig(url=settings.supabase_url, service_role_key=service_role_key)
+        if result.claims:
             background_tasks.add_task(
                 save_fact_check_background,
                 config,
+                user_id=signed_in.user.id,
                 input_text=request.text,
                 source_kind=SourceKind.TEXT,
                 fact_check=result,
                 now=now,
             )
         return result
-    if settings.supabase_url and service_role_key:
-        config = SupabaseConfig(url=settings.supabase_url, service_role_key=service_role_key)
-        return check_and_store_facts(
-            request.text,
-            SourceKind.TEXT,
-            fact_checker,
-            make_store(config),
-        )
-    return check_facts(request.text, fact_checker)
+    return check_and_store_facts(
+        request.text,
+        SourceKind.TEXT,
+        fact_checker,
+        make_store(config, signed_in.user.id),
+    )
 
 
 # Studio streams a recording as pause-delimited chunks: it shows each transcript as it arrives
@@ -554,6 +650,8 @@ def create_audio_fact_check(
     audio: UploadFile,
     settings: Annotated[Settings, Depends(get_settings)],
     options: Annotated[AudioCheckOptions, Depends()],
+    signed_in: Annotated[SignedInUser, Depends(get_signed_in_user)],
+    config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
 ) -> FactCheck:
     recording = read_media(audio)
     transcribe = build_transcriber(
@@ -567,16 +665,12 @@ def create_audio_fact_check(
         fast_gate=options.fast_gate,
         use_rss_context=options.use_rss_context,
     )
-    service_role_key = settings.supabase_service_role_key.get_secret_value()
-    if settings.supabase_url and service_role_key:
-        config = SupabaseConfig(url=settings.supabase_url, service_role_key=service_role_key)
-        return check_and_store_audio_facts(
-            recording,
-            transcribe,
-            fact_checker,
-            make_store(config),
-        )
-    return check_audio_facts(recording, transcribe, fact_checker)
+    return check_and_store_audio_facts(
+        recording,
+        transcribe,
+        fact_checker,
+        make_store(config, signed_in.user.id),
+    )
 
 
 def filter_screen_candidates(
@@ -624,12 +718,13 @@ def create_screen_check(
                 config = SupabaseConfig(
                     url=settings.supabase_url,
                     service_role_key=service_role_key,
+                    anon_key=settings.supabase_anon_key,
                 )
                 fact_check = check_and_store_facts(
                     chosen.text,
                     SourceKind.TEXT,
                     fact_checker,
-                    make_store(config),
+                    make_store(config, None),
                 )
             else:
                 fact_check = check_facts(chosen.text, fact_checker)
@@ -669,6 +764,7 @@ def build_live_services(
     websocket: WebSocket,
     *,
     platform: LivePlatform,
+    user_id: str | None,
 ) -> LiveSessionServices:
     bsc_key = settings.bsc_api_key.get_secret_value()
     bsc_config = BscConfig(base_url=settings.bsc_api_base_url, api_key=bsc_key) if bsc_key else None
@@ -684,7 +780,11 @@ def build_live_services(
     )
     service_role_key = settings.supabase_service_role_key.get_secret_value()
     supabase_config = (
-        SupabaseConfig(url=settings.supabase_url, service_role_key=service_role_key)
+        SupabaseConfig(
+            url=settings.supabase_url,
+            service_role_key=service_role_key,
+            anon_key=settings.supabase_anon_key,
+        )
         if settings.supabase_url and service_role_key
         else None
     )
@@ -724,6 +824,7 @@ def build_live_services(
         if supabase_config is not None:
             save_fact_check(
                 supabase_config,
+                user_id=user_id,
                 input_text=text,
                 source_kind=SourceKind.AUDIO,
                 fact_check=fact_check,
@@ -792,13 +893,28 @@ async def live_capture_socket(websocket: WebSocket) -> None:
         return
 
     try:
-        platform = parse_hello(await receive_live_hello(websocket))
-        services = build_live_services(settings, websocket, platform=platform)
+        hello = parse_hello(await receive_live_hello(websocket))
+        platform = hello.platform
+        user_id = (
+            (
+                await asyncio.to_thread(
+                    get_user,
+                    get_supabase_auth_config(settings),
+                    access_token=hello.access_token,
+                )
+            ).id
+            if hello.access_token
+            else None
+        )
+        services = build_live_services(settings, websocket, platform=platform, user_id=user_id)
     except WebSocketDisconnect:
         return
-    except (LiveProtocolError, HTTPException) as error:
+    except (LiveProtocolError, AuthenticationError, HTTPException) as error:
         reason = error.detail if isinstance(error, HTTPException) else str(error)
         await websocket.close(code=WS_POLICY_VIOLATION_CODE, reason=str(reason))
+        return
+    except StorageError as error:
+        await websocket.close(code=WS_INTERNAL_ERROR_CODE, reason=str(error)[:WS_MAX_REASON_CHARS])
         return
 
     session = LiveSession(platform=platform, services=services)

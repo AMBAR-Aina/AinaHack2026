@@ -96,10 +96,34 @@ class StorageError(Exception):
     pass
 
 
+@dataclass(frozen=True)
+class AuthUser:
+    id: str
+    email: str
+
+
+@dataclass(frozen=True)
+class AuthSession:
+    access_token: str
+    refresh_token: str
+    expires_at: datetime
+    user: AuthUser
+
+
+class AuthenticationError(Exception):
+    pass
+
+
 class LivePlatform(StrEnum):
     IOS = "ios"
     ANDROID = "android"
     WEB = "web"
+
+
+@dataclass(frozen=True)
+class LiveHello:
+    platform: LivePlatform
+    access_token: str | None
 
 
 class LiveScreenKind(StrEnum):

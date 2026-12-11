@@ -6,9 +6,9 @@ import struct
 import wave
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from .domain import (
     AudioRecording,
@@ -20,6 +20,7 @@ from .domain import (
     LiveBinaryFrame,
     LiveDisplay,
     LiveFrameKind,
+    LiveHello,
     LivePlatform,
     LiveProtocolError,
     LiveScreenKind,
@@ -56,14 +57,15 @@ class HelloMessage(BaseModel, extra="forbid"):
     type: Literal["hello"]
     protocol: Literal[1]
     platform: LivePlatform
+    access_token: Annotated[str, Field(min_length=1)] | None = None
 
 
-def parse_hello(raw_text: str) -> LivePlatform:
+def parse_hello(raw_text: str) -> LiveHello:
     try:
         hello = HelloMessage.model_validate_json(raw_text)
     except ValidationError as error:
         raise LiveProtocolError("Expected hello message with protocol 1 and platform.") from error
-    return hello.platform
+    return LiveHello(platform=hello.platform, access_token=hello.access_token)
 
 
 def parse_binary_frame(raw_bytes: bytes) -> LiveBinaryFrame:
