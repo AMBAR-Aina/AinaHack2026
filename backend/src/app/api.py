@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from fastapi import Depends, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, SecretStr, ValidationError
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .application import check_audio_facts, check_facts
 from .domain import AudioRecording, FactCheck, FactCheckError
@@ -24,6 +24,8 @@ class FactCheckRequest(BaseModel):
 
 
 class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+
     openai_api_key: Annotated[SecretStr, Field(min_length=1)]
     elevenlabs_api_key: SecretStr = SecretStr("")
 
