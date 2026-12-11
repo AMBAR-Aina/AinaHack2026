@@ -1,5 +1,6 @@
 import re
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from typing import Annotated
@@ -13,6 +14,16 @@ from .domain import FactCheckError
 USER_AGENT = "AinaHack2026/0.1"
 REQUEST_TIMEOUT_SECONDS = 6.0
 CONNECT_TIMEOUT_SECONDS = 3.0
+KEEPALIVE_EXPIRY_SECONDS = 60.0
+HTTP_CLIENT = httpx.Client(
+    timeout=httpx.Timeout(REQUEST_TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS),
+    limits=httpx.Limits(
+        max_connections=10,
+        max_keepalive_connections=5,
+        keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS,
+    ),
+    follow_redirects=True,
+)
 MIN_KEYWORD_LENGTH = 4
 MIN_TOKEN_OVERLAP = 2
 WORD_PATTERN = re.compile(r"[a-z0-9]+")
@@ -217,11 +228,9 @@ def _validate_rss_item(raw_item: _RawRssItem, *, source: str) -> NewsArticle | N
 
 def fetch_rss_feed(feed: NewsFeed, *, limit: int = 15) -> tuple[NewsArticle, ...]:
     try:
-        response = httpx.get(
+        response = HTTP_CLIENT.get(
             feed.url,
             headers={"User-Agent": USER_AGENT},
-            timeout=httpx.Timeout(REQUEST_TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS),
-            follow_redirects=True,
         )
         response.raise_for_status()
     except httpx.HTTPError as error:
@@ -238,20 +247,35 @@ def fetch_rss_feed(feed: NewsFeed, *, limit: int = 15) -> tuple[NewsArticle, ...
     return tuple(articles)
 
 
+def _fetch_feed_outcome(feed: NewsFeed, *, limit: int) -> tuple[tuple[NewsArticle, ...], str]:
+    try:
+        return fetch_rss_feed(feed, limit=limit), ""
+    except FactCheckError as error:
+        return (), str(error)
+
+
 def fetch_news_articles(
     feeds: tuple[NewsFeed, ...] = DEFAULT_FEEDS,
     *,
     limit_per_feed: int = 15,
 ) -> tuple[NewsArticle, ...]:
+    if len(feeds) > 1:
+        with ThreadPoolExecutor(max_workers=len(feeds)) as executor:
+            outcomes = tuple(
+                executor.map(
+                    lambda feed: _fetch_feed_outcome(feed, limit=limit_per_feed),
+                    feeds,
+                )
+            )
+    else:
+        outcomes = tuple(_fetch_feed_outcome(feed, limit=limit_per_feed) for feed in feeds)
     articles: list[NewsArticle] = []
     seen_urls: set[str] = set()
     errors: list[str] = []
     succeeded_feeds = 0
-    for feed in feeds:
-        try:
-            feed_articles = fetch_rss_feed(feed, limit=limit_per_feed)
-        except FactCheckError as error:
-            errors.append(str(error))
+    for feed_articles, error_message in outcomes:
+        if error_message:
+            errors.append(error_message)
         else:
             succeeded_feeds += 1
             for article in feed_articles:

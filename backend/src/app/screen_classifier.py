@@ -9,9 +9,14 @@ CLASSIFIER_MODEL = "gpt-5.4-mini"
 GEMINI_CLASSIFIER_MODEL = "gemini-2.5-flash"
 CLASSIFIER_MAX_OUTPUT_TOKENS = 400
 CLASSIFIER_TIMEOUT = httpx.Timeout(8.0, connect=3.0)
+KEEPALIVE_EXPIRY_SECONDS = 60.0
 HTTP_CLIENT = httpx.Client(
     timeout=CLASSIFIER_TIMEOUT,
-    limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+    limits=httpx.Limits(
+        max_connections=40,
+        max_keepalive_connections=20,
+        keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS,
+    ),
 )
 FRAME_SIZE_CHANGE_RATIO = 0.04
 FRAME_SAMPLE_STRIDE = 64

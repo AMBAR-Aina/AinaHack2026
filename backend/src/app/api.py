@@ -1,8 +1,14 @@
 import asyncio
+import base64
+import binascii
+import hashlib
 import logging
-from collections.abc import Awaitable, Callable
+import threading
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import cache
 from typing import Annotated, Literal
@@ -111,6 +117,7 @@ from .supabase_auth import (
 LOGGER = logging.getLogger(__name__)
 MAX_AUDIO_BYTES = 4 * 1024 * 1024
 RSS_CACHE_TTL = timedelta(seconds=120)
+RSS_STALE_MAX_TTL = timedelta(minutes=30)
 RSS_RERANK_MIN_SCORE = 0.25
 RSS_CONTEXT_LIMIT = 4
 MIN_SCREEN_VISIBILITY = 0.25
@@ -118,8 +125,14 @@ MIN_SCREEN_TEXT_CHARS = 20
 LIVE_KEEPALIVE_SECONDS = 2.0
 LIVE_VERDICT_CACHE_TTL = timedelta(minutes=30)
 LIVE_VERDICT_CACHE_MAX_ITEMS = 256
+LIVE_REMOTE_SYNC_TTL = timedelta(seconds=30)
 FACT_CHECK_CACHE_TTL = timedelta(minutes=30)
 FACT_CHECK_CACHE_MAX_ITEMS = 512
+AUTH_USER_CACHE_TTL = timedelta(minutes=2)
+AUTH_USER_CACHE_MAX_ITEMS = 256
+JWT_SEGMENT_COUNT = 3
+BASE64_BLOCK_SIZE = 4
+MILLISECONDS_PER_SECOND = 1000.0
 WS_POLICY_VIOLATION_CODE = 1008
 WS_INTERNAL_ERROR_CODE = 1011
 WS_MAX_REASON_CHARS = 120
@@ -248,27 +261,84 @@ class NewsCache:
     articles: tuple[NewsArticle, ...]
 
 
+@dataclass(frozen=True)
+class FactCheckCacheKey:
+    engine: EngineKind
+    fast: bool
+    fast_gate: bool
+    use_rss_context: bool
+    response_language: ResponseLanguage
+    stripped_text: str
+
+
+@dataclass
+class _InFlightFactCheck:
+    done: threading.Event = field(default_factory=threading.Event)
+    result: FactCheck | None = None
+    error: FactCheckError | None = None
+
+
+class _JwtExpiryClaims(BaseModel):
+    exp: int | None = None
+
+
 _NEWS_CACHE: list[NewsCache] = []
+_RSS_REFRESH_LOCK = threading.Lock()
+_RSS_REFRESH_ACTIVE: list[bool] = [False]
 _LIVE_VERDICT_CACHE: dict[str, tuple[datetime, CachedVerdictRecord]] = {}
-_FACT_CHECK_CACHE: dict[
-    tuple[EngineKind, bool, ResponseLanguage, str],
-    tuple[datetime, FactCheck],
-] = {}
+_LIVE_REMOTE_SYNC_AT: list[datetime] = []
+_FACT_CHECK_CACHE: dict[FactCheckCacheKey, tuple[datetime, FactCheck]] = {}
+_FACT_CHECK_LOCK = threading.Lock()
+_IN_FLIGHT_FACT_CHECKS: dict[FactCheckCacheKey, _InFlightFactCheck] = {}
+_AUTH_USER_CACHE: dict[tuple[str, str], tuple[datetime, AuthUser]] = {}
+_AUTH_CACHE_LOCK = threading.Lock()
+
+
+def refresh_news_cache(now: datetime) -> tuple[NewsArticle, ...]:
+    started_at = time.perf_counter()
+    articles = fetch_news_articles()
+    _NEWS_CACHE[:] = [NewsCache(fetched_at=now, articles=articles)]
+    refresh_ms = (time.perf_counter() - started_at) * MILLISECONDS_PER_SECOND
+    LOGGER.info("rss_refresh articles=%d refresh_ms=%.1f", len(articles), refresh_ms)
+    return articles
+
+
+def _background_news_worker() -> None:
+    try:
+        refresh_news_cache(datetime.now(UTC))
+    except FactCheckError as error:
+        LOGGER.warning("Background RSS refresh failed: %s", error)
+    finally:
+        with _RSS_REFRESH_LOCK:
+            _RSS_REFRESH_ACTIVE[0] = False
+
+
+def trigger_background_news_refresh() -> None:
+    should_start = False
+    with _RSS_REFRESH_LOCK:
+        if not _RSS_REFRESH_ACTIVE[0]:
+            _RSS_REFRESH_ACTIVE[0] = True
+            should_start = True
+    if should_start:
+        threading.Thread(target=_background_news_worker, daemon=True).start()
 
 
 def get_warm_news_articles(now: datetime) -> tuple[NewsArticle, ...]:
-    if _NEWS_CACHE and now - _NEWS_CACHE[0].fetched_at < RSS_CACHE_TTL:
-        return _NEWS_CACHE[0].articles
+    if _NEWS_CACHE:
+        age = now - _NEWS_CACHE[0].fetched_at
+        if age >= RSS_CACHE_TTL:
+            trigger_background_news_refresh()
+        if age < RSS_STALE_MAX_TTL:
+            return _NEWS_CACHE[0].articles
+    else:
+        trigger_background_news_refresh()
     return ()
 
 
 def get_cached_news_articles(now: datetime) -> tuple[NewsArticle, ...]:
-    warm = get_warm_news_articles(now)
-    if warm:
-        return warm
-    articles = fetch_news_articles()
-    _NEWS_CACHE[:] = [NewsCache(fetched_at=now, articles=articles)]
-    return articles
+    if _NEWS_CACHE and now - _NEWS_CACHE[0].fetched_at < RSS_CACHE_TTL:
+        return _NEWS_CACHE[0].articles
+    return refresh_news_cache(now)
 
 
 def get_memory_live_verdict(
@@ -321,19 +391,19 @@ def put_memory_live_verdict(
     )
 
 
-def normalize_fact_check_cache_key(
-    engine: EngineKind,
-    *,
-    fast_gate: bool,
-    response_language: ResponseLanguage,
-    text: str,
-) -> tuple[EngineKind, bool, ResponseLanguage, str]:
-    normalized = " ".join(text.split()).casefold()
-    return (engine, fast_gate, response_language, normalized)
+def make_fact_check_cache_key(options: FactCheckerOptions, text: str) -> FactCheckCacheKey:
+    return FactCheckCacheKey(
+        engine=options.engine,
+        fast=options.fast,
+        fast_gate=options.fast_gate,
+        use_rss_context=options.use_rss_context,
+        response_language=options.response_language,
+        stripped_text=text.strip(),
+    )
 
 
 def get_cached_fact_check(
-    key: tuple[EngineKind, bool, ResponseLanguage, str],
+    key: FactCheckCacheKey,
     now: datetime,
 ) -> FactCheck | None:
     entry = _FACT_CHECK_CACHE.get(key)
@@ -346,7 +416,7 @@ def get_cached_fact_check(
 
 
 def put_cached_fact_check(
-    key: tuple[EngineKind, bool, ResponseLanguage, str],
+    key: FactCheckCacheKey,
     fact_check: FactCheck,
     now: datetime,
 ) -> None:
@@ -354,6 +424,51 @@ def put_cached_fact_check(
         oldest_key = min(_FACT_CHECK_CACHE, key=lambda item: _FACT_CHECK_CACHE[item][0])
         _FACT_CHECK_CACHE.pop(oldest_key, None)
     _FACT_CHECK_CACHE[key] = (now, fact_check)
+
+
+def extract_jwt_expiry(access_token: str) -> datetime | None:
+    segments = access_token.split(".")
+    expiry: datetime | None = None
+    if len(segments) == JWT_SEGMENT_COUNT:
+        payload_segment = segments[1]
+        padding = "=" * (-len(payload_segment) % BASE64_BLOCK_SIZE)
+        try:
+            decoded = base64.urlsafe_b64decode(payload_segment + padding)
+            claims = _JwtExpiryClaims.model_validate_json(decoded)
+        except (binascii.Error, ValueError, ValidationError):
+            claims = _JwtExpiryClaims()
+        if claims.exp is not None and claims.exp > 0:
+            expiry = datetime.fromtimestamp(claims.exp, UTC)
+    return expiry
+
+
+def get_verified_user(
+    config: SupabaseAuthConfig,
+    *,
+    access_token: str,
+    now: datetime,
+) -> AuthUser:
+    token_digest = hashlib.sha256(access_token.encode("utf-8")).hexdigest()
+    cache_key = (config.url, token_digest)
+    with _AUTH_CACHE_LOCK:
+        cached_entry = _AUTH_USER_CACHE.get(cache_key)
+        if cached_entry is not None:
+            expires_at, cached_user = cached_entry
+            if now < expires_at:
+                return cached_user
+            _AUTH_USER_CACHE.pop(cache_key, None)
+    user = get_user(config, access_token=access_token)
+    expires_at = now + AUTH_USER_CACHE_TTL
+    jwt_expiry = extract_jwt_expiry(access_token)
+    if jwt_expiry is not None and jwt_expiry < expires_at:
+        expires_at = jwt_expiry
+    if now < expires_at:
+        with _AUTH_CACHE_LOCK:
+            if len(_AUTH_USER_CACHE) >= AUTH_USER_CACHE_MAX_ITEMS:
+                oldest_key = min(_AUTH_USER_CACHE, key=lambda item: _AUTH_USER_CACHE[item][0])
+                _AUTH_USER_CACHE.pop(oldest_key, None)
+            _AUTH_USER_CACHE[cache_key] = (expires_at, user)
+    return user
 
 
 def save_fact_check_background(  # noqa: PLR0913
@@ -419,7 +534,11 @@ def get_signed_in_user(
     config: Annotated[SupabaseAuthConfig, Depends(get_supabase_auth_config)],
 ) -> SignedInUser:
     return SignedInUser(
-        user=get_user(config, access_token=credentials.credentials),
+        user=get_verified_user(
+            config,
+            access_token=credentials.credentials,
+            now=datetime.now(UTC),
+        ),
         access_token=credentials.credentials,
     )
 
@@ -432,7 +551,11 @@ def get_optional_user_id(
 ) -> str | None:
     if credentials:
         config = get_supabase_auth_config(settings)
-        return get_user(config, access_token=credentials.credentials).id
+        return get_verified_user(
+            config,
+            access_token=credentials.credentials,
+            now=datetime.now(UTC),
+        ).id
     return None
 
 
@@ -618,7 +741,58 @@ def read_media(upload: UploadFile) -> AudioRecording:
     return AudioRecording(content=content, media_type=media_type)
 
 
-app = FastAPI(title="AinaHack2026")
+def run_single_flight_fact_check(
+    text: str,
+    settings: Settings,
+    options: FactCheckerOptions,
+) -> tuple[FactCheck, bool]:
+    stripped = text.strip()
+    if stripped:
+        now = datetime.now(UTC)
+        cache_key = make_fact_check_cache_key(options, stripped)
+        flight: _InFlightFactCheck | None = None
+        existing: _InFlightFactCheck | None = None
+        with _FACT_CHECK_LOCK:
+            cached = get_cached_fact_check(cache_key, now)
+            if cached is not None:
+                return cached, True
+            existing = _IN_FLIGHT_FACT_CHECKS.get(cache_key)
+            if existing is None:
+                flight = _InFlightFactCheck()
+                _IN_FLIGHT_FACT_CHECKS[cache_key] = flight
+        if existing is not None:
+            existing.done.wait()
+            if existing.error is not None:
+                raise existing.error
+            if existing.result is not None:
+                return existing.result, True
+        if flight is not None:
+            checker = build_fact_checker(settings, options)
+            try:
+                result = check_facts(stripped, checker)
+            except FactCheckError as error:
+                flight.error = error
+                with _FACT_CHECK_LOCK:
+                    _IN_FLIGHT_FACT_CHECKS.pop(cache_key, None)
+                flight.done.set()
+                raise
+            completed_at = datetime.now(UTC)
+            with _FACT_CHECK_LOCK:
+                put_cached_fact_check(cache_key, result, completed_at)
+                _IN_FLIGHT_FACT_CHECKS.pop(cache_key, None)
+            flight.result = result
+            flight.done.set()
+            return result, False
+    return FactCheck(claims=()), True
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    trigger_background_news_refresh()
+    yield
+
+
+app = FastAPI(title="AinaHack2026", lifespan=lifespan)
 
 
 @app.middleware("http")
@@ -732,31 +906,28 @@ def create_fact_check(
     user_id: Annotated[str | None, Depends(get_optional_user_id)],
     config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
 ) -> FactCheck:
+    started_at = time.perf_counter()
     now = datetime.now(UTC)
-    cache_key = normalize_fact_check_cache_key(
-        request.engine,
+    options = FactCheckerOptions(
+        engine=request.engine,
         fast_gate=request.fast_gate,
+        use_rss_context=request.use_rss_context,
+        fast=request.fast,
         response_language=request.response_language,
-        text=request.text,
+    )
+    result, cache_hit = run_single_flight_fact_check(request.text, settings, options)
+    total_ms = (time.perf_counter() - started_at) * MILLISECONDS_PER_SECOND
+    LOGGER.info(
+        "fact_check engine=%s fast=%s gate=%s cache_hit=%s claims=%d total_ms=%.1f",
+        request.engine,
+        request.fast,
+        request.fast_gate,
+        cache_hit,
+        len(result.claims),
+        total_ms,
     )
     if request.fast:
-        cached = get_cached_fact_check(cache_key, now)
-        if cached is not None:
-            return cached
-    fact_checker = build_fact_checker(
-        settings,
-        FactCheckerOptions(
-            engine=request.engine,
-            fast_gate=request.fast_gate,
-            use_rss_context=request.use_rss_context,
-            fast=request.fast,
-            response_language=request.response_language,
-        ),
-    )
-    if request.fast:
-        result = check_facts(request.text, fact_checker)
-        put_cached_fact_check(cache_key, result, now)
-        if result.claims:
+        if not cache_hit and result.claims:
             background_tasks.add_task(
                 save_fact_check_background,
                 config,
@@ -767,28 +938,40 @@ def create_fact_check(
                 now=now,
             )
         return result
-    return check_and_store_facts(
-        request.text,
-        SourceKind.TEXT,
-        fact_checker,
-        make_store(config, user_id),
+    save_fact_check(
+        config,
+        user_id=user_id,
+        input_text=request.text,
+        source_kind=SourceKind.TEXT,
+        fact_check=result,
+        now=now,
     )
+    return result
 
 
-# Studio streams a recording as pause-delimited chunks: it shows each transcript as it arrives
-# and fact-checks it through /v1/fact-checks.
 @app.post("/v1/transcriptions")
 def create_transcription(
     audio: UploadFile,
     settings: Annotated[Settings, Depends(get_settings)],
     options: Annotated[TranscriptionOptions, Depends()],
 ) -> TranscriptionResponse:
+    started_at = time.perf_counter()
+    recording = read_media(audio)
     transcribe = build_transcriber(
         settings,
         stt=options.stt,
         language_code=options.language_code,
     )
-    return TranscriptionResponse(text=transcribe(read_media(audio)))
+    text = transcribe(recording)
+    stt_ms = (time.perf_counter() - started_at) * MILLISECONDS_PER_SECOND
+    LOGGER.info(
+        "transcription stt=%s bytes=%d chars=%d stt_ms=%.1f",
+        options.stt,
+        len(recording.content),
+        len(text),
+        stt_ms,
+    )
+    return TranscriptionResponse(text=text)
 
 
 @app.post("/v1/fact-checks/audio")
@@ -799,26 +982,33 @@ def create_audio_fact_check(
     user_id: Annotated[str | None, Depends(get_optional_user_id)],
     config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
 ) -> FactCheck:
+    started_at = time.perf_counter()
     recording = read_media(audio)
     transcribe = build_transcriber(
         settings,
         stt=options.stt,
         language_code=options.language_code,
     )
-    fact_checker = build_fact_checker(
-        settings,
-        FactCheckerOptions(
-            engine=options.engine,
-            fast_gate=options.fast_gate,
-            use_rss_context=options.use_rss_context,
-        ),
+    checker_options = FactCheckerOptions(
+        engine=options.engine,
+        fast_gate=options.fast_gate,
+        use_rss_context=options.use_rss_context,
     )
-    return check_and_store_audio_facts(
+    result = check_and_store_audio_facts(
         recording,
         transcribe,
-        fact_checker,
+        lambda text: run_single_flight_fact_check(text, settings, checker_options)[0],
         make_store(config, user_id),
     )
+    total_ms = (time.perf_counter() - started_at) * MILLISECONDS_PER_SECOND
+    LOGGER.info(
+        "audio_fact_check engine=%s stt=%s claims=%d total_ms=%.1f",
+        options.engine,
+        options.stt,
+        len(result.claims),
+        total_ms,
+    )
+    return result
 
 
 def build_analytics_runner(
@@ -973,14 +1163,11 @@ def build_live_services(
     has_elevenlabs = bool(settings.elevenlabs_api_key.get_secret_value())
     stt_kind: SttKind = "elevenlabs" if has_elevenlabs else "bsc"
     transcribe = build_transcriber(settings, stt=stt_kind, language_code="")
-    fact_checker = build_fact_checker(
-        settings,
-        FactCheckerOptions(
-            engine="openai",
-            fast_gate=False,
-            use_rss_context=True,
-            fast=True,
-        ),
+    live_checker_options = FactCheckerOptions(
+        engine="openai",
+        fast_gate=False,
+        use_rss_context=True,
+        fast=True,
     )
     service_role_key = settings.supabase_service_role_key.get_secret_value()
     supabase_config = (
@@ -999,7 +1186,7 @@ def build_live_services(
         return True
 
     def check_live_text(text: str) -> FactCheck:
-        return check_facts(text, fact_checker)
+        return run_single_flight_fact_check(text, settings, live_checker_options)[0]
 
     def lookup_memory_verdict(reel_identity: str, visible_text: str) -> VerdictDisplay | None:
         return get_memory_live_verdict(reel_identity, visible_text, datetime.now(UTC))
@@ -1010,22 +1197,27 @@ def build_live_services(
         if cached is not None:
             return cached
         if supabase_config is not None:
-            recent_rows = list_recent_cached_live_verdicts(
-                supabase_config,
-                limit=RECENT_LIVE_VERDICT_LIMIT,
+            needs_recent_sync = (
+                not _LIVE_REMOTE_SYNC_AT or now - _LIVE_REMOTE_SYNC_AT[0] >= LIVE_REMOTE_SYNC_TTL
             )
-            records = tuple(
-                CachedVerdictRecord(reel_identity=row.reel_identity, display=row.display)
-                for row in recent_rows
-            )
-            for record in records:
-                if record.reel_identity not in _LIVE_VERDICT_CACHE:
-                    put_memory_live_verdict(record.reel_identity, "", record.display, now)
-            matched = find_best_cached_verdict(reel_identity, visible_text, records)
-            if matched is not None:
-                put_memory_live_verdict(reel_identity, visible_text, matched.display, now)
-                return matched.display
-            if len(recent_rows) >= RECENT_LIVE_VERDICT_LIMIT:
+            if needs_recent_sync:
+                recent_rows = list_recent_cached_live_verdicts(
+                    supabase_config,
+                    limit=RECENT_LIVE_VERDICT_LIMIT,
+                )
+                _LIVE_REMOTE_SYNC_AT[:] = [now]
+                records = tuple(
+                    CachedVerdictRecord(reel_identity=row.reel_identity, display=row.display)
+                    for row in recent_rows
+                )
+                for record in records:
+                    if record.reel_identity not in _LIVE_VERDICT_CACHE:
+                        put_memory_live_verdict(record.reel_identity, "", record.display, now)
+                matched = find_best_cached_verdict(reel_identity, visible_text, records)
+                if matched is not None:
+                    put_memory_live_verdict(reel_identity, visible_text, matched.display, now)
+                    return matched.display
+            if reel_identity:
                 stored = get_cached_live_verdict(supabase_config, reel_identity=reel_identity)
                 if stored is not None:
                     put_memory_live_verdict(reel_identity, visible_text, stored, now)
@@ -1047,13 +1239,13 @@ def build_live_services(
                 now=now,
             )
 
-    def persist_fact_check(text: str, fact_check: FactCheck) -> None:
+    def persist_fact_check(text: str, fact_check: FactCheck, source_kind: SourceKind) -> None:
         if supabase_config is not None:
             save_fact_check(
                 supabase_config,
                 user_id=user_id,
                 input_text=text,
-                source_kind=SourceKind.AUDIO,
+                source_kind=source_kind,
                 fact_check=fact_check,
                 now=datetime.now(UTC),
             )
@@ -1126,9 +1318,10 @@ async def live_capture_socket(websocket: WebSocket) -> None:
         user_id = (
             (
                 await asyncio.to_thread(
-                    get_user,
+                    get_verified_user,
                     get_supabase_auth_config(settings),
                     access_token=hello.access_token,
+                    now=datetime.now(UTC),
                 )
             ).id
             if hello.access_token

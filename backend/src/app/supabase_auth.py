@@ -7,6 +7,15 @@ from pydantic import BaseModel, ValidationError
 from .domain import AuthenticationError, AuthSession, AuthUser, StorageError
 
 TIMEOUT = httpx.Timeout(10.0, connect=5.0)
+KEEPALIVE_EXPIRY_SECONDS = 60.0
+HTTP_CLIENT = httpx.Client(
+    timeout=TIMEOUT,
+    limits=httpx.Limits(
+        max_connections=20,
+        max_keepalive_connections=10,
+        keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS,
+    ),
+)
 REJECTED_STATUS_CODES = frozenset({400, 401, 403, 422})
 
 
@@ -44,8 +53,7 @@ def google_sign_in_url(config: SupabaseAuthConfig, *, redirect_to: str) -> str:
 
 def send(request: httpx.Request) -> httpx.Response:
     try:
-        with httpx.Client(timeout=TIMEOUT) as client:
-            response = client.send(request)
+        response = HTTP_CLIENT.send(request)
     except httpx.HTTPError as error:
         raise StorageError("The Supabase Auth request failed.") from error
     if response.status_code in REJECTED_STATUS_CODES:

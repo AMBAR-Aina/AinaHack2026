@@ -11,9 +11,14 @@ type ResponseLanguage = Literal["match", "ca"]
 
 STANDARD_MODEL = "gpt-5.4-mini"
 FAST_MODEL = "gpt-4.1-mini"
+KEEPALIVE_EXPIRY_SECONDS = 60.0
 HTTP_CLIENT = httpx.Client(
     timeout=httpx.Timeout(60.0, connect=5.0),
-    limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+    limits=httpx.Limits(
+        max_connections=40,
+        max_keepalive_connections=20,
+        keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS,
+    ),
 )
 
 

@@ -21,10 +21,15 @@ from .domain import (
 )
 
 TIMEOUT = httpx.Timeout(10.0, connect=5.0)
+KEEPALIVE_EXPIRY_SECONDS = 60.0
 RECENT_LIVE_VERDICT_LIMIT = 50
 HTTP_CLIENT = httpx.Client(
     timeout=TIMEOUT,
-    limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+    limits=httpx.Limits(
+        max_connections=40,
+        max_keepalive_connections=20,
+        keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS,
+    ),
 )
 
 

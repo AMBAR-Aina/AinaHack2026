@@ -1,4 +1,5 @@
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
@@ -39,8 +40,13 @@ LOW_DANGER_THRESHOLD = 15
 TRANSCRIPTION_TIMEOUT = httpx.Timeout(60.0, connect=5.0)
 RERANK_TIMEOUT = httpx.Timeout(30.0, connect=5.0)
 COMPLETION_TIMEOUT = httpx.Timeout(60.0, connect=5.0)
+KEEPALIVE_EXPIRY_SECONDS = 60.0
 HTTP_CLIENT = httpx.Client(
-    limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+    limits=httpx.Limits(
+        max_connections=40,
+        max_keepalive_connections=20,
+        keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS,
+    ),
 )
 
 DECISION_PATTERN = re.compile(r"→\s*\*\*(.+?)\*\*\s*\(\s*(\d+(?:[.,]\d+)?)\s*%\s*\)")
@@ -210,10 +216,15 @@ class RequestMessage(BaseModel):
     content: str
 
 
+class ChatTemplateOptions(BaseModel):
+    enable_thinking: bool
+
+
 class ChatCompletionRequest(BaseModel):
     model: str
     messages: tuple[RequestMessage, ...]
     temperature: float | None = None
+    chat_template_kwargs: ChatTemplateOptions | None = None
 
 
 class ResponseMessage(BaseModel):
@@ -567,6 +578,7 @@ def extract_claims(text: str, *, config: BscConfig, model: str) -> tuple[str, ..
             RequestMessage(role="user", content=text),
         ),
         temperature=0.0,
+        chat_template_kwargs=ChatTemplateOptions(enable_thinking=False),
     )
     raw_content = post_chat_completion(request, config=config)
     json_payload = extract_json_object(raw_content)
@@ -632,6 +644,7 @@ def explain_claim(
             RequestMessage(role="user", content=user_prompt),
         ),
         temperature=0.0,
+        chat_template_kwargs=ChatTemplateOptions(enable_thinking=False),
     )
     raw_content = post_chat_completion(request, config=config)
     json_payload = extract_json_object(raw_content)
@@ -709,19 +722,36 @@ def check_with_bsc(
     if triage.is_verifiable:
         extracted_claims = extract_claims(text, config=config, model=models.extractor)
         if extracted_claims:
-            claims = tuple(
-                evaluate_claim(
-                    ClaimEvaluationInput(
-                        source_text=text,
-                        claim_text=claim_text,
-                        evidence_snippets=evidence_snippets,
-                    ),
-                    config=config,
-                    reason_model=models.reason,
-                    response_language=response_language,
+            evaluations = tuple(
+                ClaimEvaluationInput(
+                    source_text=text,
+                    claim_text=claim_text,
+                    evidence_snippets=evidence_snippets,
                 )
                 for claim_text in extracted_claims
             )
+            if len(evaluations) > 1:
+                with ThreadPoolExecutor(max_workers=len(evaluations)) as executor:
+                    claims = tuple(
+                        executor.map(
+                            lambda item: evaluate_claim(
+                                item,
+                                config=config,
+                                reason_model=models.reason,
+                                response_language=response_language,
+                            ),
+                            evaluations,
+                        )
+                    )
+            else:
+                claims = (
+                    evaluate_claim(
+                        evaluations[0],
+                        config=config,
+                        reason_model=models.reason,
+                        response_language=response_language,
+                    ),
+                )
             return FactCheck(
                 claims=claims,
                 topic=triage.topic,

@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
 from .domain import (
@@ -71,7 +72,13 @@ def build_analytics_panel(
 
 def build_analytics_dashboard(run: AnalyticsRunner) -> tuple[AnalyticsPanel, ...]:
     now = datetime.now(UTC)
-    return tuple(build_analytics_panel(query, run, now) for query in DASHBOARD_QUERIES)
+    with ThreadPoolExecutor(max_workers=len(DASHBOARD_QUERIES)) as executor:
+        return tuple(
+            executor.map(
+                lambda query: build_analytics_panel(query, run, now),
+                DASHBOARD_QUERIES,
+            )
+        )
 
 
 def answer_analytics_question(

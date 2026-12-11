@@ -1,10 +1,15 @@
+import array
 import asyncio
 import io
 import logging
+import math
 import re
 import struct
+import sys
+import time
 import unicodedata
 import wave
+from collections import deque
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Annotated, Literal
@@ -26,6 +31,7 @@ from .domain import (
     LiveProtocolError,
     LiveScreenKind,
     ScreenClassification,
+    SourceKind,
     StorageError,
     Verdict,
     VerdictDisplay,
@@ -110,8 +116,16 @@ MAX_AUDIO_CHUNK_BYTES = 512 * 1024
 MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024
 PCM_SAMPLE_RATE_HZ = 16000
 PCM_BYTES_PER_SECOND = PCM_SAMPLE_RATE_HZ * 2
-AUDIO_CHECK_TRIGGER_BYTES = PCM_BYTES_PER_SECOND * 7 // 2
+INITIAL_AUDIO_CHECK_TRIGGER_BYTES = PCM_BYTES_PER_SECOND * 11 // 5
+FOLLOWUP_AUDIO_CHECK_TRIGGER_BYTES = PCM_BYTES_PER_SECOND * 7 // 2
+AUDIO_CHECK_TRIGGER_BYTES = FOLLOWUP_AUDIO_CHECK_TRIGGER_BYTES
+AUDIO_OVERLAP_BYTES = PCM_BYTES_PER_SECOND * 6 // 5
 AUDIO_BUFFER_MAX_BYTES = PCM_BYTES_PER_SECOND * 14
+AUDIO_PREROLL_WINDOW_MS = 2500
+AUDIO_PREROLL_TOLERANCE_MS = 200
+PCM_RMS_STRIDE = 4
+MIN_AUDIBLE_PCM_RMS = 60.0
+MILLISECONDS_PER_SECOND = 1000.0
 MIN_VISIBLE_TEXT_CHARS = 25
 
 VERDICT_SEVERITY: dict[Verdict, int] = {
@@ -162,6 +176,20 @@ def pcm16_to_wav(pcm_bytes: bytes, *, sample_rate_hz: int = PCM_SAMPLE_RATE_HZ) 
         wav_file.setframerate(sample_rate_hz)
         wav_file.writeframes(pcm_bytes)
     return AudioRecording(content=buffer.getvalue(), media_type="audio/wav")
+
+
+def has_audible_pcm16(pcm_bytes: bytes) -> bool:
+    even_length = len(pcm_bytes) - (len(pcm_bytes) % 2)
+    if even_length > 0:
+        samples = array.array("h")
+        samples.frombytes(pcm_bytes[:even_length])
+        if sys.byteorder != "little":
+            samples.byteswap()
+        sampled = samples[::PCM_RMS_STRIDE]
+        if sampled:
+            mean_square = sum(sample * sample for sample in sampled) / len(sampled)
+            return math.sqrt(mean_square) >= MIN_AUDIBLE_PCM_RMS
+    return False
 
 
 def fold_ascii(text: str) -> str:
@@ -333,7 +361,7 @@ class LiveSessionServices:
     lookup_memory_verdict: Callable[[str, str], VerdictDisplay | None]
     load_cached_verdict: Callable[[str, str], VerdictDisplay | None]
     store_cached_verdict: Callable[[str, str, VerdictDisplay], None]
-    persist_fact_check: Callable[[str, FactCheck], None]
+    persist_fact_check: Callable[[str, FactCheck, SourceKind], None]
     send_display: Callable[[LiveDisplay, str, LiveScreenKind, str], Awaitable[None]]
 
 
@@ -351,6 +379,10 @@ class LiveSession:
     pending_screenshot: bytes = b""
     screenshot_event: asyncio.Event = field(default_factory=asyncio.Event)
     pcm_buffer: bytearray = field(default_factory=bytearray)
+    recent_audio_chunks: deque[tuple[int, bytes]] = field(default_factory=deque)
+    latest_screenshot_captured_at_ms: int = 0
+    latest_audio_captured_at_ms: int = 0
+    has_checked_reel_audio: bool = False
     verdict_cache: dict[str, CachedVerdictRecord] = field(default_factory=dict)
     in_flight_reel_id: str = ""
     last_sent_display: LiveDisplay = field(default_factory=HiddenDisplay)
@@ -402,9 +434,47 @@ class LiveSession:
 
     async def handle_frame(self, frame: LiveBinaryFrame) -> None:
         if frame.kind == LiveFrameKind.SCREENSHOT:
+            self.latest_screenshot_captured_at_ms = frame.captured_at_ms
             self.enqueue_screenshot(frame.payload)
         else:
+            self.record_recent_audio(frame.captured_at_ms, frame.payload)
             await self.handle_audio(frame.payload)
+
+    def current_audio_trigger_bytes(self) -> int:
+        return (
+            FOLLOWUP_AUDIO_CHECK_TRIGGER_BYTES
+            if self.has_checked_reel_audio
+            else INITIAL_AUDIO_CHECK_TRIGGER_BYTES
+        )
+
+    def record_recent_audio(self, captured_at_ms: int, pcm_chunk: bytes) -> None:
+        self.latest_audio_captured_at_ms = captured_at_ms
+        self.recent_audio_chunks.append((captured_at_ms, pcm_chunk))
+        while (
+            self.recent_audio_chunks
+            and captured_at_ms - self.recent_audio_chunks[0][0] > AUDIO_PREROLL_WINDOW_MS
+        ):
+            self.recent_audio_chunks.popleft()
+
+    def seed_preroll_audio(self, screenshot_captured_at_ms: int) -> None:
+        self.pcm_buffer.clear()
+        cutoff_ms = max(0, screenshot_captured_at_ms - AUDIO_PREROLL_TOLERANCE_MS)
+        for chunk_ms, chunk_bytes in self.recent_audio_chunks:
+            if chunk_ms >= cutoff_ms:
+                self.pcm_buffer.extend(chunk_bytes)
+        if len(self.pcm_buffer) > AUDIO_BUFFER_MAX_BYTES:
+            del self.pcm_buffer[: len(self.pcm_buffer) - AUDIO_BUFFER_MAX_BYTES]
+
+    def take_ready_audio_snapshot(self) -> bytes:
+        trigger_bytes = self.current_audio_trigger_bytes()
+        if len(self.pcm_buffer) >= trigger_bytes:
+            snapshot = bytes(self.pcm_buffer)
+            if len(self.pcm_buffer) > AUDIO_OVERLAP_BYTES:
+                del self.pcm_buffer[:-AUDIO_OVERLAP_BYTES]
+            if has_audible_pcm16(snapshot):
+                self.has_checked_reel_audio = True
+                return snapshot
+        return b""
 
     def enqueue_screenshot(self, jpeg_bytes: bytes) -> None:
         self.pending_screenshot = jpeg_bytes
@@ -421,6 +491,7 @@ class LiveSession:
 
     async def handle_screenshot(self, jpeg_bytes: bytes) -> None:
         if has_frame_changed(self.last_jpeg, jpeg_bytes):
+            started_at = time.perf_counter()
             try:
                 classification = await asyncio.to_thread(self.services.classify_screen, jpeg_bytes)
             except FactCheckError as error:
@@ -434,6 +505,15 @@ class LiveSession:
                 if self.consecutive_classifier_errors >= MAX_CONSECUTIVE_CLASSIFIER_ERRORS:
                     raise
             else:
+                classify_ms = (time.perf_counter() - started_at) * MILLISECONDS_PER_SECOND
+                LOGGER.info(
+                    "live_classify platform=%s kind=%s app=%s reel=%s classify_ms=%.1f",
+                    self.platform.value,
+                    classification.screen_kind.value,
+                    classification.source_app,
+                    classification.reel_identity,
+                    classify_ms,
+                )
                 self.consecutive_classifier_errors = 0
                 self.last_jpeg = jpeg_bytes
                 await self.apply_classification(classification)
@@ -551,17 +631,19 @@ class LiveSession:
         self.current_visible_text = visible_text
         self.checked_visible_text = ""
         self.remote_cache_checked_reel_id = ""
-        self.pcm_buffer.clear()
+        self.has_checked_reel_audio = False
+        self.seed_preroll_audio(self.latest_screenshot_captured_at_ms)
         local_cached = self.find_local_cached_verdict(reel_id, visible_text)
         if local_cached is not None:
             await self.emit_display(local_cached)
         else:
             await self.emit_display(ListeningDisplay())
-            if len(self.current_visible_text) >= MIN_VISIBLE_TEXT_CHARS:
+            ready_pcm = self.take_ready_audio_snapshot()
+            if ready_pcm or len(self.current_visible_text) >= MIN_VISIBLE_TEXT_CHARS:
                 self.schedule_check(
                     self.current_reel_id,
                     self.current_visible_text,
-                    b"",
+                    ready_pcm,
                     check_remote_cache=True,
                 )
             else:
@@ -576,18 +658,15 @@ class LiveSession:
             self.pcm_buffer.extend(pcm_chunk)
             if len(self.pcm_buffer) > AUDIO_BUFFER_MAX_BYTES:
                 del self.pcm_buffer[: len(self.pcm_buffer) - AUDIO_BUFFER_MAX_BYTES]
-            if (
-                len(self.pcm_buffer) >= AUDIO_CHECK_TRIGGER_BYTES
-                and self.in_flight_reel_id != self.current_reel_id
-            ):
-                pcm_snapshot = bytes(self.pcm_buffer)
-                self.pcm_buffer.clear()
-                self.schedule_check(
-                    self.current_reel_id,
-                    self.current_visible_text,
-                    pcm_snapshot,
-                    check_remote_cache=False,
-                )
+            if self.in_flight_reel_id != self.current_reel_id:
+                pcm_snapshot = self.take_ready_audio_snapshot()
+                if pcm_snapshot:
+                    self.schedule_check(
+                        self.current_reel_id,
+                        self.current_visible_text,
+                        pcm_snapshot,
+                        check_remote_cache=False,
+                    )
 
     def schedule_check(
         self,
@@ -661,6 +740,7 @@ class LiveSession:
         record: CachedVerdictRecord,
         combined_text: str,
         fact_check: FactCheck,
+        source_kind: SourceKind,
     ) -> None:
         await asyncio.to_thread(
             self.services.store_cached_verdict,
@@ -668,7 +748,12 @@ class LiveSession:
             record.visible_text,
             record.display,
         )
-        await asyncio.to_thread(self.services.persist_fact_check, combined_text, fact_check)
+        await asyncio.to_thread(
+            self.services.persist_fact_check,
+            combined_text,
+            fact_check,
+            source_kind,
+        )
 
     async def evaluate_reel_claim(
         self,
@@ -676,20 +761,44 @@ class LiveSession:
         visible_text: str,
         pcm_snapshot: bytes,
     ) -> None:
+        started_at = time.perf_counter()
+        stt_ms = 0.0
+        gate_ms = 0.0
+        check_ms = 0.0
         transcript = ""
         if pcm_snapshot:
+            stt_started = time.perf_counter()
             wav_recording = pcm16_to_wav(pcm_snapshot)
             transcript = await asyncio.to_thread(self.services.transcribe_audio, wav_recording)
-        parts = [part.strip() for part in (visible_text, transcript) if part.strip()]
+            stt_ms = (time.perf_counter() - stt_started) * MILLISECONDS_PER_SECOND
+        stripped_transcript = transcript.strip()
+        source_kind = SourceKind.AUDIO if stripped_transcript else SourceKind.TEXT
+        parts = [part.strip() for part in (visible_text, stripped_transcript) if part.strip()]
         combined_text = "\n".join(parts)
         if combined_text and reel_id not in self.verdict_cache:
+            gate_started = time.perf_counter()
             is_checkable = await asyncio.to_thread(
                 self.services.has_checkable_claim,
                 combined_text,
             )
+            gate_ms = (time.perf_counter() - gate_started) * MILLISECONDS_PER_SECOND
             if is_checkable and reel_id not in self.verdict_cache:
+                check_started = time.perf_counter()
                 result = await asyncio.to_thread(self.services.check_text, combined_text)
+                check_ms = (time.perf_counter() - check_started) * MILLISECONDS_PER_SECOND
                 display = pick_verdict_display(result)
+                total_ms = (time.perf_counter() - started_at) * MILLISECONDS_PER_SECOND
+                LOGGER.info(
+                    "live_check platform=%s reel=%s source=%s stt_ms=%.1f gate_ms=%.1f check_ms=%.1f total_ms=%.1f claims=%d",
+                    self.platform.value,
+                    reel_id,
+                    source_kind.value,
+                    stt_ms,
+                    gate_ms,
+                    check_ms,
+                    total_ms,
+                    len(result.claims),
+                )
                 if isinstance(display, VerdictDisplay):
                     record = CachedVerdictRecord(
                         reel_identity=reel_id,
@@ -697,7 +806,51 @@ class LiveSession:
                         visible_text=visible_text,
                     )
                     await self.record_and_emit_verdict(reel_id, visible_text, display)
-                    self.spawn_task(self.persist_results(record, combined_text, result))
+                    self.spawn_task(
+                        self.persist_results(record, combined_text, result, source_kind)
+                    )
+            else:
+                total_ms = (time.perf_counter() - started_at) * MILLISECONDS_PER_SECOND
+                LOGGER.info(
+                    "live_gate_skip platform=%s reel=%s source=%s stt_ms=%.1f gate_ms=%.1f total_ms=%.1f",
+                    self.platform.value,
+                    reel_id,
+                    source_kind.value,
+                    stt_ms,
+                    gate_ms,
+                    total_ms,
+                )
+
+    async def race_remote_cache_and_evaluation(
+        self,
+        reel_id: str,
+        visible_text: str,
+        pcm_snapshot: bytes,
+    ) -> None:
+        cache_task = asyncio.create_task(
+            self.resolve_remote_cache(
+                reel_id,
+                visible_text,
+                should_check_remote=True,
+            )
+        )
+        eval_task = asyncio.create_task(
+            self.evaluate_reel_claim(reel_id, visible_text, pcm_snapshot)
+        )
+        try:
+            cached = await cache_task
+            if cached is not None:
+                eval_task.cancel()
+                await asyncio.gather(eval_task, return_exceptions=True)
+                if reel_id not in self.verdict_cache:
+                    await self.record_and_emit_verdict(reel_id, visible_text, cached)
+            else:
+                await eval_task
+        finally:
+            for pending_task in (cache_task, eval_task):
+                if not pending_task.done():
+                    pending_task.cancel()
+            await asyncio.gather(cache_task, eval_task, return_exceptions=True)
 
     async def run_reel_check(
         self,
@@ -708,29 +861,29 @@ class LiveSession:
         check_remote_cache: bool,
     ) -> None:
         try:
-            cached = await self.resolve_remote_cache(
-                reel_id,
-                visible_text,
-                should_check_remote=check_remote_cache,
-            )
-            if cached is not None:
-                await self.record_and_emit_verdict(reel_id, visible_text, cached)
+            local_cached = self.find_local_cached_verdict(reel_id, visible_text)
+            if local_cached is not None:
+                await self.record_and_emit_verdict(reel_id, visible_text, local_cached)
+            elif check_remote_cache and self.remote_cache_checked_reel_id != reel_id:
+                await self.race_remote_cache_and_evaluation(
+                    reel_id,
+                    visible_text,
+                    pcm_snapshot,
+                )
             elif reel_id not in self.verdict_cache:
                 await self.evaluate_reel_claim(reel_id, visible_text, pcm_snapshot)
         finally:
             if self.in_flight_reel_id == reel_id:
                 self.in_flight_reel_id = ""
-                if (
-                    self.current_reel_id == reel_id
-                    and reel_id not in self.verdict_cache
-                    and self.has_unchecked_visible_text()
-                ):
-                    self.schedule_check(
-                        reel_id,
-                        self.current_visible_text,
-                        b"",
-                        check_remote_cache=False,
-                    )
+                if self.current_reel_id == reel_id and reel_id not in self.verdict_cache:
+                    ready_pcm = self.take_ready_audio_snapshot()
+                    if ready_pcm or self.has_unchecked_visible_text():
+                        self.schedule_check(
+                            reel_id,
+                            self.current_visible_text,
+                            ready_pcm,
+                            check_remote_cache=False,
+                        )
 
     async def close(self) -> None:
         for task in list(self.background_tasks):
@@ -738,5 +891,6 @@ class LiveSession:
         if self.background_tasks:
             await asyncio.gather(*self.background_tasks, return_exceptions=True)
         self.pcm_buffer.clear()
+        self.recent_audio_chunks.clear()
         self.pending_screenshot = b""
         self.last_jpeg = b""
