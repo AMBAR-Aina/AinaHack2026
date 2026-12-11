@@ -12,6 +12,7 @@ import { BubbleDemo } from "./BubbleDemo";
 import { PageHeader } from "./PageHeader";
 import {
   FalcPill,
+  pixelLightUrl,
   semaphoreUrl,
   VerdictBanner,
   VerdictChip,
@@ -48,10 +49,31 @@ function renderPopupWindow(
   header.style.justifyContent = "space-between";
   header.style.alignItems = "center";
   header.style.marginBottom = "12px";
-  const brand = doc.createElement("strong");
-  brand.textContent = "falç";
-  brand.style.fontFamily = "Ciutadella, system-ui, sans-serif";
-  brand.style.fontSize = "15px";
+  const brand = doc.createElement("span");
+  brand.style.display = "inline-flex";
+  brand.style.alignItems = "center";
+  brand.style.gap = "8px";
+  brand.style.borderRadius = "999px";
+  brand.style.background = "rgb(255 255 255 / 0.08)";
+  brand.style.padding = "6px 12px 6px 10px";
+  // The popup starts at about:blank, so asset paths must be absolute.
+  const symbol = doc.createElement("img");
+  symbol.src = new URL(symbolOnDarkUrl, window.location.href).href;
+  symbol.alt = "";
+  symbol.style.height = "17px";
+  const name = doc.createElement("strong");
+  name.textContent = "falç";
+  name.style.fontFamily = "Ciutadella, system-ui, sans-serif";
+  name.style.fontSize = "13px";
+  const light = doc.createElement("img");
+  light.src = new URL(
+    pixelLightUrl[display.state === "verdict" ? display.verdict : "listening"],
+    window.location.href,
+  ).href;
+  light.alt = "";
+  light.style.width = "12px";
+  light.style.height = "12px";
+  brand.append(symbol, name, light);
   const appTag = doc.createElement("span");
   appTag.textContent =
     display.source_app || statusBadgeText(captureStatus, display);

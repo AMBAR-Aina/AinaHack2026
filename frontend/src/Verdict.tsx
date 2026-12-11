@@ -31,7 +31,7 @@ export const verdictVideoColor: Record<Verdict, string> = {
   green: "#35B37E",
 };
 
-const pixelLightUrl: Record<LightState, string> = {
+export const pixelLightUrl: Record<LightState, string> = {
   red: falseLightUrl,
   amber: misleadingLightUrl,
   green: trueLightUrl,
