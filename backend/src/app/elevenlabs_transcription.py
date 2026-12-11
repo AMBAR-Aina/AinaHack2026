@@ -8,12 +8,20 @@ class Transcription(BaseModel):
     text: str
 
 
-def transcribe_with_elevenlabs(audio: AudioRecording, *, api_key: str) -> str:
+def transcribe_with_elevenlabs(
+    audio: AudioRecording,
+    *,
+    api_key: str,
+    language_code: str = "",
+) -> str:
+    form_data = {"model_id": "scribe_v2", "tag_audio_events": "false"}
+    if language_code:
+        form_data["language_code"] = language_code
     try:
         response = httpx.post(
             "https://api.elevenlabs.io/v1/speech-to-text",
             headers={"xi-api-key": api_key},
-            data={"model_id": "scribe_v2", "language_code": "ca", "tag_audio_events": "false"},
+            data=form_data,
             files={"file": ("recording", audio.content, audio.media_type)},
             timeout=httpx.Timeout(40.0, connect=5.0),
         )
