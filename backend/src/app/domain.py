@@ -99,6 +99,7 @@ class StorageError(Exception):
 class LivePlatform(StrEnum):
     IOS = "ios"
     ANDROID = "android"
+    WEB = "web"
 
 
 class LiveScreenKind(StrEnum):
@@ -126,6 +127,7 @@ class ScreenClassification:
     screen_kind: LiveScreenKind
     reel_identity: str
     visible_text: str
+    source_app: str = ""
 
 
 @dataclass(frozen=True)

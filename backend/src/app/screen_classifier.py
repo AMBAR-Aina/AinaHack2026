@@ -12,18 +12,22 @@ FRAME_SIZE_CHANGE_RATIO = 0.04
 FRAME_SAMPLE_STRIDE = 64
 FRAME_DIFF_THRESHOLD = 0.08
 
-CLASSIFIER_PROMPT = """Classify this mobile phone screenshot.
+CLASSIFIER_PROMPT = """Classify this phone or desktop browser screenshot.
 Return strict JSON with:
-- screen_kind: "reel" (vertical full-screen short video like Instagram Reels or TikTok),
-  "story" (ephemeral story with top progress bars), "feed" (scrollable timeline of posts/tweets),
-  "messages" (chat/DM screen), or "other".
-- reel_identity: if screen_kind is "reel", a short stable lowercase slug identifying THIS specific
-  video from visible handle/caption/topic (e.g. "3catinfo:fiscalia-ripoll"); otherwise "".
-- visible_text: short readable caption or headline overlay shown on the reel/post if present, else ""."""
+- screen_kind: "reel" (vertical full-screen short video like Instagram Reels, TikTok, or YouTube Shorts),
+  "feed" (social feed like Twitter/X, Threads, Reddit, YouTube video page, or a news website/article like 3Cat, VilaWeb, Ara, El País),
+  "story" (ephemeral story with top progress bars),
+  "messages" (private chat/DM/WhatsApp/Slack/email screen),
+  or "other" (desktop, IDE, settings, blank page).
+- source_app: short label for the detected app or site (e.g. "Twitter / X", "Instagram Reels", "TikTok", "YouTube", "3Cat", "Notícies", "Missatges", "Altres").
+- reel_identity: if screen_kind is "reel" or "feed", a short stable lowercase slug identifying THIS specific
+  video, main tweet, or news article from visible handle/headline/topic (e.g. "x:orriols-ripoll", "3cat:casa-de-fusta"); otherwise "".
+- visible_text: the main visible headline, tweet text, or on-screen caption (verbatim, up to 350 chars) when screen_kind is "reel" or "feed"; otherwise ""."""
 
 
 class ClassifiedScreenPayload(BaseModel, extra="forbid"):
     screen_kind: LiveScreenKind
+    source_app: str
     reel_identity: str
     visible_text: str
 
@@ -79,13 +83,14 @@ def has_frame_changed(previous_jpeg: bytes, current_jpeg: bytes) -> bool:
 
 
 def to_screen_classification(classified: ClassifiedScreenPayload) -> ScreenClassification:
-    identity = classified.reel_identity.strip().lower()
-    if classified.screen_kind != LiveScreenKind.REEL:
-        identity = ""
+    is_content = classified.screen_kind in {LiveScreenKind.REEL, LiveScreenKind.FEED}
+    identity = classified.reel_identity.strip().lower() if is_content else ""
+    visible_text = classified.visible_text.strip() if is_content else ""
     return ScreenClassification(
         screen_kind=classified.screen_kind,
         reel_identity=identity,
-        visible_text=classified.visible_text.strip(),
+        visible_text=visible_text,
+        source_app=classified.source_app.strip(),
     )
 
 
