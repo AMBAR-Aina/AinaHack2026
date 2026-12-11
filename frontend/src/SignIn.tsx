@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
+import { CircleExclamationPoint } from "lucide-react";
 import { useState } from "react";
-import wordmarkUrl from "../../Brand/logo/wordmark/svg/falc-wordmark-on-light.svg";
 import { type Session, signIn, signUp } from "./api";
 
 export function SignIn({
@@ -28,22 +28,21 @@ export function SignIn({
   });
 
   return (
-    <section
-      aria-labelledby="sign-in-heading"
-      className="mx-auto max-w-sm space-y-6 px-4 pt-16 pb-20"
-    >
+    <main className="mx-auto max-w-sm space-y-6 px-4 pt-12 pb-20 sm:pt-16">
       <div>
-        <a className="inline-block" href="/">
-          <img alt="Falç" className="h-12 w-auto" src={wordmarkUrl} />
-        </a>
+        <p className="eyebrow">Falç Studio</p>
         <h1
-          className="mt-8 font-display text-[40px]/[44px] font-bold tracking-[-1.4px]"
+          className="mt-3 font-display text-[40px]/[44px] font-bold tracking-[-1.4px]"
           id="sign-in-heading"
         >
           {mode === "sign-in" ? "Entra." : "Crea un compte."}
         </h1>
+        <p className="mt-3 text-[15px]/[22px] text-grey">
+          Accedeix a Studio, al widget en directe i al tauler d'anàlisi.
+        </p>
       </div>
       <form
+        aria-labelledby="sign-in-heading"
         className="card-large space-y-3 p-5 sm:p-6"
         onSubmit={(event) => {
           event.preventDefault();
@@ -56,7 +55,7 @@ export function SignIn({
         </label>
         <input
           autoComplete="email"
-          className="w-full rounded-[14px] border border-line bg-paper p-3 text-[15px] focus:border-ampolla-2 focus:outline-none"
+          className="w-full rounded-[14px] border border-line bg-paper p-3 text-[15px] focus:border-ampolla-2"
           id="email"
           onChange={(event) => setEmail(event.target.value)}
           required
@@ -70,7 +69,7 @@ export function SignIn({
           autoComplete={
             mode === "sign-in" ? "current-password" : "new-password"
           }
-          className="w-full rounded-[14px] border border-line bg-paper p-3 text-[15px] focus:border-ampolla-2 focus:outline-none"
+          className="w-full rounded-[14px] border border-line bg-paper p-3 text-[15px] focus:border-ampolla-2"
           id="password"
           minLength={mode === "sign-up" ? 6 : 1}
           onChange={(event) => setPassword(event.target.value)}
@@ -99,10 +98,18 @@ export function SignIn({
             : "Ja tens compte? Entra"}
         </button>
       </form>
-      <div aria-live="polite" className="text-sm text-grey">
-        {notice && <p>{notice}</p>}
-        {submit.isError && <p role="alert">{submit.error.message}</p>}
+      <div aria-live="polite" className="space-y-3 text-sm">
+        {notice && <p className="card p-4 text-grey">{notice}</p>}
+        {submit.isError && (
+          <p className="card flex items-center gap-3 p-4" role="alert">
+            <CircleExclamationPoint
+              aria-hidden="true"
+              className="size-5 shrink-0 text-fusta-dark"
+            />
+            {submit.error.message}
+          </p>
+        )}
       </div>
-    </section>
+    </main>
   );
 }
