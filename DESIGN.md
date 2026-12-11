@@ -2,7 +2,7 @@
 
 Falç is a Catalan overlay app that fact-checks reels while you scroll. It listens to each claim and compares it with a fact base and a fact search engine. Then it shows a verdict on top of the video.
 
-This file describes the brand and the interface. The source design is the `Falç — Brand Kit` board in `Brand/ambar-design-system.pen`. Tokens are in `tokens/`, and exported assets are in `logo/`, `app-icon/` and `graphics/`.
+This file describes the brand and the interface. The source design is the `Falç — Brand Kit` board in `Brand/ambar-design-system.pen`. Tokens are in `Brand/tokens/`, and exported assets are in `Brand/logo/`, `Brand/app-icon/` and `Brand/graphics/`.
 
 ---
 
@@ -173,8 +173,8 @@ Tapping the banner opens the full check: what was said, what the data says, the 
 ## 11. Files
 
 ```
-falc-brand/
-├── DESIGN.md
+DESIGN.md
+Brand/
 ├── tokens/        tokens.json, tokens.css
 ├── logo/
 │   ├── symbol/    svg + png @4x, on-light / on-dark, with or without dot
