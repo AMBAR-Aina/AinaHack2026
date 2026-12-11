@@ -3,7 +3,7 @@ import SwiftUI
 import WidgetKit
 
 @main
-struct AmbarWidget: Widget {
+struct FalsWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: FactCheckActivityAttributes.self) { context in
             LockScreenView(state: context.state)

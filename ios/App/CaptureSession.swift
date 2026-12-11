@@ -17,7 +17,7 @@ final class CaptureSession: NSObject, SCContentSharingPickerObserver, SCStreamDe
     private var onScreen: (@Sendable (CMSampleBuffer, UInt64) -> Void)?
 
     private let picker = SCContentSharingPicker.shared
-    private let queue = DispatchQueue(label: "ambar.capture")
+    private let queue = DispatchQueue(label: "fals.capture")
     private var stream: SCStream?
     private var baseTime: CMTime?
 

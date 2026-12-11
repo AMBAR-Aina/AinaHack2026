@@ -1,6 +1,6 @@
 # Falç landing page — build kit
 
-This folder has everything needed to build the Falç landing page in one pass: React, Vite, TypeScript and Tailwind v4, the stack in `frontend/`. The design source is the `Falç — Brand Kit` board, section 09, in `Brand/ambar-design-system.pen`.
+This folder has everything needed to build the Falç landing page in one pass: React, Vite, TypeScript and Tailwind v4, the stack in `frontend/`. The design source is the `Falç — Brand Kit` board, section 09, in `Brand/fals-design-system.pen`.
 
 | File | What it is |
 |---|---|

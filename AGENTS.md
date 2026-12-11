@@ -18,6 +18,7 @@
   only when concrete code needs it. Dependencies point inward only.
 - One function, one job. Names say what it is, with units (`retry_delay_seconds`). Booleans are
   predicates. No abbreviations except id, url, db.
+- Brand Falç in user-facing text; `fals` in code, files and identifiers (domain fals.cat).
 - No AI slop: smallest diff that solves the task. No unrequested files, abstractions, fallbacks,
   docs, summaries or emoji.
 - No comments: the why goes in the commit message.
@@ -25,6 +26,5 @@
 - Tests: as few as possible; keep one only if a plausible bug turns it red and a user would notice.
 
 ## Workflow
-- Before committing: `make check` passes. Never push to main: branch and PR per CONTRIBUTING.md.
-  Never commit secrets. PRs: plain English, ≤ 15 lines: a one-line summary, a What section, a Why
-  section, nothing else.
+- `make check` passes before commit. Never push to main: branch and PR per CONTRIBUTING.md. Never
+  commit secrets. PRs: plain English, ≤ 15 lines: a one-line summary, a What section and a Why.

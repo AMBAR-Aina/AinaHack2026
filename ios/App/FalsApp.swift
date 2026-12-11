@@ -132,7 +132,7 @@ final class FactCheckMode: ObservableObject {
 }
 
 @main
-struct AmbarApp: App {
+struct FalsApp: App {
     @StateObject private var mode = FactCheckMode()
 
     var body: some Scene {
