@@ -4,8 +4,9 @@
   const CACHE_CLEARED_AT_KEY = "falsCacheClearedAt";
   const MIN_FILTERED_CHARS = 20;
   const MIN_FILTERED_WORDS = 4;
-  const PREFETCH_ROOT_MARGIN = "900px 0px";
-  const MAX_CONCURRENT = 6;
+  const PREFETCH_ROOT_MARGIN = "180px 0px";
+  const VIEWPORT_DWELL_MS = 240;
+  const MAX_CONCURRENT = 3;
   const SLASH_DURATION_MS = 640;
   const SHIELD_MIN_HEIGHT_PX = 204;
   const SVG_NS = "http://www.w3.org/2000/svg";
@@ -88,6 +89,7 @@
   const pageVerdictCache = new Map();
   const slashedTweetKeys = new Set();
   const observedArticles = new Set();
+  const dwellTimers = new Map();
   const pendingQueue = [];
 
   function normalizeCacheKey(text, activeEngine) {
@@ -898,6 +900,39 @@
     );
   }
 
+  function clearDwellTimer(article) {
+    const timerId = dwellTimers.get(article);
+    if (timerId !== undefined) {
+      clearTimeout(timerId);
+      dwellTimers.delete(article);
+    }
+  }
+
+  function evictQueuedArticle(article) {
+    clearDwellTimer(article);
+    const existingIndex = pendingQueue.findIndex((item) => item.article === article);
+    if (existingIndex >= 0) {
+      pendingQueue.splice(existingIndex, 1);
+      if (article.isConnected) {
+        clearArticleUI(article);
+      }
+      processedKeys.delete(article);
+    }
+  }
+
+  function enqueueUncachedArticle(article, rawText, cacheKey) {
+    if (enabled && article.isConnected && observedArticles.has(article)) {
+      const existingIndex = pendingQueue.findIndex((item) => item.article === article);
+      if (existingIndex >= 0) {
+        pendingQueue.splice(existingIndex, 1);
+      }
+      processedKeys.set(article, cacheKey);
+      renderCheckingBar(article);
+      pendingQueue.push({ article, text: rawText, engine, cacheKey });
+      pumpQueue();
+    }
+  }
+
   function scheduleArticle(article) {
     if (enabled && article.isConnected) {
       const rawText = extractTweetText(article);
@@ -908,19 +943,20 @@
       const hasRenderedUI = Boolean(article.querySelector(".fals-bar, .fals-cut-shield"));
 
       if (processedKeys.get(article) !== cacheKey || !hasRenderedUI) {
-        processedKeys.set(article, cacheKey);
         if (!isCandidate) {
+          clearDwellTimer(article);
+          processedKeys.set(article, cacheKey);
           renderNonFactualTag(article);
         } else if (pageVerdictCache.has(cacheKey)) {
+          clearDwellTimer(article);
+          processedKeys.set(article, cacheKey);
           renderResult(article, pageVerdictCache.get(cacheKey), cacheKey);
-        } else {
-          const existingIndex = pendingQueue.findIndex((item) => item.article === article);
-          if (existingIndex >= 0) {
-            pendingQueue.splice(existingIndex, 1);
-          }
-          renderCheckingBar(article);
-          pendingQueue.push({ article, text: rawText, engine, cacheKey });
-          pumpQueue();
+        } else if (!dwellTimers.has(article)) {
+          const timerId = setTimeout(() => {
+            dwellTimers.delete(article);
+            enqueueUncachedArticle(article, rawText, cacheKey);
+          }, VIEWPORT_DWELL_MS);
+          dwellTimers.set(article, timerId);
         }
       }
     }
@@ -935,6 +971,7 @@
           scheduleArticle(article);
         } else {
           observedArticles.delete(article);
+          evictQueuedArticle(article);
         }
       }
     },
@@ -964,6 +1001,10 @@
 
   function clearAllOverlays() {
     sessionEpoch += 1;
+    for (const timerId of dwellTimers.values()) {
+      clearTimeout(timerId);
+    }
+    dwellTimers.clear();
     pendingQueue.length = 0;
     const articles = document.querySelectorAll('article[data-testid="tweet"]');
     for (const article of articles) {
