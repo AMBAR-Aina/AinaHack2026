@@ -3,4 +3,5 @@
     <string name="instagram_watcher_description">Runs in the background while Instagram is open.</string>
     <string name="enable_service_hint">Enable the AinaHack accessibility service so the app can run while you use Instagram.</string>
     <string name="open_accessibility_settings">Open accessibility settings</string>
+    <string name="reel_popup_text">AinaHack sees this reel</string>
 </resources>

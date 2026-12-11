@@ -1,18 +1,39 @@
 package com.ainahack.app
 
 import android.accessibilityservice.AccessibilityService
-import android.util.Log
+import android.text.TextUtils
 import android.view.accessibility.AccessibilityEvent
 
-// Receives only Instagram events: res/xml/instagram_watcher_service.xml filters by package.
 class InstagramWatcherService : AccessibilityService() {
+    private lateinit var reelPopup: ReelPopup
+
+    override fun onServiceConnected() {
+        reelPopup = ReelPopup(this)
+    }
+
+    // Window changes from every app are needed to notice the user leaving Instagram;
+    // content changes only matter inside Instagram, where scrolling swaps reels.
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        Log.d(TAG, "Instagram event: ${AccessibilityEvent.eventTypeToString(event.eventType)}")
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+            TextUtils.equals(event.packageName, INSTAGRAM_PACKAGE)
+        ) {
+            reelPopup.setVisible(isReelOnScreen())
+        }
     }
 
     override fun onInterrupt() {}
 
+    private fun isReelOnScreen(): Boolean {
+        val activeWindowRoot = rootInActiveWindow
+        return activeWindowRoot != null &&
+            TextUtils.equals(activeWindowRoot.packageName, INSTAGRAM_PACKAGE) &&
+            activeWindowRoot.findAccessibilityNodeInfosByViewId(REELS_VIEWER_VIEW_ID).isNotEmpty()
+    }
+
     private companion object {
-        const val TAG = "InstagramWatcher"
+        const val INSTAGRAM_PACKAGE = "com.instagram.android"
+
+        // Instagram calls reels "clips". Not a public API: re-check with `adb shell uiautomator dump` after Instagram updates.
+        const val REELS_VIEWER_VIEW_ID = "com.instagram.android:id/clips_viewer_view_pager"
     }
 }
