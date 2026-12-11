@@ -133,7 +133,7 @@ struct AmbarApp: App {
     var body: some Scene {
         WindowGroup {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Àmbar").font(.largeTitle.bold())
+                Text("Falç").font(.largeTitle.bold())
                 Text("Mode de verificació").font(.title2)
                 Text("S'envien l'àudio i captures de pantalla al servidor de verificació; no es desen. Pots aturar la captura en qualsevol moment.")
                     .foregroundStyle(.secondary)
