@@ -1,0 +1,246 @@
+import { ChevronRight, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import symbolOnDark from "../../Brand/logo/symbol/svg/falc-symbol-on-dark.svg";
+import type { Source, Verdict } from "./landingCopy";
+
+type VerdictTone = {
+  onLight: string;
+  onVideo: string;
+  dot: string;
+  dotOnVideo: string;
+  border: string;
+  chipOnLight: string;
+  chipOnVideo: string;
+  highlight: string;
+};
+
+const verdictTones = {
+  fals: {
+    onLight: "text-fals",
+    onVideo: "text-fals",
+    dot: "bg-fals",
+    dotOnVideo: "bg-fals",
+    border: "border-fals",
+    chipOnLight: "bg-fals/12",
+    chipOnVideo: "bg-fals/20",
+    highlight: "bg-fals",
+  },
+  enganyos: {
+    onLight: "text-enganyos",
+    onVideo: "text-enganyos-video",
+    dot: "bg-enganyos",
+    dotOnVideo: "bg-enganyos-video",
+    border: "border-enganyos-video",
+    chipOnLight: "bg-enganyos/12",
+    chipOnVideo: "bg-enganyos-video/20",
+    highlight: "bg-enganyos-video",
+  },
+  cert: {
+    onLight: "text-cert",
+    onVideo: "text-cert-video",
+    dot: "bg-cert",
+    dotOnVideo: "bg-cert-video",
+    border: "border-cert-video",
+    chipOnLight: "bg-cert/12",
+    chipOnVideo: "bg-cert-video/20",
+    highlight: "bg-cert-video",
+  },
+  context: {
+    onLight: "text-context",
+    onVideo: "text-context",
+    dot: "bg-context",
+    dotOnVideo: "bg-context",
+    border: "border-context",
+    chipOnLight: "bg-context/12",
+    chipOnVideo: "bg-context/20",
+    highlight: "bg-context",
+  },
+} as const satisfies Record<Verdict, VerdictTone>;
+
+const trafficLightOrder = ["fals", "enganyos", "cert"] as const;
+
+export const pageGutter = "mx-auto w-full max-w-[1520px] px-6 md:px-14";
+
+export function SectionHeader({
+  eyebrow,
+  title,
+  onDark = false,
+  id,
+}: {
+  eyebrow: string;
+  title: string;
+  onDark?: boolean;
+  id: string;
+}) {
+  return (
+    <div className="flex max-w-[820px] flex-col gap-3.5">
+      <p
+        className={`text-[13px] font-bold uppercase tracking-[1.5px] ${onDark ? "text-fusta-light" : "text-fusta"}`}
+      >
+        {eyebrow}
+      </p>
+      <h2
+        className={`font-display text-[40px] leading-[1.02] font-bold tracking-[-1.4px] md:text-[60px] md:tracking-[-2px] ${onDark ? "text-white" : "text-ink"}`}
+        id={id}
+      >
+        {title}
+      </h2>
+    </div>
+  );
+}
+
+export function ButtonLink({
+  href,
+  icon: Icon,
+  tone,
+  children,
+}: {
+  href: string;
+  icon: LucideIcon;
+  tone: "primary" | "secondary" | "ink";
+  children: ReactNode;
+}) {
+  const toneClass = {
+    primary: "bg-ampolla text-white hover:bg-ampolla-2",
+    secondary: "bg-white text-ink border border-line hover:bg-paper-2",
+    ink: "bg-ink text-white hover:bg-ampolla-3",
+  }[tone];
+  return (
+    <a
+      className={`inline-flex items-center gap-2 rounded-button px-5 py-[13px] text-[15px] font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fusta ${toneClass}`}
+      href={href}
+    >
+      <Icon aria-hidden="true" size={16} strokeWidth={2} />
+      {children}
+    </a>
+  );
+}
+
+export function VerdictChip({
+  verdict,
+  label,
+  onVideo = false,
+}: {
+  verdict: Verdict;
+  label: string;
+  onVideo?: boolean;
+}) {
+  const tone = verdictTones[verdict];
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-chip px-2.5 py-[5px] text-[11px] font-bold tracking-[1px] uppercase ${onVideo ? `${tone.chipOnVideo} ${tone.onVideo}` : `${tone.chipOnLight} ${tone.onLight}`}`}
+    >
+      <span
+        aria-hidden="true"
+        className={`size-[7px] rounded-full ${onVideo ? tone.dotOnVideo : tone.dot}`}
+      />
+      {label}
+    </span>
+  );
+}
+
+export function TrafficLight({ verdict }: { verdict: Verdict }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex shrink-0 flex-col gap-1 rounded-full bg-black px-1.5 py-2"
+    >
+      {trafficLightOrder.map((light) => (
+        <span
+          className={`size-[9px] rounded-full ${light === verdict ? verdictTones[light].dotOnVideo : "bg-[#3A3A3A]"}`}
+          key={light}
+        />
+      ))}
+    </span>
+  );
+}
+
+export function VerdictBanner({
+  verdict,
+  title,
+  text,
+}: {
+  verdict: Verdict;
+  title: string;
+  text: string;
+}) {
+  const tone = verdictTones[verdict];
+  return (
+    <div
+      className={`flex w-full items-center gap-3 rounded-card border-2 bg-glass px-3.5 py-3 ${tone.border}`}
+    >
+      <TrafficLight verdict={verdict} />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <p className={`text-sm font-bold ${tone.onVideo}`}>{title}</p>
+        <p className="text-[12.5px] text-white/85">{text}</p>
+      </div>
+      <ChevronRight
+        aria-hidden="true"
+        className="shrink-0 text-white/60"
+        size={16}
+      />
+    </div>
+  );
+}
+
+export function ClaimCard({
+  verdict,
+  label,
+  before,
+  flagged,
+  after,
+}: {
+  verdict: Verdict;
+  label: string;
+  before: string;
+  flagged: string;
+  after: string;
+}) {
+  return (
+    <figure className="flex w-fit flex-col gap-2.5 rounded-card bg-glass px-[18px] py-3.5 shadow-float">
+      <figcaption className="flex items-center gap-2">
+        <img alt="" className="h-[17px] w-auto" src={symbolOnDark} />
+        <span className="font-display text-[13px] font-bold text-white">
+          falç
+        </span>
+        <VerdictChip label={label} onVideo verdict={verdict} />
+      </figcaption>
+      <blockquote className="text-lg font-bold text-white">
+        {before}{" "}
+        <mark
+          className={`rounded px-[5px] text-white ${verdictTones[verdict].highlight}`}
+        >
+          {flagged}
+        </mark>
+        {after.startsWith("»") ? after : ` ${after}`}
+      </blockquote>
+    </figure>
+  );
+}
+
+export function SourceRow({
+  icon: Icon,
+  source,
+  surface,
+}: {
+  icon: LucideIcon;
+  source: Source;
+  surface: "paper" | "white";
+}) {
+  return (
+    <li
+      className={`flex items-center gap-3 rounded-xl p-3.5 ${surface === "paper" ? "bg-paper" : "bg-white"}`}
+    >
+      <Icon aria-hidden="true" className="shrink-0 text-ampolla" size={18} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <p className="text-sm font-medium">{source.title}</p>
+        <p className="text-xs text-grey">{source.meta}</p>
+      </div>
+      <ChevronRight
+        aria-hidden="true"
+        className="shrink-0 text-grey"
+        size={16}
+      />
+    </li>
+  );
+}

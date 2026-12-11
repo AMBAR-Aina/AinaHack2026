@@ -5,3 +5,4 @@
 - Capture only with system picker consent. Never store frames or audio on the phone; never capture the microphone.
 - `LIVE_URL` defaults to the Vercel deployment; for a local API pass `LIVE_URL=ws://<mac>.local:8000/v1/live` to xcodebuild.
 - Build and verify with Xcode 27 on a physical iPhone running iOS 27.
+- Every merge to main that touches ios/ uploads to TestFlight via `make ios-testflight` (API key in ~/.appstoreconnect/private_keys).

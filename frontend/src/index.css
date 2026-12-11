@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../../Brand/tokens/tailwind.css";
 
 .app-shell {
   box-shadow: 0 1.5rem 6rem #4a38241a;

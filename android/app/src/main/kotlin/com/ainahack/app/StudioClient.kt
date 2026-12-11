@@ -27,17 +27,23 @@ object StudioClient {
     }
 
     // `fast` and `fast_gate` are what backend asks live screens to send (docs/MESSAGES.md).
-    fun checkText(text: String): FactCheck {
+    fun checkText(text: String, accessToken: String): FactCheck {
         val request = JSONObject().put("text", text).put("fast", true).put("fast_gate", true)
-        return parseFactCheck(post("$API_URL/fact-checks", request.toString().toRequestBody("application/json".toMediaType())))
+        val body = request.toString().toRequestBody("application/json".toMediaType())
+        return parseFactCheck(post("$API_URL/fact-checks", body, accessToken))
     }
 
-    private fun post(url: String, body: RequestBody): String =
-        client.newCall(Request.Builder().url(url).post(body).build()).execute().use { response ->
+    private fun post(url: String, body: RequestBody, accessToken: String? = null): String {
+        val request = Request.Builder().url(url).post(body)
+        if (accessToken != null) {
+            request.header("Authorization", "Bearer $accessToken")
+        }
+        return client.newCall(request.build()).execute().use { response ->
             val text = checkNotNull(response.body).string()
             check(response.isSuccessful) { "HTTP ${response.code}: $text" }
             text
         }
+    }
 
     private fun parseFactCheck(json: String): FactCheck {
         val claims = JSONObject(json).getJSONArray("claims")

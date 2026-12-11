@@ -35,4 +35,12 @@
     <string name="popup_verdict_green">Pots creure-t\'ho · Cert</string>
     <string name="popup_verdict_amber">Compte · Enganyós</string>
     <string name="popup_verdict_red">No t\'ho creguis · Fals</string>
+    <string name="sign_in_eyebrow">Benvingut a Falç</string>
+    <string name="sign_in_title">Entra.</string>
+    <string name="sign_in_hint">Fes servir el compte que vas crear a la web.</string>
+    <string name="email">Correu electrònic</string>
+    <string name="password">Contrasenya</string>
+    <string name="sign_in">Entra</string>
+    <string name="sign_out">Surt</string>
+    <string name="signed_in_as">Connectat com a %1$s</string>
 </resources>

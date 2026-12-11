@@ -143,8 +143,12 @@ class TranscriptionResponse(BaseModel):
     text: str
 
 
-class CredentialsRequest(BaseModel):
+class SignInRequest(BaseModel):
     email: Annotated[str, Field(pattern=r"^[^@\s]+@[^@\s]+$", max_length=320)]
+    password: Annotated[SecretStr, Field(min_length=1)]
+
+
+class SignUpRequest(SignInRequest):
     password: Annotated[SecretStr, Field(min_length=6)]
 
 
@@ -358,6 +362,18 @@ def get_signed_in_user(
     )
 
 
+def get_optional_user_id(
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))
+    ],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> str | None:
+    if credentials:
+        config = get_supabase_auth_config(settings)
+        return get_user(config, access_token=credentials.credentials).id
+    return None
+
+
 def make_store(config: SupabaseConfig, user_id: str | None) -> FactCheckStore:
     def store(
         input_text: str,
@@ -554,7 +570,7 @@ def get_news() -> NewsResponse:
 
 @app.post("/v1/auth/sign-up", status_code=204)
 def create_account(
-    request: CredentialsRequest,
+    request: SignUpRequest,
     config: Annotated[SupabaseAuthConfig, Depends(get_supabase_auth_config)],
 ) -> None:
     sign_up(config, email=request.email, password=request.password.get_secret_value())
@@ -562,7 +578,7 @@ def create_account(
 
 @app.post("/v1/auth/sign-in")
 def create_session(
-    request: CredentialsRequest,
+    request: SignInRequest,
     config: Annotated[SupabaseAuthConfig, Depends(get_supabase_auth_config)],
 ) -> AuthSession:
     return sign_in(config, email=request.email, password=request.password.get_secret_value())
@@ -610,7 +626,7 @@ def create_fact_check(
     request: FactCheckRequest,
     background_tasks: BackgroundTasks,
     settings: Annotated[Settings, Depends(get_settings)],
-    signed_in: Annotated[SignedInUser, Depends(get_signed_in_user)],
+    user_id: Annotated[str | None, Depends(get_optional_user_id)],
     config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
 ) -> FactCheck:
     now = datetime.now(UTC)
@@ -637,7 +653,7 @@ def create_fact_check(
             background_tasks.add_task(
                 save_fact_check_background,
                 config,
-                user_id=signed_in.user.id,
+                user_id=user_id,
                 input_text=request.text,
                 source_kind=SourceKind.TEXT,
                 fact_check=result,
@@ -648,7 +664,7 @@ def create_fact_check(
         request.text,
         SourceKind.TEXT,
         fact_checker,
-        make_store(config, signed_in.user.id),
+        make_store(config, user_id),
     )
 
 
@@ -673,7 +689,7 @@ def create_audio_fact_check(
     audio: UploadFile,
     settings: Annotated[Settings, Depends(get_settings)],
     options: Annotated[AudioCheckOptions, Depends()],
-    signed_in: Annotated[SignedInUser, Depends(get_signed_in_user)],
+    user_id: Annotated[str | None, Depends(get_optional_user_id)],
     config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
 ) -> FactCheck:
     recording = read_media(audio)
@@ -692,7 +708,7 @@ def create_audio_fact_check(
         recording,
         transcribe,
         fact_checker,
-        make_store(config, signed_in.user.id),
+        make_store(config, user_id),
     )
 
 

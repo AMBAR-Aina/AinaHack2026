@@ -11,6 +11,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
+import org.json.JSONObject
 import java.nio.ByteBuffer
 import kotlin.math.min
 
@@ -21,7 +22,7 @@ enum class LiveFrameKind(val code: Byte) {
 
 // One capture session's socket to /v1/live, per docs/LIVE_PROTOCOL.md.
 // Pre: connect() and close() are called on the main thread; send() from any thread.
-class LiveConnection(private val onDisplay: (Display) -> Unit) {
+class LiveConnection(private val accessToken: () -> String, private val onDisplay: (Display) -> Unit) {
     private val client = OkHttpClient()
     private val mainThread = Handler(Looper.getMainLooper())
     private val captureStartMilliseconds = SystemClock.elapsedRealtime()
@@ -32,12 +33,34 @@ class LiveConnection(private val onDisplay: (Display) -> Unit) {
     @Volatile
     private var socket: WebSocket? = null
 
+    // The token refresh can block on the network, which the main thread must not do.
     fun connect() {
-        val newSocket = client.newWebSocket(Request.Builder().url(LIVE_URL).build(), Listener())
-        // OkHttp sends in order, so hello goes out before any frame queued after this line.
-        newSocket.send(HELLO)
-        socket = newSocket
+        Thread {
+            runCatching { hello(accessToken()) }
+                .onSuccess { hello -> mainThread.post { open(hello) } }
+                .onFailure { error ->
+                    Log.w(TAG, "Could not get an access token for the live socket", error)
+                    mainThread.post { scheduleReconnect() }
+                }
+        }.start()
     }
+
+    private fun open(hello: String) {
+        if (isCapturing) {
+            val newSocket = client.newWebSocket(Request.Builder().url(LIVE_URL).build(), Listener())
+            // OkHttp sends in order, so hello goes out before any frame queued after this line.
+            newSocket.send(hello)
+            socket = newSocket
+        }
+    }
+
+    private fun hello(token: String): String =
+        JSONObject()
+            .put("type", "hello")
+            .put("protocol", 1)
+            .put("platform", "android")
+            .put("access_token", token)
+            .toString()
 
     // Frames sent while disconnected are dropped: the server starts a new session on reconnect.
     // A screenshot that would wait behind unsent data is dropped too: it would arrive stale,
@@ -76,10 +99,14 @@ class LiveConnection(private val onDisplay: (Display) -> Unit) {
         if (socket === closedSocket) {
             socket = null
             onDisplay(Display.Hidden)
-            if (isCapturing) {
-                mainThread.postDelayed(reconnect, reconnectDelaySeconds * 1_000)
-                reconnectDelaySeconds = min(reconnectDelaySeconds * 2, MAX_RECONNECT_DELAY_SECONDS)
-            }
+            scheduleReconnect()
+        }
+    }
+
+    private fun scheduleReconnect() {
+        if (isCapturing) {
+            mainThread.postDelayed(reconnect, reconnectDelaySeconds * 1_000)
+            reconnectDelaySeconds = min(reconnectDelaySeconds * 2, MAX_RECONNECT_DELAY_SECONDS)
         }
     }
 
@@ -108,7 +135,6 @@ class LiveConnection(private val onDisplay: (Display) -> Unit) {
     private companion object {
         const val TAG = "LiveConnection"
         const val LIVE_URL = "wss://ainahack2026.vercel.app/v1/live"
-        const val HELLO = """{"type":"hello","protocol":1,"platform":"android"}"""
         const val HEADER_BYTES = 9
 
         // About half a second of audio: more than this unsent means the network is falling behind.
