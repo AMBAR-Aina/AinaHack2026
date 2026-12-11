@@ -1,0 +1,94 @@
+{
+  "nav": {
+    "links": ["Com funciona", "Base de fets", "Escriptori", "Premsa"],
+    "cta": "Descarrega"
+  },
+  "hero": {
+    "headline": "És fals",
+    "headlineEndsWith": "falç question mark (logo/question-mark/falc-question-mark-bold.svg)",
+    "slogan": "Abans de creure-t'ho, passa-ho per la falç.",
+    "sub": "Falç escolta els reels i els vídeos mentre els mires i et diu, al moment i de forma contrastada, si el que diuen és cert.",
+    "primaryCta": "Prova Falç gratis",
+    "secondaryCta": "Com funciona",
+    "claimCards": [
+      { "verdict": "fals", "label": "FALS", "before": "«El", "flagged": "40%", "after": "dels catalans no parla català»", "rotationDeg": 2 },
+      { "verdict": "enganyos", "label": "ENGANYÓS", "before": "«El lloguer ha baixat", "flagged": "un 20%", "after": "»", "rotationDeg": -1.5 },
+      { "verdict": "cert", "label": "CERT", "before": "«El Barça té", "flagged": "5 Champions", "after": "»", "rotationDeg": -2.5 }
+    ]
+  },
+  "stats": [
+    { "value": "15 s", "label": "el que triga un reel a convèncer-te" },
+    { "value": "3 s", "label": "el que triga Falç a verificar-lo", "accent": true },
+    { "value": "2,4 M", "label": "fets a la base de fets" },
+    { "value": "100%", "label": "en català" }
+  ],
+  "howItWorks": {
+    "eyebrow": "COM FUNCIONA",
+    "title": "Tres passos, sense sortir del reel.",
+    "steps": [
+      { "number": "01", "title": "Escolta", "text": "Falç llegeix els subtítols i escolta l'àudio del reel que estàs mirant, en temps real.", "visual": "dot waveform on Ampolla" },
+      { "number": "02", "title": "Contrasta", "text": "Cada afirmació es compara amb la base de fets i amb el cercador de fonts verificades.", "visual": "two source rows" },
+      { "number": "03", "title": "Avisa", "text": "Si és fals o enganyós, t'ho diu sobre el mateix vídeo, amb la dada correcta i la font.", "visual": "verdict banner, fals" }
+    ]
+  },
+  "verdicts": {
+    "eyebrow": "UN SEMÀFOR, NO UN SERMÓ",
+    "title": "Vermell, groc o verd. I la dada correcta.",
+    "text": "Falç no et diu què pensar. Et diu què diuen les dades, d'on surten, i et deixa la font a un toc.",
+    "banners": [
+      { "verdict": "fals", "title": "No t'ho creguis · Fals", "text": "El 81% de la població entén i parla català." },
+      { "verdict": "enganyos", "title": "Compte · Enganyós", "text": "El lloguer ha baixat un 2%, no un 20%." },
+      { "verdict": "cert", "title": "Pots creure-t'ho · Cert", "text": "Ho confirmen 3 fonts independents." }
+    ]
+  },
+  "factBase": {
+    "eyebrow": "EL MOTOR",
+    "title": "Una base de fets i un cercador. Junts.",
+    "base": {
+      "title": "Base de fets",
+      "text": "Milions de dades oficials ja verificades: Idescat, INE, Eurostat, butlletins i informes públics.",
+      "sources": [
+        { "title": "Idescat", "meta": "Enquesta d'usos lingüístics 2023" },
+        { "title": "Incasòl", "meta": "Preus del lloguer · T3 2025" },
+        { "title": "Agència de Salut Pública", "meta": "Qualitat de l'aigua · 2025" }
+      ]
+    },
+    "search": {
+      "title": "Cercador de fets",
+      "text": "Quan la dada no hi és, Falç busca a mitjans i verificadors fiables, i et mostra d'on ve cada resposta.",
+      "placeholder": "«La crema solar no protegeix de res»",
+      "button": "Verifica",
+      "result": { "verdict": "fals", "meta": "4 fonts · 2 s", "text": "La crema solar redueix el risc de cremades i de càncer de pell. Ho confirmen l'OMS i l'Associació Espanyola contra el Càncer." }
+    }
+  },
+  "desktop": {
+    "eyebrow": "TAMBÉ A L'ORDINADOR",
+    "title": "Falç per a Mac i Windows."
+  },
+  "faq": {
+    "eyebrow": "PREGUNTES FREQÜENTS",
+    "title": "Tens dubtes? Normal.",
+    "text": "Dubtar és la idea. Si no trobes la resposta, escriu-nos a hola@falc.cat.",
+    "items": [
+      { "question": "Com sap Falç si una cosa és falsa?", "answer": "Compara cada afirmació amb la base de fets, que recull dades oficials ja verificades, i si cal amb el cercador de fonts fiables. Sempre et mostra d'on surt la resposta perquè la puguis comprovar tu.", "open": true },
+      { "question": "Funciona amb Instagram, TikTok i YouTube?", "answer": null },
+      { "question": "Falç escolta tot el que faig amb el mòbil?", "answer": null },
+      { "question": "És gratis?", "answer": null },
+      { "question": "Què passa si Falç s'equivoca?", "answer": null },
+      { "question": "Funciona amb vídeos en castellà o anglès?", "answer": null }
+    ]
+  },
+  "finalCta": {
+    "title": "Dubta. Després, passa-ho per la falç.",
+    "stores": ["App Store", "Google Play", "Mac i Windows"]
+  },
+  "footer": {
+    "tagline": "El verificador de reels en català.",
+    "columns": [
+      { "title": "Producte", "links": ["App", "Escriptori", "Base de fets", "Preus"] },
+      { "title": "Recursos", "links": ["Com verifiquem", "Metodologia", "Premsa", "Escoles"] },
+      { "title": "Falç", "links": ["Qui som", "Contacte", "Privadesa", "Termes"] }
+    ],
+    "copyright": "© 2026 Falç · Fet a Catalunya"
+  }
+}
