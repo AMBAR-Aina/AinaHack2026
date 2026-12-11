@@ -1,0 +1,21 @@
+frontend/src/SignIn.tsx
+  s_54a010059e4623::t_aa30f87fd70e62 69
+backend/src/app/api.py
+  s_54a010059e4623::t_aa30f87fd70e62 136,138-141,550,558
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "51b7278217704575dc62a9148275d2206707c09a",
+  "prompts": {},
+  "sessions": {
+    "s_54a010059e4623": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2cbcbcef-9132-4c42-a42f-c893f8acbf72",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Laia MP <laiamogasp@gmail.com>"
+    }
+  }
+}
