@@ -1,12 +1,10 @@
 <resources>
     <string name="app_name">AinaHack</string>
-    <string name="instagram_watcher_description">Runs in the background while Instagram is open.</string>
-    <string name="enable_service_hint">Enable the AinaHack accessibility service so the app can run while you use Instagram.</string>
+    <string name="verdict_overlay_description">Shows fact-check verdicts over the reel you are watching. Reads nothing on screen.</string>
+    <string name="enable_service_hint">Enable the AinaHack accessibility service so verdicts can appear over Instagram.</string>
     <string name="open_accessibility_settings">Open accessibility settings</string>
-    <string name="reel_popup_text">AinaHack sees this reel</string>
-    <string name="start_audio_capture">Start capturing reel audio</string>
-    <string name="audio_capture_channel">Reel audio capture</string>
-    <string name="audio_capture_notification">Capturing reel audio</string>
-    <string name="fact_check_no_claims">No claims to check</string>
-    <string name="fact_check_failed">Fact check failed</string>
+    <string name="start_live_capture">Start live fact-checking</string>
+    <string name="live_capture_channel">Live fact-checking</string>
+    <string name="live_capture_notification">Fact-checking what you watch</string>
+    <string name="popup_listening">Listening…</string>
 </resources>

@@ -1,9 +1,9 @@
 # Android: Kotlin, Gradle Kotlin DSL, AGP. One module `app`, package com.ainahack.app.
-Runs beside Instagram: detects reels, captures their audio, fact-checks it, shows the verdict over the reel.
-- InstagramWatcherService.kt: gets window events from every app, detects the reels viewer by view id, owns the popup.
-- ReelPopup.kt: TYPE_ACCESSIBILITY_OVERLAY window over a reel, coloured by the most severe verdict.
-- AudioCaptureService.kt: foreground MediaProjection service; ReelAudioRecorder saves 15 s WAV chunks while a reel is on screen.
-- FactCheckClient.kt: posts each chunk to the deployed backend's /v1/fact-checks/audio. ReelState.kt links both services.
+Talks to the server only through [the live protocol](../docs/LIVE_PROTOCOL.md): streams app audio and screenshots, renders the `display` state. No decisions on the phone.
+- LiveCaptureService.kt: foreground MediaProjection service; runs AudioStreamer (200 ms PCM) and ScreenshotSampler (400 px JPEG, 1/s).
+- LiveConnection.kt: the /v1/live WebSocket (OkHttp): hello, binary frames, display messages, reconnect with backoff.
+- VerdictOverlayService.kt: accessibility service that only hosts ReelPopup (TYPE_ACCESSIBILITY_OVERLAY); reads no screen content.
+- ReelPopup.kt: shows the last Display exactly; hides after 5 s without one. DisplayBridge.kt links the two services.
 - MainActivity.kt: opens accessibility settings and asks for microphone and screen capture consent.
-- Target: [the live protocol](../docs/LIVE_PROTOCOL.md) replaces reel detection on the phone and chunk POSTs; the popup renders the server's `display` state.
+- Never store frames or audio on the phone; never capture the microphone. Read docs/MESSAGES.md "For Android" first.
 - Versions only in gradle/libs.versions.toml. Build: `./gradlew assembleDebug` (needs JDK 17 and the Android SDK).

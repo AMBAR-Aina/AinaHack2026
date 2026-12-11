@@ -1,0 +1,102 @@
+package com.ainahack.app
+
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString.Companion.toByteString
+import java.nio.ByteBuffer
+import kotlin.math.min
+
+enum class LiveFrameKind(val code: Byte) {
+    AUDIO(0x01),
+    SCREENSHOT(0x02),
+}
+
+// One capture session's socket to /v1/live, per docs/LIVE_PROTOCOL.md.
+// Pre: connect() and close() are called on the main thread; send() from any thread.
+class LiveConnection(private val onDisplay: (Display) -> Unit) {
+    private val client = OkHttpClient()
+    private val mainThread = Handler(Looper.getMainLooper())
+    private val captureStartMilliseconds = SystemClock.elapsedRealtime()
+    private val reconnect = Runnable { connect() }
+    private var reconnectDelaySeconds = INITIAL_RECONNECT_DELAY_SECONDS
+    private var isCapturing = true
+
+    @Volatile
+    private var socket: WebSocket? = null
+
+    fun connect() {
+        val newSocket = client.newWebSocket(Request.Builder().url(LIVE_URL).build(), Listener())
+        // OkHttp sends in order, so hello goes out before any frame queued after this line.
+        newSocket.send(HELLO)
+        socket = newSocket
+    }
+
+    // Frames sent while disconnected are dropped: the server starts a new session on reconnect.
+    fun send(kind: LiveFrameKind, payload: ByteArray) {
+        val capturedAtMilliseconds = SystemClock.elapsedRealtime() - captureStartMilliseconds
+        val frame = ByteBuffer.allocate(HEADER_BYTES + payload.size)
+            .put(kind.code)
+            .putLong(capturedAtMilliseconds)
+            .put(payload)
+            .array()
+        socket?.send(frame.toByteString())
+    }
+
+    fun close() {
+        isCapturing = false
+        mainThread.removeCallbacks(reconnect)
+        socket?.close(NORMAL_CLOSURE_CODE, "Capture stopped")
+        socket = null
+        onDisplay(Display.Hidden)
+    }
+
+    private fun handleDisconnect(closedSocket: WebSocket) {
+        if (socket === closedSocket) {
+            socket = null
+            onDisplay(Display.Hidden)
+            if (isCapturing) {
+                mainThread.postDelayed(reconnect, reconnectDelaySeconds * 1_000)
+                reconnectDelaySeconds = min(reconnectDelaySeconds * 2, MAX_RECONNECT_DELAY_SECONDS)
+            }
+        }
+    }
+
+    private inner class Listener : WebSocketListener() {
+        override fun onOpen(webSocket: WebSocket, response: Response) {
+            Log.d(TAG, "Connected to $LIVE_URL")
+            mainThread.post { reconnectDelaySeconds = INITIAL_RECONNECT_DELAY_SECONDS }
+        }
+
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            onDisplay(Display.parse(text))
+        }
+
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            Log.w(TAG, "Server closed the live socket: $code $reason")
+            webSocket.close(NORMAL_CLOSURE_CODE, null)
+            mainThread.post { handleDisconnect(webSocket) }
+        }
+
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            Log.w(TAG, "Live socket failed", t)
+            mainThread.post { handleDisconnect(webSocket) }
+        }
+    }
+
+    private companion object {
+        const val TAG = "LiveConnection"
+        const val LIVE_URL = "wss://ainahack2026.vercel.app/v1/live"
+        const val HELLO = """{"type":"hello","protocol":1,"platform":"android"}"""
+        const val HEADER_BYTES = 9
+        const val NORMAL_CLOSURE_CODE = 1000
+        const val INITIAL_RECONNECT_DELAY_SECONDS = 1L
+        const val MAX_RECONNECT_DELAY_SECONDS = 10L
+    }
+}

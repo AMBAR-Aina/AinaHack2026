@@ -21,12 +21,12 @@
         </activity>
 
         <service
-            android:name=".AudioCaptureService"
+            android:name=".LiveCaptureService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
 
         <service
-            android:name=".InstagramWatcherService"
+            android:name=".VerdictOverlayService"
             android:exported="false"
             android:label="@string/app_name"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
@@ -35,7 +35,7 @@
             </intent-filter>
             <meta-data
                 android:name="android.accessibilityservice"
-                android:resource="@xml/instagram_watcher_service" />
+                android:resource="@xml/verdict_overlay_service" />
         </service>
     </application>
 </manifest>

@@ -6,6 +6,6 @@
     android:maxWidth="320dp"
     android:paddingHorizontal="16dp"
     android:paddingVertical="10dp"
-    android:text="@string/reel_popup_text"
+    android:text="@string/popup_listening"
     android:textColor="#FFFFFF"
     android:textSize="16sp" />
