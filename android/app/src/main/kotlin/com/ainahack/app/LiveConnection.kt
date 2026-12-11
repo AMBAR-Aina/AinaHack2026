@@ -24,14 +24,17 @@ enum class LiveFrameKind(
 
 // One capture session's socket to /v1/live, per docs/LIVE_PROTOCOL.md.
 // Pre: connect() and close() are called on the main thread; send() from any thread.
+// onDisplay and onError run on the main thread.
 class LiveConnection(
     private val accessToken: () -> String,
     private val onDisplay: (Display) -> Unit,
+    private val onError: (Throwable) -> Unit,
 ) {
     private val client = OkHttpClient()
     private val mainThread = Handler(Looper.getMainLooper())
     private val captureStartMilliseconds = SystemClock.elapsedRealtime()
     private val reconnect = Runnable { connect() }
+    private val hideAfterSilence = Runnable { onDisplay(Display.Hidden) }
     private var reconnectDelaySeconds = INITIAL_RECONNECT_DELAY_SECONDS
     private var isCapturing = true
 
@@ -45,7 +48,10 @@ class LiveConnection(
                 .onSuccess { hello -> mainThread.post { open(hello) } }
                 .onFailure { error ->
                     Log.w(TAG, "Could not get an access token for the live socket", error)
-                    mainThread.post { scheduleReconnect() }
+                    mainThread.post {
+                        if (isCapturing) onError(error)
+                        scheduleReconnect()
+                    }
                 }
         }.start()
     }
@@ -102,15 +108,24 @@ class LiveConnection(
     fun close() {
         isCapturing = false
         mainThread.removeCallbacks(reconnect)
+        mainThread.removeCallbacks(hideAfterSilence)
         socket?.close(NORMAL_CLOSURE_CODE, "Capture stopped")
         socket = null
-        onDisplay(Display.Hidden)
+    }
+
+    // The protocol says to show `hidden` when no display message arrives for 5 s.
+    private fun show(display: Display) {
+        mainThread.removeCallbacks(hideAfterSilence)
+        onDisplay(display)
+        if (display != Display.Hidden) {
+            mainThread.postDelayed(hideAfterSilence, SILENCE_TIMEOUT_MILLISECONDS)
+        }
     }
 
     private fun handleDisconnect(closedSocket: WebSocket) {
         if (socket === closedSocket) {
             socket = null
-            onDisplay(Display.Hidden)
+            show(Display.Hidden)
             scheduleReconnect()
         }
     }
@@ -135,7 +150,8 @@ class LiveConnection(
             webSocket: WebSocket,
             text: String,
         ) {
-            onDisplay(Display.parse(text))
+            val display = Display.parse(text)
+            mainThread.post { if (isCapturing) show(display) }
         }
 
         override fun onClosing(
@@ -154,7 +170,10 @@ class LiveConnection(
             response: Response?,
         ) {
             Log.w(TAG, "Live socket failed", t)
-            mainThread.post { handleDisconnect(webSocket) }
+            mainThread.post {
+                if (socket === webSocket) onError(t)
+                handleDisconnect(webSocket)
+            }
         }
     }
 
@@ -166,6 +185,7 @@ class LiveConnection(
         // About half a second of audio: more than this unsent means the network is falling behind.
         const val MAX_UNSENT_BYTES_BEFORE_SCREENSHOT = 16 * 1024L
         const val NORMAL_CLOSURE_CODE = 1000
+        const val SILENCE_TIMEOUT_MILLISECONDS = 5_000L
         const val INITIAL_RECONNECT_DELAY_SECONDS = 1L
         const val MAX_RECONNECT_DELAY_SECONDS = 10L
     }

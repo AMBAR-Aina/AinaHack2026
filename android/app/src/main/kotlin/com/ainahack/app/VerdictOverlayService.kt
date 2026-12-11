@@ -2,8 +2,6 @@ package com.ainahack.app
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
-import android.os.Handler
-import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 
 // Only hosts the popup: a TYPE_ACCESSIBILITY_OVERLAY window needs an accessibility service's token.
@@ -11,12 +9,12 @@ import android.view.accessibility.AccessibilityEvent
 class VerdictOverlayService : AccessibilityService() {
     override fun onServiceConnected() {
         val popup = ReelPopup(this)
-        val mainThread = Handler(Looper.getMainLooper())
-        DisplayBridge.show = { display -> mainThread.post { popup.render(display) } }
+        DisplayBridge.showOnOverlay = popup::render
+        popup.render(DisplayBridge.state.display)
     }
 
     override fun onUnbind(intent: Intent): Boolean {
-        DisplayBridge.show = {}
+        DisplayBridge.showOnOverlay = {}
         return super.onUnbind(intent)
     }
 

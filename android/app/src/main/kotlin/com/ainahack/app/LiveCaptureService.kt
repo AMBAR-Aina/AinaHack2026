@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -35,7 +36,10 @@ class LiveCaptureService : Service() {
         flags: Int,
         startId: Int,
     ): Int {
-        startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        val channel = NotificationChannel(CHANNEL_ID, getString(R.string.live_capture_channel), NotificationManager.IMPORTANCE_LOW)
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        startForeground(NOTIFICATION_ID, notification(Display.Hidden), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        DisplayBridge.publish(LiveState(isCapturing = true, display = Display.Hidden, errorMessage = ""))
         @Suppress("DEPRECATION")
         val projectionData: Intent = intent.getParcelableExtra(EXTRA_PROJECTION_DATA)!!
         mediaProjection =
@@ -49,7 +53,14 @@ class LiveCaptureService : Service() {
             },
             Handler(Looper.getMainLooper()),
         )
-        connection = LiveConnection({ SessionStore.freshAccessToken(this) }) { display -> DisplayBridge.show(display) }
+        connection =
+            LiveConnection(
+                accessToken = { SessionStore.freshAccessToken(this) },
+                onDisplay = ::show,
+                onError = { error ->
+                    DisplayBridge.publish(DisplayBridge.state.copy(errorMessage = error.message ?: error.javaClass.simpleName))
+                },
+            )
         connection.connect()
         val captureConfiguration =
             AudioPlaybackCaptureConfiguration
@@ -81,17 +92,36 @@ class LiveCaptureService : Service() {
         audioStreamer.finish()
         connection.close()
         mediaProjection.stop()
+        DisplayBridge.publish(DisplayBridge.state.copy(isCapturing = false, display = Display.Hidden))
         super.onDestroy()
     }
 
-    private fun notification(): Notification {
-        val channel = NotificationChannel(CHANNEL_ID, getString(R.string.live_capture_channel), NotificationManager.IMPORTANCE_LOW)
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        return Notification
-            .Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.presence_audio_online)
-            .setContentTitle(getString(R.string.live_capture_notification))
-            .build()
+    private fun show(display: Display) {
+        DisplayBridge.publish(DisplayBridge.state.copy(display = display))
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(display))
+    }
+
+    private fun notification(display: Display): Notification {
+        val openApp = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val builder =
+            Notification
+                .Builder(this, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.presence_audio_online)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setContentIntent(openApp)
+        when (display) {
+            Display.Hidden -> builder.setContentTitle(getString(R.string.live_capture_notification))
+            Display.Listening -> builder.setContentTitle(getString(R.string.popup_listening))
+            is Display.Checked ->
+                builder
+                    .setContentTitle(getString(display.verdict.bannerTitleId))
+                    .setContentText(display.claim)
+                    .setStyle(Notification.BigTextStyle().bigText("${display.claim}\n${display.reason}"))
+                    .setColor(getColor(display.verdict.videoColorId))
+        }
+        return builder.build()
     }
 
     companion object {

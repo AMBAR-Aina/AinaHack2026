@@ -124,49 +124,131 @@
             android:layout_height="0dp"
             android:layout_weight="1" />
 
-        <LinearLayout
+        <ScrollView
             android:id="@+id/live_panel"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
-            android:orientation="vertical"
-            android:padding="20dp">
+            android:layout_weight="1">
 
-            <TextView
-                style="@style/Eyebrow"
-                android:layout_marginTop="8dp"
-                android:text="@string/live_eyebrow" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="20dp">
 
-            <TextView
-                style="@style/ScreenTitle"
-                android:text="@string/live_title" />
+                <TextView
+                    style="@style/Eyebrow"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/live_eyebrow" />
 
-            <TextView
-                style="@style/Body"
-                android:text="@string/enable_service_hint" />
+                <TextView
+                    style="@style/ScreenTitle"
+                    android:text="@string/live_title" />
 
-            <Button
-                android:id="@+id/open_accessibility_settings"
-                style="@style/SecondaryButton"
-                android:layout_marginTop="24dp"
-                android:text="@string/open_accessibility_settings" />
+                <TextView
+                    style="@style/Body"
+                    android:text="@string/enable_service_hint" />
 
-            <Button
-                android:id="@+id/start_live_capture"
-                style="@style/PrimaryButton"
-                android:layout_marginTop="10dp"
-                android:text="@string/start_live_capture" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:background="@drawable/live_preview_background"
+                    android:minHeight="120dp"
+                    android:orientation="vertical"
+                    android:padding="16dp">
 
-            <TextView
-                android:id="@+id/signed_in_as"
-                style="@style/Body"
-                android:layout_marginTop="24dp" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
-            <Button
-                android:id="@+id/sign_out"
-                style="@style/SecondaryButton"
-                android:layout_marginTop="8dp"
-                android:text="@string/sign_out" />
-        </LinearLayout>
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/brand_name"
+                            android:textColor="@color/white"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/live_status"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:alpha="0.7"
+                            android:text="@string/live_idle"
+                            android:textColor="@color/white"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/live_verdict"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/live_verdict_title"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/live_claim"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:textColor="@color/white"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/live_reason"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:alpha="0.85"
+                            android:textColor="@color/white"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/open_accessibility_settings"
+                    style="@style/SecondaryButton"
+                    android:layout_marginTop="24dp"
+                    android:text="@string/open_accessibility_settings" />
+
+                <Button
+                    android:id="@+id/start_live_capture"
+                    style="@style/PrimaryButton"
+                    android:layout_marginTop="10dp"
+                    android:text="@string/start_live_capture" />
+
+                <TextView
+                    android:id="@+id/live_error"
+                    style="@style/Body"
+                    android:layout_marginTop="16dp"
+                    android:textColor="@color/fusta_dark"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/signed_in_as"
+                    style="@style/Body"
+                    android:layout_marginTop="24dp" />
+
+                <Button
+                    android:id="@+id/sign_out"
+                    style="@style/SecondaryButton"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/sign_out" />
+            </LinearLayout>
+        </ScrollView>
     </LinearLayout>
 </LinearLayout>

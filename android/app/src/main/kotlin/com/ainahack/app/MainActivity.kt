@@ -4,7 +4,9 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
@@ -27,7 +29,11 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
         findViewById<Button>(R.id.start_live_capture).setOnClickListener {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), LIVE_RECORD_AUDIO_REQUEST_CODE)
+            if (DisplayBridge.state.isCapturing) {
+                stopService(Intent(this, LiveCaptureService::class.java))
+            } else {
+                requestPermissions(livePermissions(), LIVE_RECORD_AUDIO_REQUEST_CODE)
+            }
         }
         studio =
             StudioPanel(this, findViewById(R.id.studio_panel)) {
@@ -39,6 +45,17 @@ class MainActivity : Activity() {
         liveTab.setOnClickListener { showTab(isStudio = false) }
         showTab(isStudio = true)
         showSessionState()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        DisplayBridge.showInApp = ::showLiveState
+        showLiveState(DisplayBridge.state)
+    }
+
+    override fun onPause() {
+        DisplayBridge.showInApp = {}
+        super.onPause()
     }
 
     override fun onDestroy() {
@@ -70,6 +87,37 @@ class MainActivity : Activity() {
         if (resultCode == RESULT_OK && data != null) {
             startForegroundService(LiveCaptureService.startIntent(this, resultCode, data))
         }
+    }
+
+    private fun livePermissions(): Array<String> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            arrayOf(Manifest.permission.RECORD_AUDIO)
+        }
+
+    private fun showLiveState(state: LiveState) {
+        val display = state.display
+        val startButton = findViewById<Button>(R.id.start_live_capture)
+        startButton.setText(if (state.isCapturing) R.string.stop_live_capture else R.string.start_live_capture)
+        startButton.backgroundTintList = if (state.isCapturing) ColorStateList.valueOf(getColor(R.color.ink)) else null
+        findViewById<TextView>(R.id.live_status).text =
+            when {
+                !state.isCapturing -> getString(R.string.live_idle)
+                display is Display.Checked -> getString(display.verdict.labelId).uppercase()
+                else -> getString(R.string.live_listening)
+            }
+        findViewById<View>(R.id.live_verdict).visibility = if (display is Display.Checked) View.VISIBLE else View.GONE
+        if (display is Display.Checked) {
+            val title = findViewById<TextView>(R.id.live_verdict_title)
+            title.setText(display.verdict.bannerTitleId)
+            title.setTextColor(getColor(display.verdict.videoColorId))
+            findViewById<TextView>(R.id.live_claim).text = display.claim
+            findViewById<TextView>(R.id.live_reason).text = display.reason
+        }
+        val error = findViewById<TextView>(R.id.live_error)
+        error.text = state.errorMessage
+        error.visibility = if (state.errorMessage.isEmpty()) View.GONE else View.VISIBLE
     }
 
     private fun signIn() {
