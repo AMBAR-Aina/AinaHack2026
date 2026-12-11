@@ -16,9 +16,22 @@ final class LiveActivityPresenter {
     }
 
     func update(_ state: DisplayState) async {
-        guard let activity, state != currentState else { return }
-        currentState = state
-        await activity.update(ActivityContent(state: state, staleDate: nil))
+        if let activity, state != currentState {
+            currentState = state
+            let content = ActivityContent(state: state, staleDate: nil)
+            if case .verdict(let verdict, let reason, _) = state, state.interruptsViewer {
+                await activity.update(
+                    content,
+                    alertConfiguration: AlertConfiguration(
+                        title: LocalizedStringResource(stringLiteral: verdict.label),
+                        body: LocalizedStringResource(stringLiteral: reason),
+                        sound: .default
+                    )
+                )
+            } else {
+                await activity.update(content)
+            }
+        }
     }
 
     func stop() async {

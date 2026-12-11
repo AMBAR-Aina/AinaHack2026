@@ -1,0 +1,61 @@
+import SwiftUI
+
+struct LiveView: View {
+    @ObservedObject var auth: AuthModel
+    @ObservedObject var mode: FactCheckMode
+    @State private var isPulsing = false
+
+    var body: some View {
+        VStack(spacing: 56) {
+            ZStack {
+                if mode.isOn {
+                    ForEach(0..<2) { ring in
+                        Circle()
+                            .fill(Brand.ampollaAccent)
+                            .scaleEffect(isPulsing ? 1.7 : 1)
+                            .opacity(isPulsing ? 0 : 0.45)
+                            .animation(
+                                .easeOut(duration: 2.4).repeatForever(autoreverses: false).delay(Double(ring) * 1.2),
+                                value: isPulsing
+                            )
+                    }
+                }
+                Button {
+                    mode.toggle { [auth] in try await auth.validAccessToken() }
+                } label: {
+                    Image(mode.isOn ? "SymbolOnDark" : "SymbolOnLight")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(height: 96)
+                        .frame(width: 208, height: 208)
+                        .background(mode.isOn ? Brand.ampolla : .white, in: Circle())
+                        .overlay(Circle().strokeBorder(mode.isOn ? Brand.ampolla : Brand.line))
+                        .shadow(color: (mode.isOn ? Brand.ampolla : Brand.ink).opacity(0.15), radius: 16, y: 8)
+                }
+                .buttonStyle(.plain)
+                .disabled(mode.isStopping)
+                .accessibilityLabel(mode.isOn ? "Atura" : "Comença")
+                .accessibilityIdentifier("live_toggle")
+            }
+            .frame(width: 208, height: 208)
+            .onChange(of: mode.isOn, initial: true) { _, isOn in isPulsing = isOn }
+            VStack(spacing: 12) {
+                if mode.isOn {
+                    LiveIndicator(state: mode.display)
+                        .frame(width: 44, height: 44)
+                        .background(.black.opacity(0.82), in: Circle())
+                }
+                if !mode.message.isEmpty {
+                    Text(mode.message)
+                        .font(.footnote)
+                        .foregroundStyle(Brand.grey)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .frame(height: 64, alignment: .top)
+        }
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Brand.paper.ignoresSafeArea())
+    }
+}

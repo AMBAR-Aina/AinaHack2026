@@ -3,8 +3,8 @@
 ## Layout
 - `App/` captures and streams; `Widget/` presents the Live Activity; `Shared/` contains its
   attributes.
-- Studio (DraftRecorder, StudioClient, StudioView) records draft phrases, transcribes them at
-  pauses and fact-checks each one.
+- APIClient owns every HTTP call; AuthModel keeps the session in the Keychain. Tabs: LiveView,
+  StudioView (typed or recorded draft), HistoryView (GET /v1/fact-checks).
 
 ## Rules
 - Talk to the server only through docs/LIVE_PROTOCOL.md: stream app audio and screenshots, render
