@@ -18,17 +18,38 @@ import dotWaveformUrl from "../../Brand/graphics/svg/falc-dot-waveform.svg";
 import {
   createAudioFactCheck,
   createFactCheck,
+  createTranscription,
   type EngineKind,
   type FactCheck,
   fetchLiveNews,
   fetchRecentFactChecks,
   type StoredFactCheck,
+  type SttKind,
 } from "./api";
 import { PageHeader } from "./PageHeader";
-import { VerdictChip } from "./Verdict";
+import { type Verdict, VerdictChip } from "./Verdict";
 
 type StudioInput = { text: string } | { media: Blob };
-type RecordingStatus = "idle" | "requesting" | "recording" | "stopping";
+type RecordingStatus = "idle" | "requesting" | "recording";
+type Claim = FactCheck["claims"][number];
+type Phrase =
+  | { id: number; state: "transcribing" }
+  | { id: number; state: "untranscribed" }
+  | { id: number; state: "checking"; text: string }
+  | { id: number; state: "unchecked"; text: string }
+  | { id: number; state: "checked"; text: string; claims: Claim[] };
+
+const readIntervalMilliseconds = 100;
+const speechMinRms = 0.01;
+const speechToNoiseRatio = 2.5;
+const noiseFloorWindowReads = 30;
+const minPhraseSpeechSeconds = 2;
+const minSpeechSeconds = 0.3;
+const pauseSeconds = 0.7;
+const maxPhraseSeconds = 12;
+const verdictSeverity: Verdict[] = ["green", "amber", "red"];
+const phraseClassName =
+  "rounded-[10px] bg-paper px-3 py-2 text-[15px]/[22px] data-[verdict]:bg-(--verdict)/12";
 
 const engineLabel: Record<EngineKind, string> = {
   openai: "OpenAI + 3Cat RSS",
@@ -73,7 +94,7 @@ function SourceRowContent({
   );
 }
 
-function ClaimCard({ claim }: { claim: FactCheck["claims"][number] }) {
+function ClaimCard({ claim }: { claim: Claim }) {
   return (
     <details className="group card" open>
       <summary className="flex list-none items-start gap-4 p-5 [&::-webkit-details-marker]:hidden">
@@ -128,6 +149,93 @@ function ClaimCard({ claim }: { claim: FactCheck["claims"][number] }) {
   );
 }
 
+function ClaimsSection({ claims }: { claims: Claim[] }) {
+  return (
+    <section aria-labelledby="claims-heading" className="space-y-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2
+          className="font-display text-[22px]/[26px] font-bold tracking-[-0.5px]"
+          id="claims-heading"
+        >
+          Afirmacions
+        </h2>
+        <span className="text-sm text-grey">{claims.length} trobades</span>
+      </div>
+      {claims.length === 0 && (
+        <p className="card p-5 text-[15px] text-grey">
+          No s'han trobat afirmacions verificables.
+        </p>
+      )}
+      {claims.map((claim) => (
+        <ClaimCard claim={claim} key={claim.text} />
+      ))}
+    </section>
+  );
+}
+
+function mostSevereVerdict(claims: Claim[]): Verdict | undefined {
+  return claims
+    .map((claim) => claim.verdict)
+    .sort((a, b) => verdictSeverity.indexOf(b) - verdictSeverity.indexOf(a))[0];
+}
+
+function TranscriptPhrase({ phrase }: { phrase: Phrase }) {
+  switch (phrase.state) {
+    case "transcribing":
+      return (
+        <li className={`${phraseClassName} text-grey`} data-verdict="checking">
+          Transcrivint…
+        </li>
+      );
+    case "untranscribed":
+      return (
+        <li className={`${phraseClassName} text-grey`} data-verdict="red">
+          No s'ha pogut transcriure aquest fragment.
+        </li>
+      );
+    case "checking":
+      return (
+        <li className={phraseClassName} data-verdict="checking">
+          {phrase.text}
+        </li>
+      );
+    case "unchecked":
+      return <li className={`${phraseClassName} text-grey`}>{phrase.text}</li>;
+    case "checked":
+      return (
+        <li
+          className={phraseClassName}
+          data-verdict={mostSevereVerdict(phrase.claims)}
+        >
+          {phrase.text}
+        </li>
+      );
+  }
+}
+
+function TranscriptCard({ phrases }: { phrases: Phrase[] }) {
+  return (
+    <section
+      aria-labelledby="transcript-heading"
+      className="card space-y-3 p-5"
+    >
+      <div className="space-y-1">
+        <h2 className="label" id="transcript-heading">
+          El que has dit
+        </h2>
+        <p className="text-xs text-grey">
+          Cada frase es pinta amb el veredicte de la seva afirmació més greu.
+        </p>
+      </div>
+      <ol className="space-y-2">
+        {phrases.map((phrase) => (
+          <TranscriptPhrase key={phrase.id} phrase={phrase} />
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 function HistoryItem({
   check,
   onSelect,
@@ -168,72 +276,113 @@ function HistoryItem({
   );
 }
 
-function useRecording(submit: (input: StudioInput) => void) {
+function startPhraseRecorder(
+  stream: MediaStream,
+  onPhrase: (audio: Blob) => void,
+): (hasSpeech: boolean) => void {
+  const recorder = new MediaRecorder(stream);
+  const chunks: Blob[] = [];
+  recorder.ondataavailable = (event) => chunks.push(event.data);
+  recorder.start();
+  return (hasSpeech) => {
+    if (hasSpeech) {
+      recorder.onstop = () =>
+        onPhrase(new Blob(chunks, { type: recorder.mimeType }));
+    }
+    recorder.stop();
+  };
+}
+
+function recordPhrases(
+  stream: MediaStream,
+  onPhrase: (audio: Blob) => void,
+): (keepLastPhrase: boolean) => void {
+  const context = new AudioContext();
+  const analyser = context.createAnalyser();
+  context.createMediaStreamSource(stream).connect(analyser);
+  const samples = new Float32Array(analyser.fftSize);
+  const recentRms: number[] = [];
+  const readSeconds = readIntervalMilliseconds / 1000;
+  let stopPhrase = startPhraseRecorder(stream, onPhrase);
+  let phraseSeconds = 0;
+  let speechSeconds = 0;
+  let trailingSilenceSeconds = 0;
+  const timer = window.setInterval(() => {
+    analyser.getFloatTimeDomainData(samples);
+    const rms = Math.sqrt(
+      samples.reduce((sum, sample) => sum + sample * sample, 0) /
+        samples.length,
+    );
+    recentRms.push(rms);
+    if (recentRms.length > noiseFloorWindowReads) recentRms.shift();
+    phraseSeconds += readSeconds;
+    if (
+      rms >= Math.max(speechMinRms, Math.min(...recentRms) * speechToNoiseRatio)
+    ) {
+      speechSeconds += readSeconds;
+      trailingSilenceSeconds = 0;
+    } else {
+      trailingSilenceSeconds += readSeconds;
+    }
+    const isPhraseOver =
+      speechSeconds >= minPhraseSpeechSeconds &&
+      trailingSilenceSeconds >= pauseSeconds;
+    if (isPhraseOver || phraseSeconds >= maxPhraseSeconds) {
+      stopPhrase(speechSeconds >= minSpeechSeconds);
+      stopPhrase = startPhraseRecorder(stream, onPhrase);
+      phraseSeconds = 0;
+      speechSeconds = 0;
+      trailingSilenceSeconds = 0;
+    }
+  }, readIntervalMilliseconds);
+  return (keepLastPhrase) => {
+    window.clearInterval(timer);
+    stopPhrase(keepLastPhrase && speechSeconds >= minSpeechSeconds);
+    stopMicrophone(stream);
+    void context.close();
+  };
+}
+
+function useLiveRecording(onPhrase: (audio: Blob) => void) {
   const [status, setStatus] = useState<RecordingStatus>("idle");
   const [error, setError] = useState("");
-  const recorder = useRef<MediaRecorder | null>(null);
-  const microphone = useRef<MediaStream | null>(null);
   const request = useRef<AbortController | null>(null);
+  const stopPhrases = useRef<((keepLastPhrase: boolean) => void) | null>(null);
 
   useEffect(() => {
     return () => {
       request.current?.abort();
-      if (microphone.current) stopMicrophone(microphone.current);
+      stopPhrases.current?.(false);
     };
   }, []);
 
-  async function startRecording() {
+  function startRecording() {
     const recordingRequest = new AbortController();
     request.current = recordingRequest;
     setError("");
     setStatus("requesting");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (recordingRequest.signal.aborted) {
-        stopMicrophone(stream);
-        return;
-      }
-      microphone.current = stream;
-      const activeRecorder = new MediaRecorder(stream);
-      recorder.current = activeRecorder;
-      const chunks: Blob[] = [];
-      activeRecorder.ondataavailable = (event) => chunks.push(event.data);
-      activeRecorder.onerror = () => {
-        if (!recordingRequest.signal.aborted) {
-          recordingRequest.abort();
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(
+      (stream) => {
+        if (recordingRequest.signal.aborted) {
           stopMicrophone(stream);
-          setStatus("idle");
-          setError("No s'ha pogut enregistrar l'àudio.");
+        } else {
+          stopPhrases.current = recordPhrases(stream, onPhrase);
+          setStatus("recording");
         }
-      };
-      activeRecorder.onstop = () => {
-        stopMicrophone(stream);
+      },
+      () => {
         if (!recordingRequest.signal.aborted) {
-          recorder.current = null;
-          microphone.current = null;
           setStatus("idle");
-          const audio = new Blob(chunks, { type: activeRecorder.mimeType });
-          if (audio.size > 0) {
-            submit({ media: audio });
-          } else {
-            setError("No s'ha enregistrat cap àudio.");
-          }
+          setError("No s'ha pogut accedir al micròfon.");
         }
-      };
-      activeRecorder.start();
-      setStatus("recording");
-    } catch {
-      if (microphone.current) stopMicrophone(microphone.current);
-      if (!recordingRequest.signal.aborted) {
-        setStatus("idle");
-        setError("No s'ha pogut accedir al micròfon.");
-      }
-    }
+      },
+    );
   }
 
   function stopRecording() {
-    setStatus("stopping");
-    recorder.current?.stop();
+    stopPhrases.current?.(true);
+    stopPhrases.current = null;
+    setStatus("idle");
   }
 
   return { error, status, startRecording, stopRecording };
@@ -248,8 +397,11 @@ export function Studio({
 }) {
   const [script, setScript] = useState("");
   const [engine, setEngine] = useState<EngineKind>("openai");
+  const [phrases, setPhrases] = useState<Phrase[]>([]);
+  const nextPhraseId = useRef(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const queryClient = useQueryClient();
+  const stt: SttKind = engine === "bsc" ? "bsc-ca" : "elevenlabs";
 
   const newsQuery = useQuery({
     queryKey: ["live-news"],
@@ -267,16 +419,66 @@ export function Studio({
     mutationFn: (input: StudioInput) =>
       "text" in input
         ? createFactCheck(input.text, accessToken, { engine })
-        : createAudioFactCheck(input.media, accessToken, {
-            engine,
-            stt: engine === "bsc" ? "bsc-ca" : "elevenlabs",
-          }),
+        : createAudioFactCheck(input.media, accessToken, { engine, stt }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["fact-checks"] });
     },
   });
 
-  const recording = useRecording(factCheck.mutate);
+  const transcription = useMutation({
+    mutationFn: (audio: Blob) => createTranscription(audio, stt),
+  });
+
+  const phraseCheck = useMutation({
+    mutationFn: (text: string) =>
+      createFactCheck(text, accessToken, { engine }),
+  });
+
+  function updatePhrase(phrase: Phrase) {
+    setPhrases((current) =>
+      current.map((existing) =>
+        existing.id === phrase.id ? phrase : existing,
+      ),
+    );
+  }
+
+  function checkPhrase(id: number, text: string) {
+    updatePhrase({ id, state: "checking", text });
+    phraseCheck.mutateAsync(text).then(
+      (result) =>
+        updatePhrase({ id, state: "checked", text, claims: result.claims }),
+      () => updatePhrase({ id, state: "unchecked", text }),
+    );
+  }
+
+  function addPhrase(audio: Blob) {
+    const id = nextPhraseId.current++;
+    setPhrases((current) => [...current, { id, state: "transcribing" }]);
+    transcription.mutateAsync(audio).then(
+      (transcript) => {
+        const text = transcript.trim();
+        if (text) {
+          checkPhrase(id, text);
+        } else {
+          setPhrases((current) => current.filter((phrase) => phrase.id !== id));
+        }
+      },
+      () => updatePhrase({ id, state: "untranscribed" }),
+    );
+  }
+
+  function checkInput(input: StudioInput) {
+    setPhrases([]);
+    factCheck.mutate(input);
+  }
+
+  const recording = useLiveRecording(addPhrase);
+  const isLivePending = phrases.some(
+    (phrase) => phrase.state === "transcribing" || phrase.state === "checking",
+  );
+  const liveClaims = phrases.flatMap((phrase) =>
+    phrase.state === "checked" ? phrase.claims : [],
+  );
 
   return (
     <section aria-labelledby="studio-heading" className="space-y-10">
@@ -306,7 +508,7 @@ export function Studio({
             className="card-large space-y-4 p-5 sm:p-6"
             onSubmit={(event) => {
               event.preventDefault();
-              factCheck.mutate({ text: script });
+              checkInput({ text: script });
             }}
           >
             <label className="label block text-grey" htmlFor="script">
@@ -342,13 +544,17 @@ export function Studio({
                 disabled={
                   factCheck.isPending ||
                   recording.status === "requesting" ||
-                  recording.status === "stopping"
+                  (recording.status === "idle" && isLivePending)
                 }
-                onClick={
-                  recording.status === "recording"
-                    ? recording.stopRecording
-                    : recording.startRecording
-                }
+                onClick={() => {
+                  if (recording.status === "recording") {
+                    recording.stopRecording();
+                  } else {
+                    factCheck.reset();
+                    setPhrases([]);
+                    recording.startRecording();
+                  }
+                }}
                 type="button"
               >
                 {recording.status === "recording" ? (
@@ -378,7 +584,7 @@ export function Studio({
                 onChange={(event) => {
                   const file = event.target.files?.[0];
                   if (file) {
-                    factCheck.mutate({ media: file });
+                    checkInput({ media: file });
                     event.target.value = "";
                   }
                 }}
@@ -424,7 +630,12 @@ export function Studio({
                   aria-hidden="true"
                   className="pixel-pulse size-2.5 rounded-full bg-fusta"
                 />
-                Enregistrant…
+                Enregistrant… cada frase apareix quan fas una pausa
+              </p>
+            )}
+            {recording.status === "idle" && isLivePending && (
+              <p className="text-sm text-grey">
+                Acabant de verificar les últimes frases…
               </p>
             )}
             {recording.error && (
@@ -467,29 +678,13 @@ export function Studio({
                 No s'ha pogut completar la verificació. Torna-ho a provar.
               </p>
             )}
-            {factCheck.data && (
-              <section aria-labelledby="claims-heading" className="space-y-4">
-                <div className="flex items-baseline justify-between gap-3">
-                  <h2
-                    className="font-display text-[22px]/[26px] font-bold tracking-[-0.5px]"
-                    id="claims-heading"
-                  >
-                    Afirmacions
-                  </h2>
-                  <span className="text-sm text-grey">
-                    {factCheck.data.claims.length} trobades
-                  </span>
-                </div>
-                {factCheck.data.claims.length === 0 && (
-                  <p className="card p-5 text-[15px] text-grey">
-                    No s'han trobat afirmacions verificables.
-                  </p>
-                )}
-                {factCheck.data.claims.map((claim) => (
-                  <ClaimCard claim={claim} key={claim.text} />
-                ))}
-              </section>
-            )}
+            {phrases.length > 0 && <TranscriptCard phrases={phrases} />}
+            {phrases.length > 0 &&
+              (liveClaims.length > 0 ||
+                (recording.status === "idle" && !isLivePending)) && (
+                <ClaimsSection claims={liveClaims} />
+              )}
+            {factCheck.data && <ClaimsSection claims={factCheck.data.claims} />}
           </div>
         </div>
 
