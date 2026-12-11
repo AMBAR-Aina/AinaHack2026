@@ -6,36 +6,49 @@
     <title>Falç</title>
     <style>
       body {
-        width: 280px;
+        width: 292px;
         margin: 0;
         padding: 16px;
         background: #f6f5f1;
         color: #141414;
         font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       }
-      .head {
+      .fals-head {
         display: flex;
         align-items: center;
         gap: 10px;
         margin-bottom: 12px;
       }
-      .head img {
+      .fals-head img {
         width: 34px;
         height: 34px;
         border-radius: 8px;
       }
-      .title {
+      .fals-title-row {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+      }
+      .fals-title {
         font-size: 17px;
         font-weight: 800;
         letter-spacing: -0.02em;
         margin: 0;
       }
-      .tagline {
+      .fals-version {
+        font-size: 10.5px;
+        font-weight: 700;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: #d3e2d8;
+        color: #173f33;
+      }
+      .fals-tagline {
         font-size: 11.5px;
         color: #6b6a66;
         margin: 2px 0 0;
       }
-      .card {
+      .fals-card {
         background: #efeee9;
         border: 1px solid #e2e0da;
         border-radius: 12px;
@@ -44,7 +57,7 @@
         flex-direction: column;
         gap: 12px;
       }
-      .row {
+      .fals-row {
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -52,7 +65,7 @@
         font-size: 13px;
         font-weight: 600;
       }
-      select {
+      .fals-select {
         width: 100%;
         margin-top: 6px;
         padding: 7px 8px;
@@ -62,47 +75,86 @@
         color: #141414;
         font-size: 12.5px;
       }
-      .btn {
-        display: block;
+      .fals-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
         margin-top: 12px;
+      }
+      .fals-btn {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
         padding: 9px 12px;
+        border: none;
         border-radius: 10px;
         background: #173f33;
         color: #f6f5f1;
         text-align: center;
         text-decoration: none;
+        font-family: inherit;
         font-size: 13px;
         font-weight: 700;
+        cursor: pointer;
+        transition: background 120ms ease;
       }
-      .btn:hover {
+      .fals-btn:hover {
         background: #2f6b55;
+      }
+      .fals-btn-secondary {
+        background: #ffffff;
+        color: #141414;
+        border: 1px solid #e2e0da;
+      }
+      .fals-btn-secondary:hover {
+        background: #efeee9;
+      }
+      .fals-feedback {
+        min-height: 16px;
+        margin: 6px 0 0;
+        font-size: 11.5px;
+        font-weight: 600;
+        text-align: center;
+        color: #2e9e6e;
+      }
+      .fals-feedback-error {
+        color: #e5484d;
       }
     </style>
   </head>
   <body>
-    <div class="head">
+    <div class="fals-head">
       <img src="icons/icon-48.png" alt="Falç" />
       <div>
-        <h1 class="title">Falç</h1>
-        <p class="tagline">Abans de creure-t'ho, passa-ho per la falç.</p>
+        <div class="fals-title-row">
+          <h1 class="fals-title">Falç</h1>
+          <span class="fals-version">v0.2.0</span>
+        </div>
+        <p class="fals-tagline">Abans de creure-t'ho, passa-ho per la falç.</p>
       </div>
     </div>
-    <div class="card">
-      <label class="row">
+    <div class="fals-card">
+      <label class="fals-row">
         <span>Actiu a X / Twitter</span>
-        <input id="enabled-toggle" type="checkbox" checked />
+        <input id="fals-enabled-toggle" type="checkbox" checked />
       </label>
       <div>
-        <div class="row"><span>Motor de verificació</span></div>
-        <select id="engine-select">
+        <div class="fals-row"><span>Motor de verificació</span></div>
+        <select id="fals-engine-select" class="fals-select">
           <option value="openai">Ràpid · OpenAI + 3Cat RSS</option>
           <option value="bsc">BSC AINA (sobirà)</option>
         </select>
       </div>
     </div>
-    <a class="btn" href="https://ainahack2026.vercel.app/studio" target="_blank" rel="noopener noreferrer">
-      Obrir Falç Studio ↗
-    </a>
+    <div class="fals-actions">
+      <a class="fals-btn" href="https://fals.cat/studio" target="_blank" rel="noopener noreferrer">
+        Obrir Falç Studio ↗
+      </a>
+      <button id="fals-clear-cache-btn" class="fals-btn fals-btn-secondary" type="button">
+        Buidar memòria cau
+      </button>
+    </div>
+    <p id="fals-cache-feedback" class="fals-feedback" role="status" aria-live="polite"></p>
     <script src="popup.js"></script>
   </body>
 </html>
