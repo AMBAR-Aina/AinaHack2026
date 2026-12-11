@@ -331,7 +331,11 @@ class LiveSession:
                     display = pick_verdict_display(result)
                     if isinstance(display, VerdictDisplay):
                         self.verdict_cache[reel_id] = display
-                        if self.current_reel_id == reel_id:
+                        should_emit = self.current_reel_id == reel_id or (
+                            self.platform == LivePlatform.WEB
+                            and self.current_screen_kind != LiveScreenKind.MESSAGES
+                        )
+                        if should_emit:
                             await self.emit_display(display)
         finally:
             if self.in_flight_reel_id == reel_id:

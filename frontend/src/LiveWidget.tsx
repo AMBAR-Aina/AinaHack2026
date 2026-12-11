@@ -10,6 +10,112 @@ import { VerdictTag } from "./VerdictTag";
 
 type CaptureStatus = "idle" | "connecting" | "live" | "error";
 
+type SessionVerdict = {
+  id: string;
+  verdict: "green" | "amber" | "red";
+  claim: string;
+  reason: string;
+  sourceApp: string;
+};
+
+const VERDICT_COLORS: Record<"green" | "amber" | "red", string> = {
+  green: "#12613f",
+  amber: "#714800",
+  red: "#9c2929",
+};
+
+const VERDICT_BG: Record<"green" | "amber" | "red", string> = {
+  green: "#d9f7e5",
+  amber: "#ffedbf",
+  red: "#ffe0db",
+};
+
+const VERDICT_TITLES: Record<"green" | "amber" | "red", string> = {
+  green: "Confirmat",
+  amber: "No clar",
+  red: "Contradit",
+};
+
+function renderPopupWindow(
+  popup: Window,
+  display: LiveDisplayMessage,
+  captureStatus: CaptureStatus,
+) {
+  const doc = popup.document;
+  doc.title = "Àmbar · Semàfor en directe";
+  doc.body.style.margin = "0";
+  doc.body.style.padding = "14px";
+  doc.body.style.fontFamily =
+    "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  doc.body.style.background = "#faf8f2";
+  doc.body.style.color = "#0f172a";
+  doc.body.replaceChildren();
+
+  const header = doc.createElement("div");
+  header.style.display = "flex";
+  header.style.justifyContent = "space-between";
+  header.style.alignItems = "center";
+  header.style.marginBottom = "10px";
+  const brand = doc.createElement("strong");
+  brand.textContent = "Àmbar · En directe";
+  brand.style.fontSize = "13px";
+  const appTag = doc.createElement("span");
+  appTag.textContent =
+    display.source_app || statusBadgeText(captureStatus, display);
+  appTag.style.fontSize = "11px";
+  appTag.style.color = "#475569";
+  header.append(brand, appTag);
+  doc.body.append(header);
+
+  if (display.state === "verdict") {
+    const pill = doc.createElement("div");
+    pill.textContent = VERDICT_TITLES[display.verdict];
+    pill.style.display = "inline-block";
+    pill.style.padding = "4px 10px";
+    pill.style.borderRadius = "999px";
+    pill.style.fontWeight = "800";
+    pill.style.fontSize = "12px";
+    pill.style.color = VERDICT_COLORS[display.verdict];
+    pill.style.background = VERDICT_BG[display.verdict];
+
+    const claim = doc.createElement("p");
+    claim.textContent = display.claim;
+    claim.style.fontWeight = "800";
+    claim.style.fontSize = "14px";
+    claim.style.margin = "10px 0 6px";
+
+    const reason = doc.createElement("p");
+    reason.textContent = display.reason;
+    reason.style.fontSize = "13px";
+    reason.style.lineHeight = "1.45";
+    reason.style.margin = "0";
+    reason.style.color = "#334155";
+
+    doc.body.append(pill, claim, reason);
+  } else {
+    const info = doc.createElement("p");
+    info.textContent =
+      display.state === "listening"
+        ? `Analitzant ${display.source_app || "la pantalla"}…`
+        : "En repòs · obre una notícia, tuit o vídeo.";
+    info.style.fontSize = "13px";
+    info.style.fontWeight = "700";
+    info.style.margin = "6px 0";
+    doc.body.append(info);
+
+    if (display.detected_text) {
+      const preview = doc.createElement("p");
+      preview.textContent = display.detected_text;
+      preview.style.fontSize = "12px";
+      preview.style.color = "#475569";
+      preview.style.background = "#efeae0";
+      preview.style.padding = "8px";
+      preview.style.borderRadius = "8px";
+      doc.body.append(preview);
+    }
+  }
+}
+
 const SCREENSHOT_INTERVAL_MS = 2000;
 const SCREENSHOT_TARGET_WIDTH = 1024;
 const SCREENSHOT_QUALITY = 0.75;
@@ -75,9 +181,11 @@ export function LiveWidget() {
     type: "display",
     state: "hidden",
   });
+  const [sessionVerdicts, setSessionVerdicts] = useState<SessionVerdict[]>([]);
   const [hasTabAudio, setHasTabAudio] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const popupRef = useRef<Window | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const socketRef = useRef<WebSocket | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -117,8 +225,30 @@ export function LiveWidget() {
   }, []);
 
   useEffect(() => {
+    const popup = popupRef.current;
+    if (popup && !popup.closed) {
+      renderPopupWindow(popup, display, captureStatus);
+    }
+  }, [display, captureStatus]);
+
+  function openFloatingWindow() {
+    const popup = window.open(
+      "",
+      "ambar-live-widget",
+      "popup,width=380,height=300",
+    );
+    if (popup) {
+      popupRef.current = popup;
+      renderPopupWindow(popup, display, captureStatus);
+    }
+  }
+
+  useEffect(() => {
     return () => {
       stopCapture();
+      if (popupRef.current && !popupRef.current.closed) {
+        popupRef.current.close();
+      }
     };
   }, [stopCapture]);
 
@@ -263,6 +393,23 @@ export function LiveWidget() {
         try {
           const parsed = parseLiveDisplayMessage(event.data);
           setDisplay(parsed);
+          if (parsed.state === "verdict") {
+            setSessionVerdicts((previous) => {
+              if (previous.some((item) => item.claim === parsed.claim)) {
+                return previous;
+              }
+              return [
+                {
+                  id: `${Date.now()}-${parsed.claim.slice(0, 24)}`,
+                  verdict: parsed.verdict,
+                  claim: parsed.claim,
+                  reason: parsed.reason,
+                  sourceApp: parsed.source_app || "Pantalla",
+                },
+                ...previous,
+              ].slice(0, 10);
+            });
+          }
           resetStaleWatchdog();
         } catch {
           setErrorMessage("Resposta inesperada del servidor en directe.");
@@ -350,23 +497,34 @@ export function LiveWidget() {
                   </span>
                 )}
               </div>
-              {captureStatus === "live" || captureStatus === "connecting" ? (
-                <button
-                  className="secondary-button"
-                  onClick={stopCapture}
-                  type="button"
-                >
-                  Atura captura
-                </button>
-              ) : (
-                <button
-                  className="primary-button"
-                  onClick={() => void startCapture()}
-                  type="button"
-                >
-                  Comparteix pantalla o pestanya
-                </button>
-              )}
+              <div className="flex flex-wrap gap-2">
+                {captureStatus === "live" && (
+                  <button
+                    className="secondary-button"
+                    onClick={openFloatingWindow}
+                    type="button"
+                  >
+                    Finestra flotant
+                  </button>
+                )}
+                {captureStatus === "live" || captureStatus === "connecting" ? (
+                  <button
+                    className="secondary-button"
+                    onClick={stopCapture}
+                    type="button"
+                  >
+                    Atura captura
+                  </button>
+                ) : (
+                  <button
+                    className="primary-button"
+                    onClick={() => void startCapture()}
+                    type="button"
+                  >
+                    Comparteix pantalla o pestanya
+                  </button>
+                )}
+              </div>
             </div>
 
             {errorMessage && (
@@ -460,6 +618,31 @@ export function LiveWidget() {
                 </div>
               )}
             </div>
+
+            {sessionVerdicts.length > 0 && (
+              <div className="editor-card space-y-2.5">
+                <p className="eyebrow mb-0">Verificacions d'aquesta sessió</p>
+                {sessionVerdicts.map((item) => (
+                  <div
+                    className="rounded-xl border border-stone-200 bg-[#faf8f2] p-3"
+                    key={item.id}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <VerdictTag verdict={item.verdict} />
+                      <span className="text-[11px] font-semibold text-slate-500">
+                        {item.sourceApp}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-xs font-bold text-slate-900">
+                      {item.claim}
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                      {item.reason}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div className="editor-card space-y-2 text-xs leading-relaxed text-slate-600">
               <p className="font-extrabold tracking-wide text-slate-900 uppercase">
