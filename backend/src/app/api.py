@@ -1,11 +1,21 @@
 import asyncio
+import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import cache
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, UploadFile, WebSocket
+from fastapi import (
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    WebSocket,
+)
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -69,6 +79,7 @@ from .openai_fact_checker import check_with_openai
 from .rss_news import NewsArticle, fetch_news_articles, select_relevant_articles_by_keywords
 from .screen_classifier import classify_screen_with_gemini, classify_screen_with_openai
 
+LOGGER = logging.getLogger(__name__)
 MAX_AUDIO_BYTES = 4 * 1024 * 1024
 RSS_CACHE_TTL = timedelta(seconds=120)
 RSS_RERANK_MIN_SCORE = 0.25
@@ -78,6 +89,8 @@ MIN_SCREEN_TEXT_CHARS = 20
 LIVE_KEEPALIVE_SECONDS = 2.0
 LIVE_VERDICT_CACHE_TTL = timedelta(minutes=30)
 LIVE_VERDICT_CACHE_MAX_ITEMS = 256
+FACT_CHECK_CACHE_TTL = timedelta(minutes=30)
+FACT_CHECK_CACHE_MAX_ITEMS = 512
 WS_POLICY_VIOLATION_CODE = 1008
 WS_INTERNAL_ERROR_CODE = 1011
 WS_MAX_REASON_CHARS = 120
@@ -163,6 +176,7 @@ class NewsCache:
 
 _NEWS_CACHE: list[NewsCache] = []
 _LIVE_VERDICT_CACHE: dict[str, tuple[datetime, VerdictDisplay]] = {}
+_FACT_CHECK_CACHE: dict[tuple[EngineKind, bool, str], tuple[datetime, FactCheck]] = {}
 
 
 def get_warm_news_articles(now: datetime) -> tuple[NewsArticle, ...]:
@@ -195,6 +209,60 @@ def put_memory_live_verdict(reel_identity: str, display: VerdictDisplay, now: da
         oldest_key = min(_LIVE_VERDICT_CACHE, key=lambda key: _LIVE_VERDICT_CACHE[key][0])
         _LIVE_VERDICT_CACHE.pop(oldest_key, None)
     _LIVE_VERDICT_CACHE[reel_identity] = (now, display)
+
+
+def normalize_fact_check_cache_key(
+    engine: EngineKind,
+    *,
+    fast_gate: bool,
+    text: str,
+) -> tuple[EngineKind, bool, str]:
+    normalized = " ".join(text.split()).casefold()
+    return (engine, fast_gate, normalized)
+
+
+def get_cached_fact_check(
+    key: tuple[EngineKind, bool, str],
+    now: datetime,
+) -> FactCheck | None:
+    entry = _FACT_CHECK_CACHE.get(key)
+    if entry is not None:
+        cached_at, fact_check = entry
+        if now - cached_at < FACT_CHECK_CACHE_TTL:
+            return fact_check
+        _FACT_CHECK_CACHE.pop(key, None)
+    return None
+
+
+def put_cached_fact_check(
+    key: tuple[EngineKind, bool, str],
+    fact_check: FactCheck,
+    now: datetime,
+) -> None:
+    if len(_FACT_CHECK_CACHE) >= FACT_CHECK_CACHE_MAX_ITEMS:
+        oldest_key = min(_FACT_CHECK_CACHE, key=lambda item: _FACT_CHECK_CACHE[item][0])
+        _FACT_CHECK_CACHE.pop(oldest_key, None)
+    _FACT_CHECK_CACHE[key] = (now, fact_check)
+
+
+def save_fact_check_background(
+    config: SupabaseConfig,
+    *,
+    input_text: str,
+    source_kind: SourceKind,
+    fact_check: FactCheck,
+    now: datetime,
+) -> None:
+    try:
+        save_fact_check(
+            config,
+            input_text=input_text,
+            source_kind=source_kind,
+            fact_check=fact_check,
+            now=now,
+        )
+    except StorageError as error:
+        LOGGER.warning("Background fact-check persistence failed: %s", error)
 
 
 @cache
@@ -419,8 +487,19 @@ def get_fact_checks(
 @app.post("/v1/fact-checks")
 def create_fact_check(
     request: FactCheckRequest,
+    background_tasks: BackgroundTasks,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> FactCheck:
+    now = datetime.now(UTC)
+    cache_key = normalize_fact_check_cache_key(
+        request.engine,
+        fast_gate=request.fast_gate,
+        text=request.text,
+    )
+    if request.fast:
+        cached = get_cached_fact_check(cache_key, now)
+        if cached is not None:
+            return cached
     fact_checker = build_fact_checker(
         settings,
         engine=request.engine,
@@ -429,6 +508,20 @@ def create_fact_check(
         fast=request.fast,
     )
     service_role_key = settings.supabase_service_role_key.get_secret_value()
+    if request.fast:
+        result = check_facts(request.text, fact_checker)
+        put_cached_fact_check(cache_key, result, now)
+        if result.claims and settings.supabase_url and service_role_key:
+            config = SupabaseConfig(url=settings.supabase_url, service_role_key=service_role_key)
+            background_tasks.add_task(
+                save_fact_check_background,
+                config,
+                input_text=request.text,
+                source_kind=SourceKind.TEXT,
+                fact_check=result,
+                now=now,
+            )
+        return result
     if settings.supabase_url and service_role_key:
         config = SupabaseConfig(url=settings.supabase_url, service_role_key=service_role_key)
         return check_and_store_facts(

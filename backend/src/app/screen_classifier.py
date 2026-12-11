@@ -8,6 +8,10 @@ from .domain import FactCheckError, LiveScreenKind, ScreenClassification
 CLASSIFIER_MODEL = "gpt-5.4-mini"
 GEMINI_CLASSIFIER_MODEL = "gemini-2.5-flash"
 CLASSIFIER_TIMEOUT = httpx.Timeout(15.0, connect=5.0)
+HTTP_CLIENT = httpx.Client(
+    timeout=CLASSIFIER_TIMEOUT,
+    limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+)
 FRAME_SIZE_CHANGE_RATIO = 0.04
 FRAME_SAMPLE_STRIDE = 64
 FRAME_DIFF_THRESHOLD = 0.08
@@ -102,7 +106,7 @@ def classify_screen_with_gemini(
 ) -> ScreenClassification:
     encoded_image = base64.b64encode(jpeg_bytes).decode("ascii")
     try:
-        response = httpx.post(
+        response = HTTP_CLIENT.post(
             f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
             headers={"x-goog-api-key": api_key},
             json={
@@ -139,7 +143,7 @@ def classify_screen_with_gemini(
 def classify_screen_with_openai(jpeg_bytes: bytes, *, api_key: str) -> ScreenClassification:
     encoded_image = base64.b64encode(jpeg_bytes).decode("ascii")
     try:
-        response = httpx.post(
+        response = HTTP_CLIENT.post(
             "https://api.openai.com/v1/chat/completions",
             headers={"Authorization": f"Bearer {api_key}"},
             json={

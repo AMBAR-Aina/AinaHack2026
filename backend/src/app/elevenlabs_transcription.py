@@ -3,6 +3,11 @@ from pydantic import BaseModel, ValidationError
 
 from .domain import AudioRecording, FactCheckError
 
+HTTP_CLIENT = httpx.Client(
+    timeout=httpx.Timeout(40.0, connect=5.0),
+    limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
+)
+
 
 class Transcription(BaseModel):
     text: str
@@ -18,12 +23,11 @@ def transcribe_with_elevenlabs(
     if language_code:
         form_data["language_code"] = language_code
     try:
-        response = httpx.post(
+        response = HTTP_CLIENT.post(
             "https://api.elevenlabs.io/v1/speech-to-text",
             headers={"xi-api-key": api_key},
             data=form_data,
             files={"file": ("recording", audio.content, audio.media_type)},
-            timeout=httpx.Timeout(40.0, connect=5.0),
         )
         response.raise_for_status()
         return Transcription.model_validate_json(response.content).text
