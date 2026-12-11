@@ -12,6 +12,8 @@ make fix       # auto-format and auto-fix
 
 Needs uv, pnpm and make.
 
+From the repository root, copy `.env.example` to the gitignored `.env` and fill in the API keys before running `make dev-api`.
+
 ## Setup notes
 
 - `make setup`, then `make repo-bootstrap` once (repo admin): squash-only merges, auto-deleted branches, the `main` ruleset. Rulesets on a private repo need a paid GitHub plan.
