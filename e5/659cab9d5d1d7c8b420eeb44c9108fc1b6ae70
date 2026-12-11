@@ -1,0 +1,26 @@
+frontend/src/api.ts
+  s_864e39547c00f4::t_481c4ba96fdde3 169-172
+backend/src/app/api.py
+  s_864e39547c00f4::t_31c93900ddc211 19,99-106,629-634
+frontend/src/SignIn.tsx
+  s_864e39547c00f4::t_481c4ba96fdde3 1,3-14,25-36,38-42,126,128-133,158
+  s_864e39547c00f4::t_34ff1c14a81025 37,43-48
+backend/src/app/supabase_auth.py
+  s_864e39547c00f4::t_31c93900ddc211 40-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "e5659cab9d5d1d7c8b420eeb44c9108fc1b6ae70",
+  "prompts": {},
+  "sessions": {
+    "s_864e39547c00f4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "968ca01b-d8c6-4724-8f28-6098aa622fb9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Laia MP <laiamogasp@gmail.com>"
+    }
+  }
+}
