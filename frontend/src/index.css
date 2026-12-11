@@ -90,7 +90,7 @@
     gap: 8px;
     border-radius: var(--radius-button);
     padding: 11px 20px;
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 500;
     line-height: 20px;
     white-space: nowrap;
@@ -142,7 +142,7 @@
     border-radius: 8px;
     padding: 8px 14px;
     color: var(--color-grey);
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 500;
     white-space: nowrap;
     transition:

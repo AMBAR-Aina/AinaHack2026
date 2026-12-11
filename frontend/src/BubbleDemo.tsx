@@ -46,12 +46,12 @@ export function BubbleDemo() {
       <div className="max-w-lg">
         <p className="eyebrow">Demostració</p>
         <h2
-          className="mt-3 font-display text-[22px]/[26px] font-bold tracking-[-0.5px]"
+          className="mt-3 font-display text-[19px]/[24px] font-bold tracking-[-0.4px]"
           id="bubble-heading"
         >
           Un semàfor al teu feed.
         </h2>
-        <p className="mt-3 text-[16px]/[24px] text-grey">
+        <p className="mt-3 text-[15px]/[22px] text-grey">
           Toca l'etiqueta falç per veure l'afirmació i el motiu del veredicte.
           Els vídeos d'aquesta demostració són simulats.
         </p>
@@ -93,7 +93,7 @@ export function BubbleDemo() {
         <div className="relative mt-auto space-y-3">
           <p className="label text-white/70">{clip.topic}</p>
           <p
-            className={`claim-caption text-[19px]/[25px] transition-opacity ${
+            className={`claim-caption text-[17px]/[23px] transition-opacity ${
               isOpen && clip.verdict === "red"
                 ? "line-through decoration-fals decoration-[3px] opacity-60"
                 : ""
@@ -107,7 +107,7 @@ export function BubbleDemo() {
             id="bubble-explanation"
           >
             <VerdictChip verdict={clip.verdict} />
-            <p className="font-display text-xl/6 font-bold tracking-[-0.4px]">
+            <p className="font-display text-lg/6 font-bold tracking-[-0.4px]">
               {verdictTitle[clip.verdict]}
             </p>
             <p className="text-sm/5 text-grey">{clip.reason}</p>

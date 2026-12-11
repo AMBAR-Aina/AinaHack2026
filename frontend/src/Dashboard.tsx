@@ -121,7 +121,7 @@ export function Dashboard({ accessToken }: { accessToken: string }) {
           Què vols saber?
         </label>
         <input
-          className="w-full rounded-[14px] border border-line bg-paper p-4 text-[15px]/[22px] placeholder:text-grey focus:border-ampolla-2"
+          className="w-full rounded-[14px] border border-line bg-paper p-4 text-[14px]/[20px] placeholder:text-grey focus:border-ampolla-2"
           id="analytics-question"
           onChange={(event) => setDraft(event.target.value)}
           placeholder={exampleQuestions[0]}
@@ -215,7 +215,7 @@ export function Dashboard({ accessToken }: { accessToken: string }) {
             />
             <div className="space-y-2">
               <VerdictChip verdict="checking" />
-              <p className="text-[15px]/[22px] text-grey">
+              <p className="text-[14px]/[20px] text-grey">
                 Convertint la pregunta en SQL i generant el gràfic…
               </p>
             </div>
@@ -234,7 +234,7 @@ export function Dashboard({ accessToken }: { accessToken: string }) {
 
       {answers.map(({ id, answer }) => (
         <div className="space-y-3" key={id}>
-          <p className="text-[15px]">
+          <p className="text-[14px]">
             <span className="font-bold">Pregunta:</span> {answer.question}
           </p>
           <AnalyticsChart panel={answer.panel} />

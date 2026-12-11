@@ -123,7 +123,7 @@ export function SectionHeader({
         {eyebrow}
       </p>
       <h2
-        className={`font-display text-[28px] leading-[1.08] font-bold tracking-[-0.8px] md:text-[36px] md:tracking-[-1.1px] ${onDark ? "text-white" : "text-ink"}`}
+        className={`font-display text-[24px] leading-[1.1] font-bold tracking-[-0.6px] md:text-[30px] md:tracking-[-0.9px] ${onDark ? "text-white" : "text-ink"}`}
         id={id}
       >
         {title}
@@ -245,7 +245,7 @@ export function ClaimCard({
         </span>
         <VerdictChip label={label} onVideo verdict={verdict} />
       </figcaption>
-      <blockquote className="text-lg font-bold text-white">
+      <blockquote className="text-base font-bold text-white">
         {before}{" "}
         <mark
           className={`rounded px-[5px] text-white ${verdictTones[verdict].highlight}`}
