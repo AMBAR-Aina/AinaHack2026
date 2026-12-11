@@ -37,6 +37,11 @@ def auth_url(config: SupabaseAuthConfig, path: str) -> str:
     return f"{config.url.rstrip('/')}/auth/v1/{path}"
 
 
+def google_sign_in_url(config: SupabaseAuthConfig, *, redirect_to: str) -> str:
+    query = httpx.QueryParams({"provider": "google", "redirect_to": redirect_to})
+    return f"{auth_url(config, 'authorize')}?{query}"
+
+
 def send(request: httpx.Request) -> httpx.Response:
     try:
         with httpx.Client(timeout=TIMEOUT) as client:

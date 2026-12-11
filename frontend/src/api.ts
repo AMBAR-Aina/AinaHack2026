@@ -166,6 +166,10 @@ export async function signIn(
   return sessionSchema.parse(await response.json());
 }
 
+export function googleSignInUrl(redirectTo: string): string {
+  return `/v1/auth/google?${new URLSearchParams({ redirect_to: redirectTo })}`;
+}
+
 export async function refreshSession(refreshToken: string): Promise<Session> {
   const response = await fetch("/v1/auth/refresh", {
     method: "POST",
