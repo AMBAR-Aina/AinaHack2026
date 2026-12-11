@@ -166,7 +166,13 @@ function useRecording(submit: (input: StudioInput) => void) {
   return { error, status, startRecording, stopRecording };
 }
 
-export function Studio() {
+export function Studio({
+  accessToken,
+  isAdmin,
+}: {
+  accessToken: string;
+  isAdmin: boolean;
+}) {
   const [script, setScript] = useState("");
   const [engine, setEngine] = useState<EngineKind>("openai");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -180,15 +186,15 @@ export function Studio() {
 
   const historyQuery = useQuery({
     queryKey: ["fact-checks"],
-    queryFn: () => fetchRecentFactChecks(10),
+    queryFn: () => fetchRecentFactChecks(accessToken, 10),
     refetchInterval: 10_000,
   });
 
   const factCheck = useMutation({
     mutationFn: (input: StudioInput) =>
       "text" in input
-        ? createFactCheck(input.text, { engine })
-        : createAudioFactCheck(input.media, {
+        ? createFactCheck(input.text, accessToken, { engine })
+        : createAudioFactCheck(input.media, accessToken, {
             engine,
             stt: engine === "bsc" ? "bsc-ca" : "elevenlabs",
           }),
@@ -359,7 +365,7 @@ export function Studio() {
         <aside className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-black tracking-wide text-slate-800 uppercase">
-              Últimes verificacions
+              {isAdmin ? "Totes les verificacions" : "Les teves verificacions"}
             </h2>
             <span className="text-xs text-slate-500">Web · iOS · Android</span>
           </div>

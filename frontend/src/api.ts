@@ -27,6 +27,21 @@ const factCheckHistoryResponse = z.object({
   checks: z.array(storedFactCheckSchema),
 });
 
+export const sessionSchema = z.object({
+  access_token: z.string(),
+  refresh_token: z.string(),
+  expires_at: z.iso.datetime({ offset: true }),
+  user: z.object({ id: z.string(), email: z.string() }),
+});
+
+const meSchema = z.object({
+  id: z.string(),
+  email: z.string(),
+  is_admin: z.boolean(),
+});
+
+const errorDetailSchema = z.object({ detail: z.string() });
+
 const newsArticleSchema = z.object({
   source: z.string(),
   title: z.string(),
@@ -72,14 +87,76 @@ export type FactCheck = z.infer<typeof factCheckResponse>;
 export type StoredFactCheck = z.infer<typeof storedFactCheckSchema>;
 export type NewsArticle = z.infer<typeof newsArticleSchema>;
 export type LiveDisplayMessage = z.infer<typeof liveDisplayMessageSchema>;
+export type Session = z.infer<typeof sessionSchema>;
+export type Me = z.infer<typeof meSchema>;
+
+function bearer(accessToken: string): { Authorization: string } {
+  return { Authorization: `Bearer ${accessToken}` };
+}
+
+async function failureMessage(response: Response, route: string) {
+  const parsed = errorDetailSchema.safeParse(await response.json());
+  return parsed.success
+    ? parsed.data.detail
+    : `${route} answered ${response.status}`;
+}
+
+async function postCredentials(
+  route: string,
+  email: string,
+  password: string,
+): Promise<Response> {
+  const response = await fetch(route, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  if (!response.ok) {
+    throw new Error(await failureMessage(response, `POST ${route}`));
+  }
+  return response;
+}
+
+export async function signUp(email: string, password: string): Promise<void> {
+  await postCredentials("/v1/auth/sign-up", email, password);
+}
+
+export async function signIn(
+  email: string,
+  password: string,
+): Promise<Session> {
+  const response = await postCredentials("/v1/auth/sign-in", email, password);
+  return sessionSchema.parse(await response.json());
+}
+
+export async function refreshSession(refreshToken: string): Promise<Session> {
+  const response = await fetch("/v1/auth/refresh", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh_token: refreshToken }),
+  });
+  if (!response.ok) {
+    throw new Error(`POST /v1/auth/refresh answered ${response.status}`);
+  }
+  return sessionSchema.parse(await response.json());
+}
+
+export async function fetchMe(accessToken: string): Promise<Me> {
+  const response = await fetch("/v1/me", { headers: bearer(accessToken) });
+  if (!response.ok) {
+    throw new Error(`GET /v1/me answered ${response.status}`);
+  }
+  return meSchema.parse(await response.json());
+}
 
 export async function createFactCheck(
   text: string,
+  accessToken: string,
   options: { engine: EngineKind } = { engine: "openai" },
 ): Promise<FactCheck> {
   const response = await fetch("/v1/fact-checks", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...bearer(accessToken) },
     body: JSON.stringify({
       text,
       engine: options.engine,
@@ -94,6 +171,7 @@ export async function createFactCheck(
 
 export async function createAudioFactCheck(
   media: Blob,
+  accessToken: string,
   options: { engine: EngineKind; stt: SttKind } = {
     engine: "openai",
     stt: "elevenlabs",
@@ -107,6 +185,7 @@ export async function createAudioFactCheck(
   });
   const response = await fetch(`/v1/fact-checks/audio?${params.toString()}`, {
     method: "POST",
+    headers: bearer(accessToken),
     body,
   });
   if (!response.ok) {
@@ -116,9 +195,12 @@ export async function createAudioFactCheck(
 }
 
 export async function fetchRecentFactChecks(
+  accessToken: string,
   limit = 12,
 ): Promise<StoredFactCheck[]> {
-  const response = await fetch(`/v1/fact-checks?limit=${limit}`);
+  const response = await fetch(`/v1/fact-checks?limit=${limit}`, {
+    headers: bearer(accessToken),
+  });
   if (!response.ok) {
     throw new Error(`GET /v1/fact-checks answered ${response.status}`);
   }
