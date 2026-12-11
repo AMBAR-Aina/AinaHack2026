@@ -99,7 +99,7 @@ class StudioPanel(private val activity: Activity, root: View, private val reques
 
     private fun addPhrase(wav: ByteArray) {
         val phrase = inflater.inflate(R.layout.transcript_phrase, transcript, false) as TextView
-        showPhraseState(phrase, activity.getString(R.string.studio_transcribing), R.color.ink_muted, R.color.sand)
+        showPhraseState(phrase, activity.getString(R.string.studio_transcribing), R.color.grey, R.color.paper_2)
         transcript.addView(phrase)
         transcriptCard.visibility = View.VISIBLE
         pendingPhraseCount++
@@ -116,7 +116,7 @@ class StudioPanel(private val activity: Activity, root: View, private val reques
         }
         when {
             text == null -> activity.runOnUiThread {
-                showPhraseState(phrase, activity.getString(R.string.studio_transcription_failed), R.color.verdict_red, R.color.verdict_red_background)
+                showPhraseState(phrase, activity.getString(R.string.studio_transcription_failed), R.color.grey, R.color.verdict_red_background)
                 finishPhrase()
             }
             text.isEmpty() -> activity.runOnUiThread {
@@ -125,7 +125,7 @@ class StudioPanel(private val activity: Activity, root: View, private val reques
                 finishPhrase()
             }
             else -> {
-                activity.runOnUiThread { showPhraseState(phrase, text, R.color.ink, R.color.sand) }
+                activity.runOnUiThread { showPhraseState(phrase, text, R.color.ink, R.color.paper_2) }
                 checkPhrase(text, phrase)
             }
         }
@@ -142,7 +142,7 @@ class StudioPanel(private val activity: Activity, root: View, private val reques
         activity.runOnUiThread {
             when (outcome) {
                 is FactCheckOutcome.Checked -> showPhraseCheck(phrase, text, outcome.factCheck)
-                is FactCheckOutcome.Failed -> showPhraseState(phrase, text, R.color.ink_muted, R.color.cream)
+                is FactCheckOutcome.Failed -> showPhraseState(phrase, text, R.color.grey, R.color.paper)
             }
             finishPhrase()
         }
@@ -151,7 +151,7 @@ class StudioPanel(private val activity: Activity, root: View, private val reques
     private fun showPhraseCheck(phrase: TextView, text: String, factCheck: FactCheck) {
         val mostSevereClaim = factCheck.claims.maxByOrNull { it.verdict.ordinal }
         if (mostSevereClaim == null) {
-            showPhraseState(phrase, text, R.color.ink, R.color.cream)
+            showPhraseState(phrase, text, R.color.ink, R.color.paper)
         } else {
             showPhraseState(phrase, text, R.color.ink, verdictStyle(mostSevereClaim.verdict).backgroundColorId)
         }
@@ -206,7 +206,6 @@ class StudioPanel(private val activity: Activity, root: View, private val reques
         val style = verdictStyle(claim.verdict)
         val foregroundColor = activity.getColor(style.foregroundColorId)
         verdictTag.setText(style.labelId)
-        verdictTag.setTextColor(foregroundColor)
         verdictTag.compoundDrawableTintList = ColorStateList.valueOf(foregroundColor)
         (verdictTag.background.mutate() as GradientDrawable).setColor(activity.getColor(style.backgroundColorId))
         card.findViewById<TextView>(R.id.claim_text).text = claim.text
