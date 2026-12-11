@@ -8,6 +8,7 @@ settings:
     TARGETED_DEVICE_FAMILY: "1"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: 7J38XYS6ZC
 targets:
   Ambar:
     type: application
@@ -23,12 +24,14 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: Àmbar
+        CFBundleDisplayName: Falç
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UILaunchScreen: {}
         LIVE_URL: $(LIVE_URL)
         NSSupportsLiveActivities: true
-        NSScreenCaptureUsageDescription: Àmbar envia l’àudio i captures de la pantalla que comparteixes per comprovar afirmacions.
-        NSLocalNetworkUsageDescription: Àmbar es connecta amb el servidor de verificació de la teva xarxa.
+        ITSAppUsesNonExemptEncryption: false
+        NSScreenCaptureUsageDescription: Falç envia l’àudio i captures de la pantalla que comparteixes per comprovar afirmacions.
+        NSLocalNetworkUsageDescription: Falç es connecta amb el servidor de verificació de la teva xarxa.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         UIBackgroundModes: [screen-capture, audio]
@@ -49,5 +52,6 @@ targets:
     info:
       path: Widget/Info.plist
       properties:
+        CFBundleDisplayName: Falç
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
