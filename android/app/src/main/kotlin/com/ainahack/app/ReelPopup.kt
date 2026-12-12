@@ -43,7 +43,6 @@ class ReelPopup(
     private val sourceTitle = view.findViewById<TextView>(R.id.card_source_title)
     private val sourceHost = view.findViewById<TextView>(R.id.card_source_host)
     private val handler = Handler(Looper.getMainLooper())
-    private val collapseCard = Runnable { showCard(false) }
     private val hideStatus =
         Runnable {
             isStatusShown = false
@@ -65,6 +64,7 @@ class ReelPopup(
             }
     private var isOnScreen = false
     private var shownDisplay: Display = Display.Hidden
+    private var latestDisplay: Display = Display.Hidden
     private var dismissedDisplay: Display.Checked? = null
     private var isStatusShown = false
 
@@ -79,28 +79,38 @@ class ReelPopup(
     }
 
     fun render(state: LiveState) {
-        if (state.display != shownDisplay && state.display != dismissedDisplay) {
-            dismissedDisplay = null
-            shownDisplay = state.display
-            val display = state.display
-            if (display is Display.Checked) {
-                showVerdictCard(display)
-            } else {
-                showCard(false)
-            }
+        latestDisplay = state.display
+        val display = state.display
+        val isCardOpen = card.visibility == View.VISIBLE
+        if (display != shownDisplay && display != dismissedDisplay && (display is Display.Checked || !isCardOpen)) {
+            showDisplay(display)
         }
         setOnScreen(state.isCapturing)
     }
 
     fun release() {
-        handler.removeCallbacks(collapseCard)
         handler.removeCallbacks(hideStatus)
         setOnScreen(false)
     }
 
+    private fun showDisplay(display: Display) {
+        dismissedDisplay = null
+        shownDisplay = display
+        if (display is Display.Checked) {
+            showVerdictCard(display)
+        } else {
+            showCard(false)
+        }
+    }
+
+    private fun closeCard() {
+        showCard(false)
+        if (latestDisplay != shownDisplay && latestDisplay !is Display.Checked) showDisplay(latestDisplay)
+    }
+
     private fun dismiss() {
         dismissedDisplay = shownDisplay as? Display.Checked
-        shownDisplay = Display.Listening
+        shownDisplay = if (latestDisplay is Display.Checked) Display.Listening else latestDisplay
         showCard(false)
     }
 
@@ -114,8 +124,10 @@ class ReelPopup(
             .scaleY(1f)
             .setDuration(BOUNCE_MILLISECONDS)
             .setInterpolator(OvershootInterpolator())
-        if (shownDisplay is Display.Checked) {
-            showCard(card.visibility != View.VISIBLE)
+        if (card.visibility == View.VISIBLE) {
+            closeCard()
+        } else if (shownDisplay is Display.Checked) {
+            showCard(true)
         } else {
             handler.removeCallbacks(hideStatus)
             isStatusShown = !isStatusShown
@@ -144,7 +156,6 @@ class ReelPopup(
         val isInterrupting = display.verdict != Verdict.GREEN
         showCard(isInterrupting)
         if (isInterrupting) {
-            handler.postDelayed(collapseCard, CARD_VISIBLE_MILLISECONDS)
             card.alpha = 0f
             card.translationY = -CARD_DROP_DP * density
             card
@@ -189,7 +200,6 @@ class ReelPopup(
     }
 
     private fun showCard(isOpen: Boolean) {
-        handler.removeCallbacks(collapseCard)
         card.visibility = visibleIf(isOpen)
         showTag()
         layoutParams.width =
@@ -237,7 +247,7 @@ class ReelPopup(
     }
 
     private fun open(intent: Intent) {
-        showCard(false)
+        closeCard()
         service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
@@ -254,7 +264,6 @@ class ReelPopup(
         const val SHAKE_DP = 7f
         const val SHAKE_MILLISECONDS = 420L
         const val TOP_OFFSET_DP = 98
-        const val CARD_VISIBLE_MILLISECONDS = 3_500L
         const val STATUS_VISIBLE_MILLISECONDS = 2_000L
         const val BOUNCE_MILLISECONDS = 320L
         const val PRESSED_SCALE = 0.9f
