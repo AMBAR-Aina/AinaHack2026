@@ -81,6 +81,7 @@ class SlopAssessment:
 class EvidenceLink:
     title: str
     url: str
+    quote: str = ""
 
 
 type ResponseLanguage = Literal["match", "ca"]
@@ -337,6 +338,10 @@ class StorageError(Exception):
     pass
 
 
+class SourcePageError(Exception):
+    pass
+
+
 class TesterRequestStatus(StrEnum):
     PENDING = "pending"
     INVITED = "invited"
@@ -471,7 +476,7 @@ class SharedVerdict:
 
 
 def links_to_json(links: tuple[EvidenceLink, ...]) -> list[dict[str, str]]:
-    return [{"title": link.title, "url": link.url} for link in links]
+    return [{"title": link.title, "url": link.url, "quote": link.quote} for link in links]
 
 
 TRACKING_QUERY_PARAMS = frozenset({"fbclid", "gclid", "mc_cid", "mc_eid", "ref", "si"})

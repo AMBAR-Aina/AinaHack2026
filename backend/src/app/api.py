@@ -51,6 +51,7 @@ from .application import (
     answer_spoken_analytics_question,
     apply_pipeline_limits,
     build_analytics_dashboard,
+    confirm_source_quotes,
     fetch_recent_fact_checks,
     run_staged_fact_check,
     run_with_failover,
@@ -149,6 +150,7 @@ from .openai_fact_checker import (
 from .openai_transcription import transcribe_with_openai
 from .rss_news import NewsArticle, fetch_news_articles, select_relevant_articles_by_keywords
 from .screen_classifier import classify_screen_with_gemini, classify_screen_with_openai
+from .source_pages import read_page_text
 from .supabase_auth import (
     SupabaseAuthConfig,
     exchange_code,
@@ -898,11 +900,14 @@ def build_engine_checker(
                 web_search=engine.evidence == EvidenceMode.RSS_AND_WEB,
                 keep_unsourced_amber=config.pipeline.no_evidence == NoEvidencePolicy.AMBER,
             )
-            return apply_pipeline_limits(
-                check_with_openai(
-                    text, api_key=openai_key, options=grounded_options, models=engine.llm
+            return confirm_source_quotes(
+                apply_pipeline_limits(
+                    check_with_openai(
+                        text, api_key=openai_key, options=grounded_options, models=engine.llm
+                    ),
+                    config.pipeline,
                 ),
-                config.pipeline,
+                read_page_text,
             )
 
         return check_grounded

@@ -30,6 +30,7 @@ from .domain import (
     PipelineConfig,
     ResponseLanguage,
     SourceKind,
+    SourcePageError,
     StoredFactCheck,
     TextTriage,
     Verdict,
@@ -403,6 +404,39 @@ def run_staged_fact_check(
                 )
             return FactCheck(claims=claims)
     return FactCheck(claims=())
+
+
+def find_page_quote(page_text: str, quote: str) -> str | None:
+    folded_page, page_index_map = fold_with_index_map(page_text, alnum_only=False)
+    folded_quote, _quote_index_map = fold_with_index_map(quote.strip(), alnum_only=False)
+    return find_boundary_aligned_span(page_text, folded_page, page_index_map, folded_quote)
+
+
+def confirm_source_quote(source: EvidenceLink, read_page: Callable[[str], str]) -> EvidenceLink:
+    page_quote = ""
+    if source.quote.strip():
+        try:
+            page_text = read_page(source.url)
+        except SourcePageError as error:
+            LOGGER.info("source_quote unconfirmed: %s", error)
+        else:
+            page_quote = find_page_quote(page_text, source.quote) or ""
+    return replace(source, quote=page_quote)
+
+
+def confirm_source_quotes(fact_check: FactCheck, read_page: Callable[[str], str]) -> FactCheck:
+    sources = [source for claim in fact_check.claims for source in claim.sources]
+    with ThreadPoolExecutor(max_workers=max(1, len(sources))) as executor:
+        confirmed = iter(
+            tuple(executor.map(lambda source: confirm_source_quote(source, read_page), sources))
+        )
+    return replace(
+        fact_check,
+        claims=tuple(
+            replace(claim, sources=tuple(next(confirmed) for _source in claim.sources))
+            for claim in fact_check.claims
+        ),
+    )
 
 
 def apply_pipeline_limits(fact_check: FactCheck, pipeline: PipelineConfig) -> FactCheck:
