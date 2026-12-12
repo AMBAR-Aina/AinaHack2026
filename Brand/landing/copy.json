@@ -77,11 +77,11 @@
     "text": "Dubtar és la idea.",
     "items": [
       { "question": "Com sap Falç si una cosa és falsa?", "answer": "Compara cada afirmació amb les últimes notícies de 14 mitjans i verificadors, i si cal amb el cercador de fonts fiables. Sempre et mostra d'on surt la resposta perquè la puguis comprovar tu.", "open": true },
-      { "question": "Funciona amb Instagram, TikTok i YouTube?", "answer": null },
-      { "question": "Falç escolta tot el que faig amb el mòbil?", "answer": null },
-      { "question": "És gratis?", "answer": null },
-      { "question": "Què passa si Falç s'equivoca?", "answer": null },
-      { "question": "Funciona amb vídeos en castellà o anglès?", "answer": null }
+      { "question": "Funciona amb Instagram, TikTok i YouTube?", "answer": "Sí, i també amb X. Falç reconeix el reel, el post o els comentaris que tens a la pantalla i comprova el que s'hi diu." },
+      { "question": "Falç escolta tot el que faig amb el mòbil?", "answer": "No. Només escolta el so dels vídeos mentre tens Falç activat, mai el micròfon. L'àudio i les captures només serveixen per comprovar i s'esborren just després: no es guarden enlloc." },
+      { "question": "És gratis?", "answer": "Sí. Falç és gratuït." },
+      { "question": "Què passa si Falç s'equivoca?", "answer": "Pot passar. Per això sempre et mostra la font i la frase d'on surt la resposta, perquè ho puguis comprovar tu mateix." },
+      { "question": "Funciona amb vídeos en castellà o anglès?", "answer": "Sí. Entén vídeos en castellà i en anglès, però sempre et respon en català." }
     ]
   },
   "finalCta": {

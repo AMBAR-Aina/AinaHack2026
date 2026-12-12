@@ -539,7 +539,11 @@ export function CutFilm() {
   }, []);
 
   return (
-    <div aria-hidden="true" className="film-frame rounded-panel" ref={frameRef}>
+    <div
+      aria-hidden="true"
+      className="film-frame mx-auto w-full max-w-[880px] rounded-panel"
+      ref={frameRef}
+    >
       <div
         className="film-stage"
         style={{ transform: `translate(-50%, -50%) scale(${stageScale})` }}
