@@ -13,13 +13,13 @@
     <string name="live_stop">Atura</string>
     <string name="indicator_idle">En repòs</string>
     <string name="indicator_listening">Comprovant</string>
-    <string name="studio_draft">Guió</string>
+    <string name="studio_hint">Escriu o dicta el teu guió…</string>
     <string name="studio_record">Grava</string>
     <string name="studio_stop">Atura</string>
+    <string name="studio_check">Verifica</string>
     <string name="studio_clear">Esborra</string>
     <string name="studio_clear_title">Esborrar el guió?</string>
     <string name="studio_clear_cancel">Cancel·la</string>
-    <string name="studio_check">Verifica</string>
     <string name="studio_recording">Gravant</string>
     <string name="microphone_denied">Sense permís de micròfon no es pot gravar.</string>
     <string name="overlay_close">Tanca</string>
