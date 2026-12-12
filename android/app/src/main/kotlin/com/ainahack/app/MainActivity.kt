@@ -203,6 +203,15 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.sign_in).visibility = visibleIf(!isSignedIn)
         findViewById<View>(R.id.signed_in).visibility = visibleIf(isSignedIn)
         if (!isSignedIn && DisplayBridge.state.isCapturing) stopService(Intent(this, LiveCaptureService::class.java))
+        showLiveWave()
+    }
+
+    private fun showLiveWave() {
+        findViewById<View>(R.id.live_wave).visibility =
+            visibleIf(
+                findViewById<View>(R.id.signed_in).visibility == View.VISIBLE &&
+                    findViewById<View>(R.id.live_panel).visibility == View.VISIBLE,
+            )
     }
 
     private fun showTab(selected: Tab) {
@@ -218,7 +227,13 @@ class MainActivity : Activity() {
             button.imageTintList = ColorStateList.valueOf(getColor(tintId))
             button.isSelected = tab == selected
         }
+        showLiveWave()
         if (selected == Tab.HISTORY) history.load()
+    }
+
+    @Deprecated("Studio closes an open script before the app goes back")
+    override fun onBackPressed() {
+        if (findViewById<View>(R.id.studio_panel).isShown && studio.isEditing) studio.closeScript() else super.onBackPressed()
     }
 
     private fun hideNavigationWhileTyping() {

@@ -17,6 +17,10 @@
     <string name="studio_record">Grava</string>
     <string name="studio_stop">Atura</string>
     <string name="studio_check">Verifica</string>
+    <string name="studio_new">Nou guió</string>
+    <string name="studio_title">Títol</string>
+    <string name="studio_untitled">Sense títol</string>
+    <string name="studio_back">Enrere</string>
     <string name="studio_clear">Esborra</string>
     <string name="studio_clear_title">Esborrar el guió?</string>
     <string name="studio_clear_cancel">Cancel·la</string>

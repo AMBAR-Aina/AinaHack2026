@@ -2,17 +2,18 @@ package com.ainahack.app
 
 import android.Manifest
 import android.app.Activity
-import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.drawable.AnimationDrawable
 import android.transition.TransitionManager
 import android.util.Log
 import android.view.HapticFeedbackConstants
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.OvershootInterpolator
 import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -30,15 +31,26 @@ sealed interface StudioPhase {
     ) : StudioPhase
 }
 
+sealed interface StudioScreen {
+    data object Library : StudioScreen
+
+    data class Editor(
+        val scriptId: String,
+    ) : StudioScreen
+}
+
 class StudioPanel(
     private val activity: Activity,
     root: View,
     private val requestMicrophone: () -> Unit,
     private val showSessionState: () -> Unit,
 ) {
+    private val libraryView = root.findViewById<View>(R.id.studio_library)
+    private val scriptCards = root.findViewById<LinearLayout>(R.id.studio_scripts)
+    private val editor = root.findViewById<View>(R.id.studio_editor)
+    private val title = root.findViewById<EditText>(R.id.studio_title)
     private val script = root.findViewById<ScriptEditor>(R.id.studio_script)
     private val bar = root.findViewById<ViewGroup>(R.id.studio_bar)
-    private val waveCard = root.findViewById<View>(R.id.studio_wave_card)
     private val wave = root.findViewById<DotWaveform>(R.id.studio_wave)
     private val hearing = root.findViewById<TextView>(R.id.studio_hearing)
     private val record = root.findViewById<ImageButton>(R.id.studio_record)
@@ -49,7 +61,7 @@ class StudioPanel(
     private val message = root.findViewById<TextView>(R.id.studio_message)
     private val tally = root.findViewById<View>(R.id.studio_tally)
     private val claimCards = root.findViewById<LinearLayout>(R.id.studio_claims)
-    private val preferences = activity.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    private val library = ScriptLibrary(activity)
     private val requests =
         ThreadPoolExecutor(
             PARALLEL_REQUESTS,
@@ -68,9 +80,12 @@ class StudioPanel(
     private var partialCount = 0
     private var shownPartialNumber = 0
     private var cursorSentence = ""
+    private var screen: StudioScreen = StudioScreen.Library
+
+    val isEditing: Boolean get() = screen is StudioScreen.Editor
 
     init {
-        script.setText(preferences.getString(SCRIPT_KEY, ""))
+        title.onTextChanged(::scriptChanged)
         script.onTextChanged(::scriptChanged)
         script.onCursorSentence = { sentence ->
             cursorSentence = sentence
@@ -82,7 +97,51 @@ class StudioPanel(
             check.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
             checkSentences()
         }
-        clear.setOnClickListener { confirmClear() }
+        clear.setOnClickListener { confirmDelete() }
+        root.findViewById<View>(R.id.studio_new).setOnClickListener { createScript() }
+        root.findViewById<View>(R.id.studio_back).setOnClickListener { closeScript() }
+        showLibrary()
+    }
+
+    fun closeScript() {
+        val current = screen
+        if (current is StudioScreen.Editor) {
+            stopRecording()
+            hideKeyboard()
+            if (library.script(current.scriptId).isBlank) library.delete(current.scriptId)
+            showLibrary()
+        }
+    }
+
+    private fun showLibrary() {
+        screen = StudioScreen.Library
+        editor.visibility = View.GONE
+        libraryView.visibility = View.VISIBLE
+        scriptCards.removeAllViews()
+        for (shown in library.scripts.sortedByDescending { it.updatedAtMillis }) {
+            val card = LayoutInflater.from(activity).inflate(R.layout.script_card, scriptCards, false)
+            card.findViewById<TextView>(R.id.script_title).text = shown.title.ifBlank { activity.getString(R.string.studio_untitled) }
+            card.findViewById<TextView>(R.id.script_preview).showMessage(shown.text.trim())
+            card.setOnClickListener { openScript(shown.id) }
+            scriptCards.addView(card)
+        }
+    }
+
+    private fun createScript() {
+        openScript(library.create().id)
+        title.requestFocus()
+        activity.getSystemService(InputMethodManager::class.java).showSoftInput(title, 0)
+    }
+
+    private fun openScript(scriptId: String) {
+        screen = StudioScreen.Editor(scriptId)
+        val opened = library.script(scriptId)
+        title.setText(opened.title)
+        script.setText(opened.text)
+        script.setSelection(script.text.length)
+        message.showMessage("")
+        libraryView.visibility = View.GONE
+        editor.visibility = View.VISIBLE
         render()
     }
 
@@ -126,7 +185,12 @@ class StudioPanel(
     }
 
     private fun scriptChanged() {
-        preferences.edit().putString(SCRIPT_KEY, script.text.toString()).apply()
+        val current = screen
+        if (current is StudioScreen.Editor) {
+            val stored = library.script(current.scriptId)
+            val edited = stored.copy(title = title.text.toString(), text = script.text.toString())
+            if (edited != stored) library.update(edited)
+        }
         render()
     }
 
@@ -231,14 +295,17 @@ class StudioPanel(
         claimCards.visibility = visibleIf(claims.isNotEmpty())
     }
 
-    private fun confirmClear() {
+    private fun confirmDelete() {
         val dialog = showDialog(activity, View.inflate(activity, R.layout.clear_script_dialog, null))
         dialog.findViewById<View>(R.id.clear_script_confirm).setOnClickListener {
             dialog.dismiss()
-            script.setText("")
-            checks.clear()
-            message.showMessage("")
-            render()
+            val current = screen
+            if (current is StudioScreen.Editor) {
+                stopRecording()
+                hideKeyboard()
+                library.delete(current.scriptId)
+                showLibrary()
+            }
         }
         dialog.findViewById<View>(R.id.clear_script_cancel).setOnClickListener { dialog.dismiss() }
     }
@@ -273,7 +340,7 @@ class StudioPanel(
         val isChecking = pendingTranscriptions > 0 || SentenceCheck.Checking in shownChecks
         script.highlight(checks)
         showCursorClaims()
-        waveCard.visibility = visibleIf(isRecording)
+        wave.visibility = visibleIf(isRecording)
         hearing.visibility = visibleIf(isRecording && hearing.text.isNotEmpty())
         record.isEnabled = isRecording || pendingTranscriptions == 0
         record.setImageResource(if (isRecording) R.drawable.ic_stop else R.drawable.ic_mic)
@@ -281,8 +348,7 @@ class StudioPanel(
         record.setBackgroundResource(if (isRecording) R.drawable.oval else R.drawable.oval_outline)
         record.backgroundTintList = if (isRecording) ColorStateList.valueOf(activity.getColor(R.color.verdict_red)) else null
         record.contentDescription = activity.getString(if (isRecording) R.string.studio_stop else R.string.studio_record)
-        clear.visibility = visibleIf(!isRecording && sentences.isNotEmpty())
-        check.visibility = visibleIf(!isRecording)
+        clear.visibility = visibleIf(!isRecording)
         check.showEnabled(sentences.any { it.text !in checks }, isBusy = false)
         checking.visibility = visibleIf(isChecking)
         if (isChecking) pulse.start() else pulse.stop()
@@ -292,8 +358,6 @@ class StudioPanel(
 
     private companion object {
         const val TAG = "Studio"
-        const val PREFERENCES_NAME = "studio"
-        const val SCRIPT_KEY = "script"
         const val PARALLEL_REQUESTS = 4
         const val IDLE_THREAD_SECONDS = 30L
         const val RISE_MILLISECONDS = 420L
