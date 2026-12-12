@@ -1,15 +1,4 @@
-import {
-  ArrowRight,
-  CircleCheck,
-  CircleX,
-  Database,
-  Download,
-  Minus,
-  Play,
-  Plus,
-  Quote,
-  Search,
-} from "lucide-react";
+import { Download, Minus, Newspaper, Play, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import dotWaveformOnDark from "../../Brand/graphics/svg/falc-dot-waveform-on-dark.svg";
 import halftoneCorner from "../../Brand/graphics/svg/falc-halftone-corner.svg";
@@ -31,14 +20,13 @@ import {
   SectionHeader,
   SourceRow,
   useRevealOnScroll,
-  VerdictChip,
 } from "./LandingParts";
 import { copy, type FooterLink } from "./landingCopy";
 import { TesterInvite } from "./TesterInvite";
 
 const androidUrl =
   "https://github.com/AMBAR-Aina/AinaHack2026/releases/download/android/Fals.apk";
-const navTargets = ["#com-funciona", "#base-de-fets"];
+const navTargets = ["#com-funciona", "#fonts"];
 const heroCardPositions = [
   { left: "6.3%", bottom: "170px" },
   { left: "50%", bottom: "80px", translate: "-50% 0" },
@@ -46,21 +34,21 @@ const heroCardPositions = [
 ];
 const footerLinkTargets: Record<FooterLink, string> = {
   App: "#descarrega",
-  "Base de fets": "#base-de-fets",
+  Fonts: "#fonts",
   "Com verifiquem": "#com-funciona",
 };
 
 const contrastStepSources = [
   {
-    icon: Database,
+    icon: Newspaper,
     source: {
-      title: "Base de fets Falç",
+      title: "14 mitjans i verificadors",
       meta: "Verificat · 3CatInfo · VilaWeb",
     },
   },
   {
     icon: Search,
-    source: { title: "Cercador de fets", meta: "3 articles verificats" },
+    source: { title: "Cerca web", meta: "En directe" },
   },
 ];
 
@@ -417,121 +405,57 @@ function Verdicts() {
   );
 }
 
-function FlowArrow() {
+function OutletRow({
+  outlets,
+  isReversed,
+}: {
+  outlets: string[];
+  isReversed: boolean;
+}) {
   return (
-    <ArrowRight
-      aria-hidden="true"
-      className="mx-auto shrink-0 rotate-90 self-center text-grey md:rotate-0"
-      size={22}
-    />
+    <div className="marquee">
+      <ul className="marquee-track" data-reversed={isReversed}>
+        {[false, true].flatMap((isCopy) =>
+          outlets.map((outlet) => (
+            <li
+              aria-hidden={isCopy}
+              className="pr-3"
+              key={`${outlet}-${isCopy}`}
+            >
+              <span className="block rounded-full border border-line bg-white px-6 py-3 font-display text-[20px] font-bold tracking-[-0.4px] whitespace-nowrap">
+                {outlet}
+              </span>
+            </li>
+          )),
+        )}
+      </ul>
+    </div>
   );
 }
 
-function FactBase() {
-  const { factBase } = copy;
-  const { claim, base, search, result } = factBase;
-  const { ref, isShown } = useRevealOnScroll<HTMLOListElement>();
+function Sources() {
+  const { sources } = copy;
+  const half = Math.ceil(sources.outlets.length / 2);
+  const shiftedOutlets = [
+    ...sources.outlets.slice(half),
+    ...sources.outlets.slice(0, half),
+  ];
   return (
     <section
-      aria-labelledby="base-de-fets"
-      className={`${pageGutter} flex flex-col gap-12 py-20 md:py-[120px]`}
+      aria-labelledby="fonts"
+      className="flex flex-col gap-12 py-20 md:py-[120px]"
     >
-      <SectionHeader
-        eyebrow={factBase.eyebrow}
-        id="base-de-fets"
-        title={factBase.title}
-      />
-      <ol
-        className="flex flex-col gap-3 md:flex-row md:items-stretch"
-        data-shown={isShown}
-        ref={ref}
-      >
-        <li
-          className="reveal-item flex flex-col justify-center gap-4 rounded-panel border border-line bg-white p-6 md:w-[22%]"
-          style={delayStyle(0)}
-        >
-          <Quote aria-hidden="true" className="text-fusta" size={24} />
-          <p className="text-[13px] font-bold tracking-[1.5px] text-grey uppercase">
-            {claim.label}
-          </p>
-          <p className="font-display text-[22px] leading-[1.15] font-bold tracking-[-0.5px]">
-            {claim.text}
-          </p>
-        </li>
-        <FlowArrow />
-        <li
-          className="reveal-item flex flex-1 flex-col gap-4 rounded-panel border border-line bg-white p-6"
-          style={delayStyle(160)}
-        >
-          <Database aria-hidden="true" className="text-ampolla" size={24} />
-          <div className="flex flex-col gap-1">
-            <h3 className="font-display text-[19px] font-bold tracking-[-0.4px]">
-              {base.title}
-            </h3>
-            <p className="text-[14px] leading-[20px] text-grey">{base.text}</p>
-          </div>
-          <ul className="flex flex-col gap-2 opacity-50">
-            {base.sources.map((source) => (
-              <SourceRow
-                icon={Database}
-                key={source.title}
-                source={source}
-                surface="paper"
-              />
-            ))}
-          </ul>
-          <p className="mt-auto flex items-center gap-2 text-[14px] font-medium text-grey">
-            <CircleX aria-hidden="true" size={18} />
-            {base.status}
-          </p>
-        </li>
-        <FlowArrow />
-        <li
-          className="reveal-item flex flex-1 flex-col gap-4 rounded-panel bg-ampolla p-6 text-white"
-          style={delayStyle(320)}
-        >
-          <Search aria-hidden="true" className="text-fusta-light" size={24} />
-          <div className="flex flex-col gap-1">
-            <h3 className="font-display text-[19px] font-bold tracking-[-0.4px]">
-              {search.title}
-            </h3>
-            <p className="text-[14px] leading-[20px] text-white/75">
-              {search.text}
-            </p>
-          </div>
-          <ul className="flex flex-col gap-2 text-ink">
-            {search.sources.map((source) => (
-              <SourceRow
-                icon={Search}
-                key={source.title}
-                source={source}
-                surface="white"
-              />
-            ))}
-          </ul>
-          <p className="mt-auto flex items-center gap-2 text-[14px] font-medium text-fusta-light">
-            <CircleCheck aria-hidden="true" size={18} />
-            {search.status}
-          </p>
-        </li>
-        <FlowArrow />
-        <li
-          className="reveal-item flex flex-col justify-center gap-4 rounded-panel border-2 border-fals bg-white p-6 md:w-[22%]"
-          style={delayStyle(480)}
-        >
-          <p className="text-[13px] font-bold tracking-[1.5px] text-grey uppercase">
-            {result.label}
-          </p>
-          <div className="flex items-center gap-3">
-            <VerdictChip
-              label={copy.reel.labels[result.verdict]}
-              verdict={result.verdict}
-            />
-            <p className="text-[13px] text-grey">{result.meta}</p>
-          </div>
-          <p className="text-[15px] leading-[22px]">{result.text}</p>
-        </li>
-      </ol>
+      <div className={pageGutter}>
+        <SectionHeader
+          eyebrow={sources.eyebrow}
+          id="fonts"
+          title={sources.title}
+        />
+      </div>
+      <div className="flex flex-col gap-3">
+        <OutletRow isReversed={false} outlets={sources.outlets} />
+        <OutletRow isReversed outlets={shiftedOutlets} />
+      </div>
     </section>
   );
 }
@@ -666,7 +590,7 @@ export function Landing() {
         <Stats />
         <HowItWorks />
         <Verdicts />
-        <FactBase />
+        <Sources />
         <Faq />
         <FinalCta />
       </main>

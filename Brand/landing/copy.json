@@ -1,6 +1,6 @@
 {
   "nav": {
-    "links": ["Com funciona", "Base de fets"],
+    "links": ["Com funciona", "Fonts"],
     "cta": "Descarrega"
   },
   "stores": ["iPhone", "Android"],
@@ -33,7 +33,7 @@
     "title": "Tres passos, sense sortir del reel.",
     "steps": [
       { "number": "01", "title": "Escolta", "text": "Falç llegeix els subtítols i escolta l'àudio del reel que estàs mirant, en temps real.", "visual": "dot waveform on Ampolla" },
-      { "number": "02", "title": "Contrasta", "text": "Cada afirmació es compara amb la base de fets i amb el cercador de fonts verificades.", "visual": "two source rows" },
+      { "number": "02", "title": "Contrasta", "text": "Cada afirmació es compara amb les últimes notícies de 14 mitjans i verificadors i amb una cerca web en directe.", "visual": "two source rows" },
       { "number": "03", "title": "Avisa", "text": "Si és fals o enganyós, t'ho diu sobre el mateix vídeo, amb la dada correcta i la font.", "visual": "reel tag, fals" }
     ]
   },
@@ -47,42 +47,17 @@
       { "verdict": "cert", "meaning": "Les dades ho confirmen.", "claim": "El Barça té 5 Champions.", "reason": "Les va guanyar el 1992, 2006, 2009, 2011 i 2015.", "source": "uefa.com" }
     ]
   },
-  "factBase": {
-    "eyebrow": "EL MOTOR",
-    "title": "Primer, la base de fets. Si no hi és, el cercador.",
-    "claim": { "label": "Afirmació", "text": "«La crema solar no protegeix de res»" },
-    "base": {
-      "title": "Base de fets",
-      "text": "Les últimes notícies de 14 mitjans i verificadors.",
-      "sources": [
-        { "title": "Verificat", "meta": "Verificador de fets" },
-        { "title": "3CatInfo", "meta": "Notícies" },
-        { "title": "EFE Verifica", "meta": "Verificador de fets" }
-      ],
-      "status": "No hi és"
-    },
-    "search": {
-      "title": "Cercador de fets",
-      "text": "Busca en directe a fonts fiables.",
-      "sources": [
-        { "title": "OMS", "meta": "Organització Mundial de la Salut" },
-        { "title": "AECC", "meta": "Associació Espanyola contra el Càncer" }
-      ],
-      "status": "Trobat"
-    },
-    "result": {
-      "label": "Veredicte",
-      "verdict": "fals",
-      "meta": "2 fonts",
-      "text": "La crema solar redueix el risc de cremades i de càncer de pell."
-    }
+  "sources": {
+    "eyebrow": "LES FONTS",
+    "title": "14 mitjans i verificadors. I la web, en directe.",
+    "outlets": ["Verificat", "3CatInfo", "VilaWeb", "Ara", "El Punt Avui", "NacióDigital", "betevé", "El Periódico", "EFE Verifica", "Maldita.es", "Newtral", "elDiario.es", "La Vanguardia", "RTVE"]
   },
   "faq": {
     "eyebrow": "PREGUNTES FREQÜENTS",
     "title": "Tens dubtes? Normal.",
     "text": "Dubtar és la idea.",
     "items": [
-      { "question": "Com sap Falç si una cosa és falsa?", "answer": "Compara cada afirmació amb les últimes notícies de 14 mitjans i verificadors, i si cal amb el cercador de fonts fiables. Sempre et mostra d'on surt la resposta perquè la puguis comprovar tu.", "open": true },
+      { "question": "Com sap Falç si una cosa és falsa?", "answer": "Compara cada afirmació amb les últimes notícies de 14 mitjans i verificadors i amb una cerca web en directe. Sempre et mostra d'on surt la resposta perquè la puguis comprovar tu.", "open": true },
       { "question": "Funciona amb Instagram, TikTok i YouTube?", "answer": "Sí, i també amb X. Falç reconeix el reel, el post o els comentaris que tens a la pantalla i comprova el que s'hi diu." },
       { "question": "Falç escolta tot el que faig amb el mòbil?", "answer": "No. Només escolta el so dels vídeos mentre tens Falç activat, mai el micròfon. L'àudio i les captures només serveixen per comprovar i s'esborren just després: no es guarden enlloc." },
       { "question": "És gratis?", "answer": "Sí. Falç és gratuït." },
@@ -96,7 +71,7 @@
   "footer": {
     "tagline": "El verificador de reels en català.",
     "columns": [
-      { "title": "Producte", "links": ["App", "Base de fets"] },
+      { "title": "Producte", "links": ["App", "Fonts"] },
       { "title": "Recursos", "links": ["Com verifiquem"] }
     ],
     "copyright": "© 2026 Falç · Fet a Catalunya"
