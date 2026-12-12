@@ -11,6 +11,8 @@ backend/src/app/live_session.py
   s_c72ba98a437e1f::t_e0ee09c6804428 13,15,136,532,551-558,565,598-600,903,998,1022-1025,1045-1046,1048,1051-1055,1058-1067,1088-1109,1113-1156,1160-1161,1164-1167,1241,1388
 backend/tests/test_fast_reliable_harness.py
   s_c72ba98a437e1f::t_b72386f49d3cc8 8,268-326
+pyproject.toml
+  s_c72ba98a437e1f::t_e7ee1ddcc908f9 59
 ---
 {
   "schema_version": "authorship/3.0.0",
