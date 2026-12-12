@@ -6,3 +6,8 @@
 - No approval required; reviews are optional, but resolve every review thread opened. Merge = squash only; the branch is deleted.
 - Repo settings live in .github/rulesets and `make repo-bootstrap`; change them there, not in the UI.
 - Need something from another area? Open a GitHub issue as [docs/MESSAGES.md](docs/MESSAGES.md) describes; the owner closes it with `Fixes #<n>` in the PR that resolves it.
+
+## Repo setup
+- `make repo-bootstrap` once (repo admin): squash-only merges, auto-deleted branches, the `main` ruleset. Rulesets on a private repo need a paid GitHub plan.
+- Vercel project `ainahack2026` (team `falc-ad0822b7`) is connected to this repo (`[tool.vercel]` in `pyproject.toml`); `vercel.json` deploys only `main`.
+- GitHub settings: variable `SITE_URL` (production URL, for `smoke.yml`) and secret `SUPABASE_DB_URL` (before the first migration).
