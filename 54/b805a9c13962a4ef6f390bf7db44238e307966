@@ -1,0 +1,32 @@
+backend/pyproject.toml
+  s_eb2ef18906ac70::t_506809817bc743 8
+backend/tests/test_fast_reliable_harness.py
+  s_eb2ef18906ac70::t_d42082ac823a7a 73
+  s_eb2ef18906ac70::t_34568684a272a8 337-339,341,371,373
+  s_eb2ef18906ac70::t_4b006d325c2753 2,88-94
+  s_eb2ef18906ac70::t_afb5bbb596a09c 10
+  s_eb2ef18906ac70::t_94989ed41485dd 95-96
+backend/src/app/live_session.py
+  s_eb2ef18906ac70::t_7e55a8cacfe16c 5,41,56,568-569,658-678,1321-1322
+backend/src/app/screen_classifier.py
+  s_eb2ef18906ac70::t_7e55a8cacfe16c 2,6,9,24-26,112-122,124-130
+  s_eb2ef18906ac70::t_d42082ac823a7a 3,123
+uv.lock
+  s_eb2ef18906ac70::t_9be2d62a26711c 69,81,641-702
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "54b805a9c13962a4ef6f390bf7db44238e307966",
+  "prompts": {},
+  "sessions": {
+    "s_eb2ef18906ac70": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1dd08fbf-9898-4798-826b-f71adbb88341",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Laia MP <laiamogasp@gmail.com>"
+    }
+  }
+}
