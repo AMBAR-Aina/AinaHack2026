@@ -46,6 +46,7 @@
 
   .marquee-track[data-reversed="true"] {
     animation-direction: reverse;
+    animation-duration: 54s;
   }
 
   @keyframes marquee {
