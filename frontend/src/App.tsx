@@ -86,7 +86,7 @@ function AppHeader({ signedIn }: { signedIn?: SignedInHeaderProps }) {
         >
           <img alt="Falç" className="h-10 w-auto" src={wordmarkUrl} />
         </a>
-        {signedIn !== undefined && (
+        {signedIn !== undefined && signedIn.screen !== "admin" && (
           <nav
             aria-label="Eines"
             className="segmented order-last w-full md:order-none md:w-auto"
