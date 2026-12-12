@@ -18,7 +18,9 @@ from .domain import (
     VerifiedUrlIndex,
     build_verified_url_index,
     normalize_url_host,
+    rank_sources_by_trust,
     resolve_verified_url,
+    trusted_domains_instructions,
     url_host,
 )
 
@@ -141,7 +143,8 @@ def build_gemini_instructions(*, response_language: ResponseLanguage) -> str:
         "REASON: <one-line plain-text reason>\n"
         "REWRITE: <corrected rewrite for red claims, else empty>\n"
         "SOURCE_TITLE: <optional source title>\n"
-        "SOURCE_URL: <optional verified https:// URL>"
+        "SOURCE_URL: <optional verified https:// URL>\n"
+        f"{trusted_domains_instructions()}"
     )
 
 
@@ -324,12 +327,15 @@ def parse_gemini_fact_check(
             reason = " ".join(item.reason.split())
             if not reason:
                 raise FactCheckError("Gemini returned an empty claim reason.")
-            sources = resolve_claim_sources(
-                item.sources,
-                grounding_links=grounding_links,
-                url_index=url_index,
-                title_by_url=title_by_url,
-                chunk_by_domain=chunk_by_domain,
+            sources = rank_sources_by_trust(
+                resolve_claim_sources(
+                    item.sources,
+                    grounding_links=grounding_links,
+                    url_index=url_index,
+                    title_by_url=title_by_url,
+                    chunk_by_domain=chunk_by_domain,
+                ),
+                parsed.topic,
             )
             verdict = item.verdict
             if sources or verdict != Verdict.AMBER:

@@ -270,6 +270,107 @@ def url_host(url: str) -> str:
     return normalize_url_host(urlsplit(url.strip()).netloc)
 
 
+TRUSTED_DOMAINS_BY_TOPIC: dict[ClaimTopic, tuple[str, ...]] = {
+    ClaimTopic.HEALTH: (
+        "who.int",
+        "ecdc.europa.eu",
+        "ema.europa.eu",
+        "sanidad.gob.es",
+        "aemps.gob.es",
+        "canalsalut.gencat.cat",
+        "cochrane.org",
+        "aecc.es",
+    ),
+    ClaimTopic.NUTRITION: (
+        "who.int",
+        "fao.org",
+        "efsa.europa.eu",
+        "aesan.gob.es",
+        "canalsalut.gencat.cat",
+    ),
+    ClaimTopic.POLITICS: (
+        "verificat.cat",
+        "newtral.es",
+        "maldita.es",
+        "verifica.efe.com",
+        "parlament.cat",
+        "congreso.es",
+        "boe.es",
+        "dogc.gencat.cat",
+        "europarl.europa.eu",
+    ),
+    ClaimTopic.ECONOMY: (
+        "idescat.cat",
+        "ine.es",
+        "bde.es",
+        "ecb.europa.eu",
+        "ec.europa.eu",
+        "oecd.org",
+        "imf.org",
+    ),
+    ClaimTopic.CLIMATE: (
+        "ipcc.ch",
+        "wmo.int",
+        "copernicus.eu",
+        "eea.europa.eu",
+        "aemet.es",
+        "meteo.cat",
+    ),
+    ClaimTopic.IMMIGRATION: (
+        "idescat.cat",
+        "ine.es",
+        "inclusion.gob.es",
+        "unhcr.org",
+        "iom.int",
+        "verificat.cat",
+        "newtral.es",
+        "maldita.es",
+    ),
+    ClaimTopic.SOCIETY: (
+        "idescat.cat",
+        "ine.es",
+        "cis.es",
+        "ceo.gencat.cat",
+        "verificat.cat",
+        "newtral.es",
+        "maldita.es",
+        "verifica.efe.com",
+    ),
+    ClaimTopic.TECHNOLOGY: ("incibe.es", "enisa.europa.eu", "maldita.es", "newtral.es"),
+    ClaimTopic.SPORTS: ("uefa.com", "fifa.com", "olympics.com", "rfef.es"),
+    ClaimTopic.OTHER: (),
+    ClaimTopic.NONE: (),
+}
+
+
+def is_trusted_source(url: str, topic: ClaimTopic) -> bool:
+    host = url_host(url)
+    return any(
+        host == domain or host.endswith(f".{domain}") for domain in TRUSTED_DOMAINS_BY_TOPIC[topic]
+    )
+
+
+def rank_sources_by_trust(
+    sources: tuple[EvidenceLink, ...], topic: ClaimTopic
+) -> tuple[EvidenceLink, ...]:
+    return tuple(sorted(sources, key=lambda link: not is_trusted_source(link.url, topic)))
+
+
+def trusted_domains_instructions() -> str:
+    topic_lines = "".join(
+        f"- {topic}: {', '.join(domains)}\n"
+        for topic, domains in TRUSTED_DOMAINS_BY_TOPIC.items()
+        if domains
+    )
+    return (
+        "Trusted sources per topic: after classifying the topic, search that topic's trusted "
+        "domains first (for example with site: queries) and prefer them as evidence and "
+        "sources. Use other credible sources only when the trusted domains do not cover "
+        "the claim.\n"
+        f"{topic_lines}"
+    )
+
+
 def normalize_url_path_key(url: str) -> str:
     parsed = urlsplit(url.strip())
     host = normalize_url_host(parsed.netloc)
