@@ -1,19 +1,12 @@
 import {
-  Bell,
   Database,
   Download,
-  History,
-  House,
   Link,
   Minus,
-  Music2,
   Play,
   Plus,
   ScanSearch,
   Search,
-  Settings,
-  Share2,
-  Smartphone,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import dotWaveformOnDark from "../../Brand/graphics/svg/falc-dot-waveform-on-dark.svg";
@@ -42,7 +35,7 @@ import { TesterInvite } from "./TesterInvite";
 
 const androidUrl =
   "https://github.com/AMBAR-Aina/AinaHack2026/releases/download/android/Fals.apk";
-const navTargets = ["#com-funciona", "#base-de-fets", "#escriptori", "#peu"];
+const navTargets = ["#com-funciona", "#base-de-fets"];
 const heroCardPositions = [
   { left: "6.3%", top: "610px" },
   { left: "36.8%", top: "700px" },
@@ -50,10 +43,8 @@ const heroCardPositions = [
 ];
 const footerLinkTargets: Record<string, string> = {
   App: "#descarrega",
-  Escriptori: "#escriptori",
   "Base de fets": "#base-de-fets",
   "Com verifiquem": "#com-funciona",
-  Contacte: "mailto:hola@falc.cat",
 };
 
 const contrastStepSources = [
@@ -69,69 +60,13 @@ const contrastStepSources = [
     source: { title: "Cercador de fets", meta: "3 articles verificats" },
   },
 ];
-const desktopNav = [
-  { icon: House, label: "Inici", badge: null, active: true },
-  { icon: History, label: "Historial", badge: "24", active: false },
-  { icon: Database, label: "Base de fets", badge: null, active: false },
-  { icon: Search, label: "Cercador", badge: null, active: false },
-  { icon: Bell, label: "Avisos", badge: "3", active: false },
-  { icon: Settings, label: "Ajustos", badge: null, active: false },
-];
-const desktopStats = [
-  { value: "24", label: "verificats avui" },
-  { value: "7", label: "falsos" },
-  { value: "3", label: "enganyosos" },
-  { value: "14", label: "certs" },
-];
-const desktopFeed: {
-  icon: typeof Smartphone;
-  claim: string;
-  user: string;
-  verdict: Verdict;
-  label: string;
-  time: string;
-}[] = [
-  {
-    icon: Smartphone,
-    claim: "«El 40% dels catalans no parla català»",
-    user: "@laveritatcrua",
-    verdict: "fals",
-    label: "FALS",
-    time: "ara",
-  },
-  {
-    icon: Play,
-    claim: "«El lloguer a Barcelona ha baixat un 20%»",
-    user: "@pisosbcn",
-    verdict: "enganyos",
-    label: "ENGANYÓS",
-    time: "fa 4 min",
-  },
-  {
-    icon: Music2,
-    claim: "«La Sagrada Família s'acaba el 2026»",
-    user: "@turisme.cat",
-    verdict: "context",
-    label: "FALTA CONTEXT",
-    time: "fa 12 min",
-  },
-  {
-    icon: Smartphone,
-    claim: "«El Barça té 5 Champions League»",
-    user: "@culers",
-    verdict: "cert",
-    label: "CERT",
-    time: "fa 20 min",
-  },
-  {
-    icon: Play,
-    claim: "«L'aigua de l'aixeta de BCN no és potable»",
-    user: "@vidasana",
-    verdict: "fals",
-    label: "FALS",
-    time: "fa 34 min",
-  },
-];
+function footerLinkTarget(link: string): string {
+  const href = footerLinkTargets[link];
+  if (href === undefined) {
+    throw new Error(`copy.json footer link "${link}" has no target`);
+  }
+  return href;
+}
 
 function verdictLabel(verdict: Verdict): string {
   const card = copy.hero.claimCards.find((claim) => claim.verdict === verdict);
@@ -547,178 +482,6 @@ function FactBase() {
   );
 }
 
-function DesktopWindow() {
-  const detail = copy.verdicts.banners[0];
-  return (
-    <figure
-      aria-label="Falç per a Mac i Windows"
-      className="flex h-[760px] flex-col overflow-hidden rounded-card border border-line bg-paper shadow-[0_20px_60px_#0000001f]"
-    >
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-paper-2 px-4">
-        <span className="size-3 rounded-full bg-[#FF5F57]" />
-        <span className="size-3 rounded-full bg-[#FEBC2E]" />
-        <span className="size-3 rounded-full bg-[#28C840]" />
-        <span className="flex-1 pr-[52px] text-center text-[13px] font-medium text-grey">
-          Falç
-        </span>
-      </div>
-      <div className="flex min-h-0 flex-1">
-        <aside className="hidden w-[248px] shrink-0 flex-col gap-1 border-r border-line bg-paper-2 px-3.5 py-[22px] lg:flex">
-          <img
-            alt="Falç"
-            className="mb-5 ml-2.5 h-[34px] w-auto self-start"
-            src={wordmarkOnLight}
-          />
-          {desktopNav.map((item) => (
-            <p
-              className={`flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-sm ${item.active ? "bg-white font-medium text-ink" : "text-grey"}`}
-              key={item.label}
-            >
-              <item.icon aria-hidden="true" size={18} />
-              {item.label}
-              {item.badge === null ? null : (
-                <span className="ml-auto rounded-full bg-ampolla px-2 text-xs font-bold text-white">
-                  {item.badge}
-                </span>
-              )}
-            </p>
-          ))}
-          <div className="mt-auto flex flex-col gap-2 rounded-card bg-ampolla p-4 text-white">
-            <p className="text-[11px] font-bold tracking-[1.2px]">FALÇ ACTIU</p>
-            <p className="text-xs text-white/70">
-              Escoltant el navegador i 2 apps
-            </p>
-            <img alt="" className="mt-1 w-full" src={dotWaveformOnDark} />
-          </div>
-        </aside>
-        <div className="flex min-w-0 flex-1 flex-col gap-5 p-6 md:p-8">
-          <div className="flex flex-col gap-1">
-            <p className="font-display text-[32px] font-bold tracking-[-0.8px]">
-              Bon dia
-            </p>
-            <p className="text-sm text-grey">
-              Avui has vist 24 vídeos amb afirmacions. 10 no eren del tot
-              certes.
-            </p>
-          </div>
-          <div className="flex items-center gap-3 rounded-xl border border-line bg-white p-2 pl-4">
-            <Link aria-hidden="true" className="shrink-0 text-grey" size={18} />
-            <p className="min-w-0 flex-1 truncate text-sm text-grey">
-              Enganxa l'enllaç d'un reel o escriu una afirmació…
-            </p>
-            <span className="inline-flex items-center gap-2 rounded-button bg-ampolla px-4 py-2.5 text-sm font-medium text-white">
-              <ScanSearch aria-hidden="true" size={16} />
-              Verifica
-            </span>
-          </div>
-          <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            {desktopStats.map((stat) => (
-              <div
-                className="flex flex-col rounded-xl border border-line bg-white p-4"
-                key={stat.label}
-              >
-                <dt className="order-2 text-xs text-grey">{stat.label}</dt>
-                <dd className="order-1 font-display text-[28px] font-bold">
-                  {stat.value}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          <div className="flex min-h-0 flex-1 gap-5">
-            <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-white">
-              <p className="flex items-center gap-2 border-b border-line px-5 py-3.5 text-sm font-medium">
-                <span className="size-2 rounded-full bg-fals" />
-                Activitat en directe
-              </p>
-              <ul className="divide-y divide-line">
-                {desktopFeed.map((row) => (
-                  <li
-                    className="flex items-center gap-3 px-5 py-3"
-                    key={row.claim}
-                  >
-                    <row.icon
-                      aria-hidden="true"
-                      className="shrink-0 text-grey"
-                      size={18}
-                    />
-                    <div className="flex min-w-0 flex-1 flex-col">
-                      <p className="truncate text-sm font-medium">
-                        {row.claim}
-                      </p>
-                      <p className="text-xs text-grey">{row.user}</p>
-                    </div>
-                    <VerdictChip label={row.label} verdict={row.verdict} />
-                    <p className="hidden w-16 text-right text-xs text-grey sm:block">
-                      {row.time}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="hidden w-[300px] shrink-0 flex-col gap-4 rounded-card border border-line bg-white p-5 xl:flex">
-              {detail === undefined ? null : (
-                <VerdictBanner
-                  text={detail.text}
-                  title={detail.title}
-                  verdict={detail.verdict}
-                />
-              )}
-              <p className="font-display text-base font-bold tracking-[-0.4px]">
-                La xifra del 40% és inventada
-              </p>
-              <div className="flex flex-col gap-1 rounded-xl bg-paper p-4">
-                <p className="text-[11px] font-bold tracking-[1.2px] text-grey">
-                  QUÈ DIUEN LES DADES
-                </p>
-                <p className="text-sm">
-                  El 81% de la població entén i parla català (Idescat, 2023).
-                </p>
-              </div>
-              <ul className="flex flex-col gap-2">
-                <SourceRow
-                  icon={Database}
-                  source={{
-                    title: "Base de fets Falç",
-                    meta: "Idescat · EULP 2023",
-                  }}
-                  surface="paper"
-                />
-                <SourceRow
-                  icon={Search}
-                  source={{
-                    title: "Cercador de fets",
-                    meta: "3 articles verificats",
-                  }}
-                  surface="paper"
-                />
-              </ul>
-              <span className="mt-auto inline-flex items-center justify-center gap-2 rounded-button bg-ampolla px-4 py-3 text-sm font-medium text-white">
-                <Share2 aria-hidden="true" size={16} />
-                Comparteix la verificació
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </figure>
-  );
-}
-
-function Desktop() {
-  return (
-    <section aria-labelledby="escriptori" className="bg-paper-2">
-      <div className={`${pageGutter} flex flex-col gap-12 py-20 md:py-[120px]`}>
-        <SectionHeader
-          eyebrow={copy.desktop.eyebrow}
-          id="escriptori"
-          title={copy.desktop.title}
-        />
-        <DesktopWindow />
-      </div>
-    </section>
-  );
-}
-
 function Faq() {
   const { faq } = copy;
   return (
@@ -810,30 +573,23 @@ function Footer() {
             />
             <p className="text-[14px] text-white/70">{footer.tagline}</p>
           </div>
-          <div className="grid grid-cols-2 gap-10 sm:grid-cols-3 lg:gap-20">
+          <div className="grid grid-cols-2 gap-10 lg:gap-20">
             {footer.columns.map((column) => (
               <div className="flex flex-col gap-3" key={column.title}>
                 <p className="text-[13px] font-bold tracking-[1.5px] text-fusta-light uppercase">
                   {column.title}
                 </p>
                 <ul className="flex flex-col gap-2 text-[14px] text-white/80">
-                  {column.links.map((link) => {
-                    const href = footerLinkTargets[link];
-                    return (
-                      <li key={link}>
-                        {href === undefined ? (
-                          link
-                        ) : (
-                          <a
-                            className="transition-colors hover:text-white"
-                            href={href}
-                          >
-                            {link}
-                          </a>
-                        )}
-                      </li>
-                    );
-                  })}
+                  {column.links.map((link) => (
+                    <li key={link}>
+                      <a
+                        className="transition-colors hover:text-white"
+                        href={footerLinkTarget(link)}
+                      >
+                        {link}
+                      </a>
+                    </li>
+                  ))}
                 </ul>
               </div>
             ))}
@@ -857,7 +613,6 @@ export function Landing() {
         <HowItWorks />
         <Verdicts />
         <FactBase />
-        <Desktop />
         <Faq />
         <FinalCta />
       </main>

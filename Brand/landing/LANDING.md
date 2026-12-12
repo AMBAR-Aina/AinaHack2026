@@ -6,7 +6,6 @@ This folder has everything needed to build the Falç landing page in one pass: R
 |---|---|
 | `LANDING.md` | This spec: the sections, layout, components and a ready-made prompt for a coding agent |
 | `copy.json` | All the landing text, by section, taken from the design |
-| `landing-reference.html` | An HTML and Tailwind export of the design. Open it in a browser to see the page. Use it as a visual reference only, not as code to copy. |
 | `../tokens/tailwind.css` | Tailwind v4 `@theme` block: colours, fonts, radius, shadows |
 | `../DESIGN.md` (repo root) | The full brand system |
 
@@ -20,7 +19,7 @@ Paste this into a coding agent from the repo root:
 > - Theme: import `Brand/tokens/tailwind.css` after `@import "tailwindcss";`. Use only these tokens: `bg-paper`, `text-ink`, `bg-ampolla`, `text-fusta`, `font-display`, `font-ui`, `rounded-card` and the others in that file.
 > - Text: read all text from `Brand/landing/copy.json`. Don't write any text yourself.
 > - Assets: use the SVGs listed under "Assets" in `Brand/landing/LANDING.md`. Import them; don't redraw them.
-> - Layout: follow the "Sections" list in `Brand/landing/LANDING.md`, in order. Use `Brand/landing/landing-reference.html` as the visual reference.
+> - Layout: follow the "Sections" list in `Brand/landing/LANDING.md`, in order.
 > - Width: content is 1408 px wide inside 56 px side padding. Below 768 px, stack every row into one column.
 > - Accessibility: semantic landmarks (`header`, `main`, `section`, `footer`), one `h1`, buttons as `<a>` or `<button>`, and the FAQ as a `<details>` list.
 
@@ -59,14 +58,13 @@ Paste this into a coding agent from the repo root:
 6. **Fact base:** header, then two equal cards.
    - **Left card, white:** a database icon, "Base de fets" and three source rows.
    - **Right card, `bg-ampolla`:** a search icon, "Cercador de fets", the verify field (white, with a primary button) and a result box (`white/8`) with a `fals` chip.
-7. **Desktop:** `bg-paper-2`. The header, then a screenshot of the desktop app window, 760 px tall, with radius 16 and a soft shadow.
-8. **FAQ:** two columns. Left, 420 px: the header and text. Right: the list, with a top border and a 1 px `border-line` under each item. Each question is `font-display` 24 px, with a 36 px round toggle: plus on white when closed, minus on Ampolla when open.
-9. **Final CTA:** 620 px tall, centred, `overflow-hidden`.
+7. **FAQ:** two columns. Left, 420 px: the header and text. Right: the list, with a top border and a 1 px `border-line` under each item. Each question is `font-display` 24 px, with a 36 px round toggle: plus on white when closed, minus on Ampolla when open.
+8. **Final CTA:** 620 px tall, centred, `overflow-hidden`.
    - The upright symbol, `logo/symbol/svg/falc-symbol-on-light.svg`, 80 px tall.
    - The title, `font-display` 72 px, max width 900 px.
-   - Three ink store buttons, App Store, Google Play and Mac i Windows, using the `apple`, `play` and `monitor` icons.
+   - Two ink buttons, iPhone and Android, with the Apple and Android logos.
    - `graphics/svg/falc-halftone-wave-cta.svg` at the bottom.
-10. **Footer:** `bg-ampolla-3`, padding 72 × 56 × 40. The wordmark on dark at 56 px, the tagline, then three link columns with `text-fusta-light` titles and `white/80` links. A copyright line below a `white/12` border.
+9. **Footer:** `bg-ampolla-3`, padding 72 × 56 × 40. The wordmark on dark at 56 px, the tagline, then the link columns with `text-fusta-light` titles and `white/80` links. A copyright line below a `white/12` border.
 
 ---
 
