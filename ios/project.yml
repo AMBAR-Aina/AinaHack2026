@@ -34,6 +34,8 @@ targets:
         LIVE_URL: $(LIVE_URL)
         API_URL: $(API_URL)
         NSSupportsLiveActivities: true
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [fals]
         ITSAppUsesNonExemptEncryption: false
         NSScreenCaptureUsageDescription: Falç envia l’àudio i captures de la pantalla que comparteixes per comprovar afirmacions.
         NSMicrophoneUsageDescription: Falç escolta el micròfon només mentre graves un esborrany a Studio per comprovar-ne les afirmacions.

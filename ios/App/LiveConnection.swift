@@ -36,6 +36,7 @@ final class LiveConnection: @unchecked Sendable {
     private var reconnectTask: Task<Void, Never>?
     private var stopped = true
     private var isScreenshotInFlight = false
+    private var isStreaming = false
     private var backoffSeconds: UInt64 = 1
     private let lock = NSLock()
 
@@ -75,13 +76,21 @@ final class LiveConnection: @unchecked Sendable {
     }
 
     var canSendScreenshot: Bool {
-        lock.withLock { task != nil && !isScreenshotInFlight }
+        lock.withLock { task != nil && isStreaming && !isScreenshotInFlight }
+    }
+
+    func requestCheck() {
+        let socket = lock.withLock { () -> URLSessionWebSocketTask? in
+            isStreaming = true
+            return task
+        }
+        socket?.send(.string(#"{"type":"check"}"#)) { _ in }
     }
 
     func send(kind: MediaKind, capturedAtMilliseconds: UInt64, payload: Data) {
         let socket = lock.withLock { () -> URLSessionWebSocketTask? in
-            if kind == .screenshot { isScreenshotInFlight = true }
-            return task
+            if isStreaming, kind == .screenshot { isScreenshotInFlight = true }
+            return isStreaming ? task : nil
         }
         socket?.send(
             .data(liveMessage(kind: kind, capturedAtMilliseconds: capturedAtMilliseconds, payload: payload))
@@ -119,7 +128,10 @@ final class LiveConnection: @unchecked Sendable {
                 switch message {
                 case .string(let text):
                     let state = try decode(text)
-                    lock.withLock { backoffSeconds = 1 }
+                    lock.withLock {
+                        backoffSeconds = 1
+                        isStreaming = state != .hidden
+                    }
                     onDisplayState?(state)
                 case .data:
                     throw ConnectionError.invalidMessage("binary del servidor")
@@ -128,6 +140,7 @@ final class LiveConnection: @unchecked Sendable {
                 }
             } catch {
                 if Task.isCancelled { return }
+                lock.withLock { isStreaming = false }
                 onDisplayState?(.hidden)
                 scheduleReconnect()
                 return
@@ -153,6 +166,7 @@ final class LiveConnection: @unchecked Sendable {
         let timer = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             guard let self, !Task.isCancelled else { return }
+            self.lock.withLock { self.isStreaming = false }
             self.onDisplayState?(.hidden)
         }
         lock.withLock {
@@ -182,6 +196,7 @@ final class LiveConnection: @unchecked Sendable {
         let type: String
         let state: String
         let verdict: String?
+        let claim: String?
         let reason: String?
         let sources: [SourceWire]?
     }
@@ -197,11 +212,12 @@ final class LiveConnection: @unchecked Sendable {
         case "listening": return .listening(since: Date())
         case "verdict":
             guard let raw = wire.verdict, let verdict = Verdict(rawValue: raw),
-                let reason = wire.reason, let sources = wire.sources
+                let claim = wire.claim, let reason = wire.reason, let sources = wire.sources
             else {
                 throw ConnectionError.invalidMessage(text.prefix(80).description)
             }
-            return .verdict(verdict, reason: reason, sources: Array(sources.webSources.prefix(1)))
+            return .verdict(
+                verdict, claim: claim, reason: reason, sources: Array(sources.webSources.prefix(1)))
         default:
             throw ConnectionError.invalidMessage(text.prefix(80).description)
         }

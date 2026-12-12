@@ -28,12 +28,12 @@ final class LiveActivityPresenter {
         if let activity, state != currentState {
             currentState = state
             let content = ActivityContent(state: state, staleDate: nil)
-            if case .verdict(let verdict, let reason, _) = state, state.interruptsViewer {
+            if case .verdict(let verdict, let claim, _, _) = state {
                 await activity.update(
                     content,
                     alertConfiguration: AlertConfiguration(
                         title: LocalizedStringResource(stringLiteral: verdict.label),
-                        body: LocalizedStringResource(stringLiteral: reason),
+                        body: LocalizedStringResource(stringLiteral: claim),
                         sound: .default
                     )
                 )
