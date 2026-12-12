@@ -17,7 +17,7 @@ rerank = "rerank"
 decision = "gpt"                # "gpt" or "jev"
 evidence = "rss+web"            # "rss", "rss+web" or "rss+tavily" (needs TAVILY_API_KEY)
 llm = "gpt-6.2-sol"
-llm_fast = "gpt-4.1-mini"
+llm_fast = "gpt-4.1"
 
 [engines.bsc]
 decision = "catdecide"          # "catdecide" or "jev"

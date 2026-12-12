@@ -364,6 +364,7 @@ def check_staged_claim(
         )
         return Claim(
             text=claim_text,
+            catalan_text=claim_text,
             verdict=verdict,
             reason=explanation.reason,
             suggested_rewrite=explanation.suggested_rewrite,
