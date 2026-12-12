@@ -18,6 +18,7 @@ import android.media.projection.MediaProjectionManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 
 class LiveCaptureService : Service() {
     private lateinit var mediaProjection: MediaProjection
@@ -36,7 +37,14 @@ class LiveCaptureService : Service() {
         val channel = NotificationChannel(CHANNEL_ID, getString(R.string.live_capture_channel), NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-        DisplayBridge.publish(LiveState(isCapturing = true, display = Display.Hidden, errorMessage = ""))
+        DisplayBridge.publish(
+            LiveState(
+                isCapturing = true,
+                display = Display.Hidden,
+                errorMessage = "",
+                session = LiveSession(startedAtMillis = SystemClock.elapsedRealtime(), stoppedAtMillis = 0, claims = emptyList()),
+            ),
+        )
         @Suppress("DEPRECATION")
         val projectionData: Intent = intent.getParcelableExtra(EXTRA_PROJECTION_DATA)!!
         mediaProjection =
@@ -53,7 +61,10 @@ class LiveCaptureService : Service() {
         connection =
             LiveConnection(
                 accessToken = { SessionStore.freshAccessToken(this) },
-                onDisplay = { display -> DisplayBridge.publish(DisplayBridge.state.copy(display = display)) },
+                onDisplay = { display ->
+                    val state = DisplayBridge.state
+                    DisplayBridge.publish(state.copy(display = display, session = state.session.adding(display)))
+                },
                 onError = { error ->
                     DisplayBridge.publish(DisplayBridge.state.copy(errorMessage = error.message ?: error.javaClass.simpleName))
                 },
@@ -93,7 +104,15 @@ class LiveCaptureService : Service() {
         audioStreamer.finish()
         connection.close()
         mediaProjection.stop()
-        DisplayBridge.publish(LiveState(isCapturing = false, display = Display.Hidden, errorMessage = ""))
+        val state = DisplayBridge.state
+        DisplayBridge.publish(
+            state.copy(
+                isCapturing = false,
+                display = Display.Hidden,
+                errorMessage = "",
+                session = state.session.copy(stoppedAtMillis = SystemClock.elapsedRealtime()),
+            ),
+        )
         super.onDestroy()
     }
 

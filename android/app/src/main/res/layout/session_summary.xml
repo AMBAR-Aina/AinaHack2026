@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/paper"
+    android:clickable="true"
+    android:clipToPadding="false"
+    android:focusable="true"
+    android:paddingStart="20dp"
+    android:paddingTop="12dp"
+    android:paddingEnd="20dp"
+    android:paddingBottom="24dp"
+    android:visibility="gone">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <ImageButton
+            android:id="@+id/summary_close"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="-12dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/summary_back"
+            android:padding="14dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_close"
+            android:tint="@color/ink" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:letterSpacing="0.12"
+            android:text="@string/summary_title"
+            android:textAllCaps="true"
+            android:textColor="@color/fusta"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/summary_fakes_count"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFeatureSettings="tnum"
+            android:includeFontPadding="false"
+            android:textSize="96sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/summary_fakes_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/ink"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:orientation="horizontal">
+
+            <LinearLayout style="@style/SummaryStat">
+
+                <TextView
+                    android:id="@+id/summary_duration"
+                    style="@style/SummaryStatValue" />
+
+                <TextView
+                    style="@style/SummaryStatLabel"
+                    android:text="@string/summary_duration" />
+            </LinearLayout>
+
+            <LinearLayout
+                style="@style/SummaryStat"
+                android:layout_marginStart="10dp">
+
+                <TextView
+                    android:id="@+id/summary_checked"
+                    style="@style/SummaryStatValue" />
+
+                <TextView
+                    style="@style/SummaryStatLabel"
+                    android:text="@string/summary_checked" />
+            </LinearLayout>
+
+            <LinearLayout
+                style="@style/SummaryStat"
+                android:layout_marginStart="10dp">
+
+                <TextView
+                    android:id="@+id/summary_false_share"
+                    style="@style/SummaryStatValue" />
+
+                <TextView
+                    style="@style/SummaryStatLabel"
+                    android:text="@string/summary_false_share" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <include
+            android:id="@+id/summary_tally"
+            layout="@layout/verdict_tally"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp" />
+
+        <TextView
+            android:id="@+id/summary_empty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="@string/summary_empty"
+            android:textColor="@color/grey"
+            android:textSize="14sp" />
+
+        <LinearLayout
+            android:id="@+id/summary_claims"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical" />
+
+        <TextView
+            android:id="@+id/summary_back"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="28dp"
+            android:background="@drawable/primary_button_background"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="@string/summary_back"
+            android:textColor="@color/white"
+            android:textSize="16sp" />
+    </LinearLayout>
+</ScrollView>

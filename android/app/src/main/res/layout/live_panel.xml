@@ -5,6 +5,28 @@
     android:clipChildren="false">
 
     <ImageView
+        android:id="@+id/live_corner"
+        android:layout_width="240dp"
+        android:layout_height="240dp"
+        android:layout_gravity="top|end"
+        android:alpha="0.35"
+        android:contentDescription="@null"
+        android:scaleY="-1"
+        android:src="@drawable/halftone_corner" />
+
+    <ImageView
+        android:id="@+id/live_wave"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:adjustViewBounds="true"
+        android:alpha="0.35"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:src="@drawable/halftone_wave"
+        android:translationY="20dp" />
+
+    <ImageView
         android:layout_width="wrap_content"
         android:layout_height="32dp"
         android:layout_marginStart="24dp"
@@ -18,15 +40,6 @@
         android:layout_height="360dp"
         android:layout_gravity="center"
         android:clipChildren="false">
-
-        <View
-            android:id="@+id/live_halo"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:alpha="0.5"
-            android:background="@drawable/live_halo"
-            android:scaleX="0.85"
-            android:scaleY="0.85" />
 
         <View
             android:id="@+id/live_ring_first"
@@ -51,13 +64,24 @@
             android:layout_width="208dp"
             android:layout_height="208dp"
             android:layout_gravity="center"
-            android:background="@drawable/oval_outline"
             android:contentDescription="@string/live_start"
-            android:elevation="8dp"
             android:padding="56dp"
             android:scaleType="fitCenter"
             android:src="@drawable/falc_symbol" />
     </FrameLayout>
+
+    <TextView
+        android:id="@+id/live_timer"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:fontFamily="sans-serif-medium"
+        android:fontFeatureSettings="tnum"
+        android:letterSpacing="0.04"
+        android:textColor="@color/ampolla"
+        android:textSize="22sp"
+        android:translationY="200dp"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/live_message"
