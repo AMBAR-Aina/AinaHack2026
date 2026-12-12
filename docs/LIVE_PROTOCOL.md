@@ -17,7 +17,7 @@ Text, once:
 {"type": "hello", "protocol": 1, "platform": "ios"}
 ```
 
-`platform` is `"ios"`, `"android"` or `"web"`. Optional `"access_token"`: the signed-in user's token from `POST /v1/auth/sign-in`. With it, the server saves the session's fact checks under that user; an invalid token closes the socket with 1008. Without it, the session is anonymous. Optional `"include_triage"` (boolean, default `true`): set `"include_triage": false` to skip claim topic and danger triage and omit those fields from verdicts.
+`platform` is `"ios"`, `"android"` or `"web"`. Optional `"access_token"`: the signed-in user's access token (from `POST /v1/auth/sign-in`, `/v1/auth/refresh` or `/v1/auth/google/session`). With it, the server saves the session's fact checks under that user; an invalid token closes the socket with 1008. Without it, the session is anonymous. Optional `"include_triage"` (boolean, default `true`): set `"include_triage": false` to skip claim topic and danger triage and omit those fields from verdicts.
 
 Binary, continuously: `[kind: 1 byte][captured_at_ms: 8 bytes, unsigned big-endian, since capture start][payload]`
 

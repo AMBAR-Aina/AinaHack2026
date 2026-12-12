@@ -46,8 +46,12 @@ def auth_url(config: SupabaseAuthConfig, path: str) -> str:
     return f"{config.url.rstrip('/')}/auth/v1/{path}"
 
 
-def google_sign_in_url(config: SupabaseAuthConfig, *, redirect_to: str) -> str:
+def google_sign_in_url(
+    config: SupabaseAuthConfig, *, redirect_to: str, code_challenge: str | None
+) -> str:
     query = httpx.QueryParams({"provider": "google", "redirect_to": redirect_to})
+    if code_challenge:
+        query = query.merge({"code_challenge": code_challenge, "code_challenge_method": "s256"})
     return f"{auth_url(config, 'authorize')}?{query}"
 
 
@@ -118,6 +122,20 @@ def refresh_session(config: SupabaseAuthConfig, *, refresh_token: str) -> AuthSe
                 params={"grant_type": "refresh_token"},
                 headers={"apikey": config.anon_key},
                 json={"refresh_token": refresh_token},
+            )
+        )
+    )
+
+
+def exchange_code(config: SupabaseAuthConfig, *, auth_code: str, code_verifier: str) -> AuthSession:
+    return to_session(
+        send(
+            httpx.Request(
+                "POST",
+                auth_url(config, "token"),
+                params={"grant_type": "pkce"},
+                headers={"apikey": config.anon_key},
+                json={"auth_code": auth_code, "code_verifier": code_verifier},
             )
         )
     )
