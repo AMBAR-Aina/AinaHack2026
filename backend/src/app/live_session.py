@@ -129,7 +129,6 @@ PCM_BYTES_PER_SECOND = PCM_SAMPLE_RATE_HZ * 2
 PRE_ROLL_AUDIO_BYTES = PCM_BYTES_PER_SECOND * 4
 FIRST_AUDIO_CHECK_BYTES = PCM_BYTES_PER_SECOND * 4
 ROLLING_AUDIO_INCREMENT_BYTES = PCM_BYTES_PER_SECOND * 4
-ROLLING_AUDIO_OVERLAP_BYTES = PCM_BYTES_PER_SECOND
 AUDIO_BUFFER_MAX_BYTES = PCM_BYTES_PER_SECOND * 24
 MAX_REEL_AUDIO_WINDOWS = 5
 SILENCE_PEAK_THRESHOLD = 200
@@ -1193,7 +1192,9 @@ class LiveSession:
     def next_audio_trigger_bytes(self) -> int:
         if self.reel_audio_window_count == 0:
             return FIRST_AUDIO_CHECK_BYTES
-        return ROLLING_AUDIO_INCREMENT_BYTES
+        if self.reel_audio_window_count < MAX_REEL_AUDIO_WINDOWS:
+            return ROLLING_AUDIO_INCREMENT_BYTES
+        return AUDIO_BUFFER_MAX_BYTES
 
     def is_listening_to_current_item(self) -> bool:
         return (
@@ -1205,9 +1206,7 @@ class LiveSession:
 
     def can_start_speech_check(self) -> bool:
         return (
-            self.is_listening_to_current_item()
-            and self.reel_audio_window_count < MAX_REEL_AUDIO_WINDOWS
-            and self.in_flight_reel_id != self.current_reel_id
+            self.is_listening_to_current_item() and self.in_flight_reel_id != self.current_reel_id
         )
 
     def maybe_trigger_speech_check(self) -> bool:
@@ -1221,8 +1220,6 @@ class LiveSession:
             and self.audible_bytes_since_last_check >= self.next_audio_trigger_bytes()
         ):
             pcm_snapshot = bytes(self.pcm_buffer)
-            if len(self.pcm_buffer) > ROLLING_AUDIO_OVERLAP_BYTES:
-                del self.pcm_buffer[:-ROLLING_AUDIO_OVERLAP_BYTES]
             self.audible_bytes_since_last_check = 0
             self.reel_audio_window_count += 1
             self.schedule_check(
@@ -1240,7 +1237,11 @@ class LiveSession:
 
     def maybe_check_streamed_sentences(self) -> bool:
         transcript = " ".join(self.unchecked_sentences)
-        if self.can_start_speech_check() and len(transcript) >= MIN_STREAMED_TRANSCRIPT_CHARS:
+        if (
+            self.can_start_speech_check()
+            and self.reel_audio_window_count < MAX_REEL_AUDIO_WINDOWS
+            and len(transcript) >= MIN_STREAMED_TRANSCRIPT_CHARS
+        ):
             self.unchecked_sentences.clear()
             self.reel_audio_window_count += 1
             self.schedule_check(
@@ -1489,12 +1490,6 @@ class LiveSession:
             )
         else:
             self.log_stage_timings(request, evaluation.outcome, timings)
-            if (
-                self.is_active_item(request.reel_id, request.visible_text, request.screen_kind)
-                and requires_audio_for_screen_kind(request.screen_kind)
-                and request.window_index >= MAX_REEL_AUDIO_WINDOWS
-            ):
-                self.reel_exhausted = True
 
     async def find_shared_verdict_for(self, request: LiveCheckRequest) -> SharedVerdict | None:
         if (
