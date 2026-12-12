@@ -11,6 +11,12 @@ class VerdictOverlayService : AccessibilityService() {
         popup = ReelPopup(this)
         DisplayBridge.showOnOverlay = popup::render
         popup.render(DisplayBridge.state)
+        if (DisplayBridge.isWaitingForOverlay) {
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+            )
+        }
     }
 
     override fun onUnbind(intent: Intent): Boolean {
