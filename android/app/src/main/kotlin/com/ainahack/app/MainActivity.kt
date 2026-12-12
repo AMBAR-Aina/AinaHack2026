@@ -27,6 +27,8 @@ import android.view.ViewGroup
 import android.view.Window
 import android.view.accessibility.AccessibilityManager
 import android.view.animation.AccelerateInterpolator
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.LinearInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.ImageButton
 import android.widget.TextView
@@ -45,6 +47,7 @@ class MainActivity : Activity() {
     private lateinit var studio: StudioPanel
     private lateinit var history: HistoryPanel
     private lateinit var rings: List<Pair<View, ObjectAnimator>>
+    private lateinit var dottedRingSpin: ObjectAnimator
     private var isSigningIn = false
     private var isShowingCapture = false
 
@@ -63,6 +66,12 @@ class MainActivity : Activity() {
             )
         history = HistoryPanel(this, findViewById(R.id.history_panel), ::showSessionState)
         rings = listOf(ring(R.id.live_ring_first, 0), ring(R.id.live_ring_second, RING_DURATION_MILLISECONDS / 2))
+        dottedRingSpin =
+            ObjectAnimator.ofFloat(findViewById(R.id.live_dotted_ring), View.ROTATION, 0f, FULL_TURN_DEGREES).apply {
+                duration = DOTTED_RING_TURN_MILLISECONDS
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = LinearInterpolator()
+            }
         findViewById<View>(R.id.live_toggle).setOnClickListener { toggleLive() }
         for (tab in Tab.entries) findViewById<View>(tab.buttonId).setOnClickListener { showTab(tab) }
         showTab(Tab.LIVE)
@@ -310,6 +319,20 @@ class MainActivity : Activity() {
                     .setDuration(TOGGLE_RELEASE_MILLISECONDS)
                     .setInterpolator(OvershootInterpolator(TOGGLE_OVERSHOOT))
             }
+        when {
+            !isCapturing -> dottedRingSpin.pause()
+            dottedRingSpin.isPaused -> dottedRingSpin.resume()
+            else -> dottedRingSpin.start()
+        }
+        val backdropAlpha = if (isCapturing) 1f else BACKDROP_REST_ALPHA
+        findViewById<View>(R.id.live_dotted_ring).animate().alpha(backdropAlpha).setDuration(BACKDROP_MILLISECONDS)
+        findViewById<View>(R.id.live_corner).animate().alpha(backdropAlpha).setDuration(BACKDROP_MILLISECONDS)
+        findViewById<View>(R.id.live_wave)
+            .animate()
+            .alpha(backdropAlpha)
+            .translationY(if (isCapturing) 0f else WAVE_REST_DROP_DP * resources.displayMetrics.density)
+            .setDuration(BACKDROP_MILLISECONDS)
+            .setInterpolator(DecelerateInterpolator())
         for ((view, animator) in rings) {
             if (isCapturing) {
                 view.animate().cancel()
@@ -334,6 +357,11 @@ class MainActivity : Activity() {
         const val RING_DURATION_MILLISECONDS = 2_400L
         const val RING_SCALE = 1.7f
         const val RING_ALPHA = 0.45f
+        const val BACKDROP_REST_ALPHA = 0.35f
+        const val BACKDROP_MILLISECONDS = 700L
+        const val WAVE_REST_DROP_DP = 20
+        const val DOTTED_RING_TURN_MILLISECONDS = 40_000L
+        const val FULL_TURN_DEGREES = 360f
         const val TOGGLE_COLOR_MILLISECONDS = 320L
         const val TOGGLE_PRESS_MILLISECONDS = 120L
         const val TOGGLE_RELEASE_MILLISECONDS = 420L
