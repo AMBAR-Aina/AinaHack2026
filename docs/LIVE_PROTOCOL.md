@@ -34,15 +34,18 @@ Text, when what the phone should show changes, and every 2 s repeating the curre
 
 ```json
 {"type": "display", "state": "hidden"}
-{"type": "display", "state": "listening"}
-{"type": "display", "state": "verdict", "verdict": "red", "claim": "…", "reason": "…", "sources": [{"title": "…", "url": "https://…"}]}
+{"type": "display", "state": "listening", "target_label": "Vídeo · @creator", "source_app": "TikTok", "screen_kind": "reel"}
+{"type": "display", "state": "verdict", "verdict": "red", "claim": "…", "reason": "…", "sources": [{"title": "…", "url": "https://…"}], "target_label": "Tuit · @handle", "source_app": "X / Twitter", "screen_kind": "feed"}
 ```
 
-`verdict` is `"green"`, `"amber"` or `"red"`. `sources` is the evidence behind the verdict, most relevant first; it is an empty list when there is none. A `verdict` message may also include optional `"topic"`, `"danger_level"`, and `"danger_score"` (`0`–`100`) fields when `"include_triage"` is `true` (default) and a topic applies; these fields are non-mandatory, so clients that only use `verdict`, `claim`, and `reason` can ignore them. The phone shows the last `display` message exactly. With no message for 5 s, or a closed socket, it shows `hidden`.
+`verdict` is `"green"`, `"amber"` or `"red"`. `sources` is the evidence behind the verdict, most relevant first; it is an empty list when there is none. Both `listening` and `verdict` messages may include optional `"target_label"` (Catalan attribution such as `"Tuit · @handle"`, `"Comentari · @handle"`, `"Vídeo · @creator"`, `"Post · 3Cat"`), `"source_app"`, and `"screen_kind"` on all platforms (`ios`, `android`, `web`) whenever non-empty. A `verdict` message may also include optional `"topic"`, `"danger_level"`, and `"danger_score"` (`0`–`100`) fields when `"include_triage"` is `true` (default) and a topic applies; these fields are non-mandatory, so clients that only use `verdict`, `claim`, and `reason` can ignore them. The phone shows the last `display` message exactly. With no message for 5 s, or a closed socket, it shows `hidden`.
 
 ## Server rules
 
 - Screenshots and audio live only in memory and are dropped after use. Never store, log or forward a frame to anything but the screen classifier.
-- Each screenshot is classified as `reel`, `story`, `feed`, `messages` or `other`, and each reel gets an identity. The vision model runs only when the picture changes.
-- BSC `catdecide-1` decides whether the current reel has a checkable claim. On phones a reel is checked only once 8 s of its audio has been heard, never from the caption alone, and again on the last 14 s as new audio arrives, until a verdict lands. Reasons are in Catalan.
-- A verdict belongs to one reel and is kept by its identity for the rest of the session; it is never shared between sessions. Send `verdict` only while that reel is on screen; send `hidden` the moment it leaves, or once its check finds nothing to verify. A new reel starts `hidden`; send `listening` only while a check of the reel on screen runs. Never show a colour on a timer.
+- Each screenshot is classified as `reel`, `story`, `feed`, `messages` or `other`, and each checkable item gets an identity. Open comment drawers inside TikTok, Instagram or YouTube classify as `feed`; full-screen playing X/Twitter videos without a substantive written claim classify as `reel`. The vision model runs only when the picture changes.
+- Audio gating depends on content kind, never platform (`ios`, `android`, `web`):
+  - `feed` (X/Twitter timelines, tweet details + replies, quote-tweets, open comment drawers, Reddit, Threads, news articles) is checked immediately on frame 1 from `visible_text` with zero audio required.
+  - `reel` and `story` never qualify on frame 1 from caption/title alone; the server keeps a ~3.0 s circular pre-roll PCM buffer, skips digital silence, triggers the first check after ~2.5 s of real speech, and performs rolling cumulative speech re-checks (~3.5 s increments with ~1.0 s overlap, up to 4 windows / ~16 s) when opening hook windows have no verifiable claim yet.
+- Default live verification uses single-call grounded fact-checking (`gpt-4.1-mini` with automatic `gemini-3.5-flash-lite` failover) and answers in Catalan.
+- A verdict belongs to one item and is kept by its exact identity for the rest of the session; it is never shared between sessions. Send `verdict` only while that item is on screen; send `hidden` the moment it leaves, or once its check finishes without a verdict and no immediate next window starts. A new item starts `hidden`; send `listening` only while a check of the item on screen runs. Never show a colour on a timer.

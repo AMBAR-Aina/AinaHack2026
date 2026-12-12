@@ -1,16 +1,29 @@
-from dataclasses import dataclass
 from typing import Annotated, Literal
-from urllib.parse import urlsplit
 
 import httpx
 from pydantic import BaseModel, Field, HttpUrl, ValidationError, WithJsonSchema
 
-from .domain import Claim, EvidenceLink, FactCheck, FactCheckError, Verdict
-
-type ResponseLanguage = Literal["match", "ca"]
+from .domain import (
+    DEFAULT_GROUNDED_CHECK_OPTIONS,
+    EMPTY_CONTEXT,
+    Claim,
+    ClaimTopic,
+    DangerLevel,
+    EvidenceLink,
+    FactCheck,
+    FactCheckError,
+    GroundedCheckOptions,
+    ResponseLanguage,
+    SupplementalContext,
+    Verdict,
+    VerifiedUrlIndex,
+    build_verified_url_index,
+    normalize_url_key,
+    resolve_verified_url,
+)
 
 STANDARD_MODEL = "gpt-6.2-sol"
-FAST_MODEL = "gpt-6-luna"
+FAST_MODEL = "gpt-4.1-mini"
 KEEPALIVE_EXPIRY_SECONDS = 60.0
 HTTP_CLIENT = httpx.Client(
     timeout=httpx.Timeout(60.0, connect=5.0),
@@ -20,15 +33,6 @@ HTTP_CLIENT = httpx.Client(
         keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS,
     ),
 )
-
-
-@dataclass(frozen=True)
-class SupplementalContext:
-    evidence: tuple[EvidenceLink, ...] = ()
-    text: str = ""
-
-
-EMPTY_CONTEXT = SupplementalContext()
 
 
 def build_instructions(*, response_language: ResponseLanguage) -> str:
@@ -59,7 +63,12 @@ def build_instructions(*, response_language: ResponseLanguage) -> str:
         "Never give green or red without a source.\n"
         f"For red claims, suggest a corrected rewrite {rewrite_language}; "
         "otherwise use an empty rewrite.\n"
-        "Return no claims if the text has no verifiable factual claims."
+        "Classify the main claim topic (health, nutrition, politics, economy, climate, "
+        "immigration, society, technology, sports, other, or none), danger_level "
+        "(none, low, moderate, high, critical), and danger_score (integer 0 to 100: "
+        "0=none, 25=low, 50=moderate, 75=high, 95-100=critical).\n"
+        "Return no claims, topic none, danger_level none, and danger_score 0 if the text has "
+        "no verifiable factual claims."
     )
 
 
@@ -112,24 +121,31 @@ class CheckedClaim(BaseModel, extra="forbid"):
 
 
 class CheckedClaims(BaseModel, extra="forbid"):
+    topic: ClaimTopic
+    danger_level: DangerLevel
+    danger_score: Annotated[int, Field(ge=0, le=100), WithJsonSchema({"type": "integer"})]
     claims: tuple[CheckedClaim, ...]
 
 
-def normalize_url_key(url: HttpUrl) -> str:
-    parsed = urlsplit(str(url))
-    host = parsed.netloc.lower().removeprefix("www.")
-    normalized_path = parsed.path.rstrip("/") or "/"
-    return f"{host}{normalized_path}"
-
-
-def parse_fact_check(response: OpenAIResponse, *, extra_urls: set[HttpUrl]) -> FactCheck:
-    raw_urls = {
-        source.url
-        for output in response.output
-        if isinstance(output, WebSearchOutput)
-        for source in output.action.sources
-    } | extra_urls
-    verified_by_key = {normalize_url_key(url): str(url) for url in raw_urls}
+def parse_fact_check(
+    response: OpenAIResponse,
+    *,
+    extra_urls: set[HttpUrl],
+    include_triage: bool = True,
+) -> FactCheck:
+    raw_urls = tuple(
+        str(url)
+        for url in (
+            {
+                source.url
+                for output in response.output
+                if isinstance(output, WebSearchOutput)
+                for source in output.action.sources
+            }
+            | extra_urls
+        )
+    )
+    url_index = build_verified_url_index(raw_urls)
     messages = [
         content.text
         for output in response.output
@@ -139,14 +155,22 @@ def parse_fact_check(response: OpenAIResponse, *, extra_urls: set[HttpUrl]) -> F
     if len(messages) != 1:
         raise FactCheckError("OpenAI did not return one fact-check result.")
     result = CheckedClaims.model_validate_json(messages[0])
-    return FactCheck(claims=tuple(to_claim(claim, verified_by_key) for claim in result.claims))
+    claims = tuple(to_claim(claim, url_index) for claim in result.claims)
+    if claims and include_triage:
+        return FactCheck(
+            claims=claims,
+            topic=result.topic,
+            danger_level=result.danger_level,
+            danger_score=result.danger_score,
+        )
+    return FactCheck(claims=claims)
 
 
-def to_claim(claim: CheckedClaim, verified_by_key: dict[str, str]) -> Claim:
+def to_claim(claim: CheckedClaim, url_index: VerifiedUrlIndex) -> Claim:
     verified_sources: list[EvidenceLink] = []
     seen_urls: set[str] = set()
     for source in claim.sources:
-        canonical = verified_by_key.get(normalize_url_key(source.url))
+        canonical = resolve_verified_url(str(source.url), url_index)
         if canonical is not None and canonical not in seen_urls:
             seen_urls.add(canonical)
             verified_sources.append(EvidenceLink(title=source.title, url=canonical))
@@ -184,7 +208,6 @@ def build_request_body(
         else [{"type": "web_search"}],
         "tool_choice": {"type": "web_search"},
         "include": ["web_search_call.action.sources"],
-        "reasoning": {"effort": "low"},
         "store": False,
         "max_output_tokens": 1024 if fast else 4096,
         "text": {
@@ -196,6 +219,8 @@ def build_request_body(
             },
         },
     }
+    if not fast:
+        body["reasoning"] = {"effort": "low"}
     return body
 
 
@@ -203,28 +228,43 @@ def check_with_openai(
     text: str,
     *,
     api_key: str,
-    context: SupplementalContext = EMPTY_CONTEXT,
-    fast: bool = False,
-    response_language: ResponseLanguage = "match",
+    options: GroundedCheckOptions = DEFAULT_GROUNDED_CHECK_OPTIONS,
 ) -> FactCheck:
     try:
-        extra_urls = {HttpUrl(link.url) for link in context.evidence}
+        extra_urls = {HttpUrl(link.url) for link in options.context.evidence}
         response = HTTP_CLIENT.post(
             "https://api.openai.com/v1/responses",
             headers={"Authorization": f"Bearer {api_key}"},
             json=build_request_body(
                 text,
-                extra_context=context.text,
-                fast=fast,
-                response_language=response_language,
+                extra_context=options.context.text,
+                fast=options.fast,
+                response_language=options.response_language,
             ),
         )
         response.raise_for_status()
         return parse_fact_check(
             OpenAIResponse.model_validate_json(response.content),
             extra_urls=extra_urls,
+            include_triage=options.include_triage,
         )
     except httpx.HTTPError as error:
         raise FactCheckError("The OpenAI fact-check request failed.") from error
     except ValidationError as error:
         raise FactCheckError("OpenAI returned an invalid fact-check response.") from error
+
+
+__all__ = [
+    "EMPTY_CONTEXT",
+    "FAST_MODEL",
+    "STANDARD_MODEL",
+    "CheckedClaim",
+    "CheckedClaims",
+    "OpenAIResponse",
+    "ResponseLanguage",
+    "SupplementalContext",
+    "build_request_body",
+    "check_with_openai",
+    "normalize_url_key",
+    "parse_fact_check",
+]

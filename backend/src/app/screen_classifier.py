@@ -5,10 +5,10 @@ from pydantic import BaseModel, Field, ValidationError
 
 from .domain import FactCheckError, LiveScreenKind, ScreenClassification
 
-CLASSIFIER_MODEL = "gpt-6-luna"
-GEMINI_CLASSIFIER_MODEL = "gemini-3.5-flash"
-CLASSIFIER_MAX_OUTPUT_TOKENS = 400
-CLASSIFIER_TIMEOUT = httpx.Timeout(10.0, connect=3.0)
+CLASSIFIER_MODEL = "gpt-4.1-mini"
+GEMINI_CLASSIFIER_MODEL = "gemini-2.5-flash"
+CLASSIFIER_MAX_OUTPUT_TOKENS = 650
+CLASSIFIER_TIMEOUT = httpx.Timeout(8.0, connect=3.0)
 KEEPALIVE_EXPIRY_SECONDS = 60.0
 HTTP_CLIENT = httpx.Client(
     timeout=CLASSIFIER_TIMEOUT,
@@ -38,21 +38,33 @@ GEMINI_RESPONSE_SCHEMA: dict[str, object] = {
 
 CLASSIFIER_PROMPT = """Classify this phone or desktop browser screenshot.
 Return strict JSON with:
-- screen_kind: "reel" (vertical full-screen short video like Instagram Reels, TikTok, or YouTube Shorts),
-  "feed" (social feed like Twitter/X, Threads, Reddit, YouTube video page, or a news website/article like 3Cat, VilaWeb, Ara, El País),
+- screen_kind: "reel" (vertical full-screen short video like Instagram Reels, TikTok, YouTube Shorts,
+  or a full-screen playing X/Twitter video with no substantive written claim),
+  "feed" (social feed like X/Twitter timeline, tweet detail with replies, quote-tweets,
+  open comment drawers inside TikTok, Instagram, or YouTube, Threads, Reddit, YouTube video page,
+  or a news website/article like 3Cat, VilaWeb, Ara, El País),
   "story" (ephemeral story with top progress bars),
   "messages" (private chat/DM/WhatsApp/Slack/email screen),
   or "other" (phone home screen, app switcher, lock screen, desktop, IDE, settings, blank page).
-- source_app: short label for the detected app or site (e.g. "Twitter / X", "Instagram Reels", "TikTok", "YouTube", "3Cat", "Notícies", "Missatges", "Altres").
-- reel_identity: if screen_kind is "reel" or "feed", a deterministic lowercase slug in the form
+- source_app: short label for the detected app or site. Use "TikTok · Comentaris",
+  "Instagram · Comentaris", or "YouTube · Comentaris" whenever a comment drawer is open;
+  use "X / Twitter" for X/Twitter screens; otherwise e.g. "Instagram Reels", "TikTok",
+  "YouTube", "Reddit", "Threads", "3Cat", "Notícies", "Missatges", "Altres".
+- reel_identity: if screen_kind is "reel", "story", or "feed", a deterministic lowercase slug in the form
   "<platform>:<@handle-or-outlet>:<2-to-4-core-topic-keywords>" using the exact visible @handle or outlet
   and stable topic words from the persistent title, overlay, or caption (e.g. "tiktok:@creator:salt-water-cure",
   "reels:@handle:tax-reform", "x:@orriols:ripoll-budget", "3cat:casa-de-fusta"); never include transient
-  camera details, timestamps, or single spoken subtitle words. Otherwise "".
-- visible_text: when screen_kind is "reel" or "feed", transcribe verbatim (up to 350 chars) ALL prominent
-  on-screen text overlays, title banners, text boxes, headlines, tweet text, subtitles, and bottom captions,
-  putting the large overlaid text and factual statements first and ignoring UI chrome (like/comment counts,
-  Follow buttons, clock/battery); otherwise ""."""
+  camera details, timestamps, or single spoken subtitle words.
+  For "feed" screens (especially X/Twitter), anchor reel_identity as "x:@focal_handle:<2-4-topic-words>"
+  to the primary focal tweet most centered and complete in the viewport, ignoring cut-off edge tweets.
+  Otherwise "".
+- visible_text: when screen_kind is "reel", "story", or "feed", transcribe verbatim (up to 800 chars)
+  prominent on-screen text overlays, title banners, text boxes, headlines, subtitles, and captions.
+  For "feed" screens (especially X/Twitter and comment drawers) with multiple tweets, replies, or comments,
+  prefix each item with "@handle: " on its own line (focal tweet first, followed by quoted tweet,
+  embedded meme or image headline, link-card headline, and visible top replies), putting factual
+  statements first and ignoring UI chrome (like/repost/comment/view counts, timestamps, Follow buttons,
+  navigation tabs, clock/battery); otherwise ""."""
 
 
 class ClassifiedScreenPayload(BaseModel, extra="forbid"):
@@ -91,29 +103,32 @@ class GeminiResponse(BaseModel):
 
 
 def has_frame_changed(previous_jpeg: bytes, current_jpeg: bytes) -> bool:
-    if not previous_jpeg:
-        return True
-    if previous_jpeg == current_jpeg:
-        return False
-    max_length = max(len(previous_jpeg), len(current_jpeg))
-    size_delta_ratio = abs(len(previous_jpeg) - len(current_jpeg)) / max_length
-    if size_delta_ratio >= FRAME_SIZE_CHANGE_RATIO:
-        return True
-    min_length = min(len(previous_jpeg), len(current_jpeg))
-    sampled_positions = range(0, min_length, FRAME_SAMPLE_STRIDE)
-    total_samples = 0
-    differing_samples = 0
-    for position in sampled_positions:
-        total_samples += 1
-        if previous_jpeg[position] != current_jpeg[position]:
-            differing_samples += 1
-    if total_samples == 0:
-        return True
-    return (differing_samples / total_samples) >= FRAME_DIFF_THRESHOLD
+    if previous_jpeg:
+        if previous_jpeg == current_jpeg:
+            return False
+        max_length = max(len(previous_jpeg), len(current_jpeg))
+        size_delta_ratio = abs(len(previous_jpeg) - len(current_jpeg)) / max_length
+        if size_delta_ratio >= FRAME_SIZE_CHANGE_RATIO:
+            return True
+        min_length = min(len(previous_jpeg), len(current_jpeg))
+        sampled_positions = range(0, min_length, FRAME_SAMPLE_STRIDE)
+        total_samples = 0
+        differing_samples = 0
+        for position in sampled_positions:
+            total_samples += 1
+            if previous_jpeg[position] != current_jpeg[position]:
+                differing_samples += 1
+        if total_samples > 0:
+            return (differing_samples / total_samples) >= FRAME_DIFF_THRESHOLD
+    return True
 
 
 def to_screen_classification(classified: ClassifiedScreenPayload) -> ScreenClassification:
-    is_content = classified.screen_kind in {LiveScreenKind.REEL, LiveScreenKind.FEED}
+    is_content = classified.screen_kind in {
+        LiveScreenKind.REEL,
+        LiveScreenKind.STORY,
+        LiveScreenKind.FEED,
+    }
     identity = "-".join(classified.reel_identity.strip().lower().split()) if is_content else ""
     visible_text = classified.visible_text.strip() if is_content else ""
     return ScreenClassification(
@@ -192,7 +207,6 @@ def classify_screen_with_openai(jpeg_bytes: bytes, *, api_key: str) -> ScreenCla
                     }
                 ],
                 "max_completion_tokens": CLASSIFIER_MAX_OUTPUT_TOKENS,
-                "reasoning_effort": "none",
                 "response_format": {
                     "type": "json_schema",
                     "json_schema": {
