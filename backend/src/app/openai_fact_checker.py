@@ -19,7 +19,9 @@ from .domain import (
     VerifiedUrlIndex,
     build_verified_url_index,
     normalize_url_key,
+    rank_sources_by_trust,
     resolve_verified_url,
+    trusted_domains_instructions,
     url_host,
 )
 
@@ -81,7 +83,8 @@ def build_instructions(*, response_language: ResponseLanguage) -> str:
         "no verifiable factual claims (pure opinion, personal vlog/routine, greeting, joke, "
         "video metadata/handles/hashtags/episode numbers/calls-to-action, or casual chatter "
         "without an objective real-world factual assertion). NEVER fact-check the mere existence "
-        "of a podcast, account, username, channel, episode title, or social media post."
+        "of a podcast, account, username, channel, episode title, or social media post.\n"
+        f"{trusted_domains_instructions()}"
     )
 
 
@@ -168,7 +171,14 @@ def parse_fact_check(
     claims = tuple(
         claim
         for raw_claim in result.claims
-        if (claim := to_claim(raw_claim, url_index, fallback_search_urls=search_urls[:2]))
+        if (
+            claim := to_claim(
+                raw_claim,
+                url_index,
+                topic=result.topic,
+                fallback_search_urls=search_urls[:2],
+            )
+        )
         is not None
     )
     if claims and include_triage:
@@ -185,6 +195,7 @@ def to_claim(
     claim: CheckedClaim,
     url_index: VerifiedUrlIndex,
     *,
+    topic: ClaimTopic,
     fallback_search_urls: tuple[str, ...] = (),
 ) -> Claim | None:
     verified_sources: list[EvidenceLink] = []
@@ -208,7 +219,7 @@ def to_claim(
             verdict=verdict,
             reason=claim.reason,
             suggested_rewrite=claim.suggested_rewrite if verdict == Verdict.RED else "",
-            sources=tuple(verified_sources),
+            sources=rank_sources_by_trust(tuple(verified_sources), topic),
         )
     return None
 
