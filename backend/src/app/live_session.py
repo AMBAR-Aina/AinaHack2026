@@ -283,8 +283,12 @@ def token_set_overlap(first_tokens: set[str], second_tokens: set[str]) -> float:
 def has_identity_overlap(first_id: str, second_id: str) -> bool:
     if first_id and first_id == second_id:
         return True
-    first_tokens = identity_tokens(first_id)
-    second_tokens = identity_tokens(second_id)
+    first_handle = extract_identity_handle(first_id).lower()
+    second_handle = extract_identity_handle(second_id).lower()
+    if first_handle and second_handle and not are_handles_compatible(first_handle, second_handle):
+        return False
+    first_tokens = extract_identity_topic_tokens(first_id)
+    second_tokens = extract_identity_topic_tokens(second_id)
     shared_count = len(first_tokens & second_tokens)
     overlap = token_set_overlap(first_tokens, second_tokens)
     if shared_count >= MIN_FUZZY_SHARED_TOKENS and overlap >= SAME_CONTENT_OVERLAP_THRESHOLD:
@@ -292,9 +296,23 @@ def has_identity_overlap(first_id: str, second_id: str) -> bool:
     return shared_count == 1 and len(first_tokens) == 1 and len(second_tokens) == 1
 
 
-def has_text_overlap(first_text: str, second_text: str, *, threshold: float) -> bool:
-    first_tokens = normalized_tokens(first_text)
-    second_tokens = normalized_tokens(second_text)
+def identity_handle_tokens(*reel_identities: str) -> frozenset[str]:
+    return frozenset(
+        token
+        for reel_identity in reel_identities
+        for token in normalized_tokens(extract_identity_handle(reel_identity))
+    )
+
+
+def has_text_overlap(
+    first_text: str,
+    second_text: str,
+    *,
+    threshold: float,
+    ignored_tokens: frozenset[str] = frozenset(),
+) -> bool:
+    first_tokens = normalized_tokens(first_text) - ignored_tokens
+    second_tokens = normalized_tokens(second_text) - ignored_tokens
     shared_count = len(first_tokens & second_tokens)
     overlap = token_set_overlap(first_tokens, second_tokens)
     return shared_count >= MIN_FUZZY_SHARED_TOKENS and overlap >= threshold
@@ -366,6 +384,7 @@ def is_same_content(
             previous_text,
             new_text,
             threshold=SAME_CONTENT_OVERLAP_THRESHOLD,
+            ignored_tokens=identity_handle_tokens(previous_id, new_id),
         )
     return False
 
