@@ -124,7 +124,7 @@ class ReelPopup(
         title.setTextColor(service.getColor(display.verdict.lightColorId))
         claim.text = display.claim
         reason.text = display.reason
-        val source = display.sources.firstOrNull()
+        val source = display.sources.firstOrNull { it.quote.isNotEmpty() } ?: display.sources.firstOrNull()
         sourceRow.visibility = visibleIf(source != null)
         if (source != null) {
             sourceQuote.text = service.getString(R.string.source_quote, source.quote)
