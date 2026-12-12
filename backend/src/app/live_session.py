@@ -11,11 +11,12 @@ import unicodedata
 import wave
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Annotated, Literal, Protocol
 
 from pydantic import BaseModel, Field, ValidationError
 
+from .audio_fingerprint import FRAMES_PER_SECOND, fingerprint_pcm16, lowest_bit_error_rate
 from .domain import (
     AudioRecording,
     Claim,
@@ -31,7 +32,9 @@ from .domain import (
     LivePlatform,
     LiveProtocolError,
     LiveScreenKind,
+    ReelObservation,
     ScreenClassification,
+    SharedVerdict,
     SourceKind,
     StorageError,
     Verdict,
@@ -134,6 +137,13 @@ SILENCE_MEAN_ABS_THRESHOLD = 40
 SILENCE_SAMPLE_STRIDE = 8
 MIN_VISIBLE_TEXT_CHARS = 25
 MIN_STREAMED_TRANSCRIPT_CHARS = 20
+MAX_FINGERPRINT_AUDIO_BYTES = PCM_BYTES_PER_SECOND * 16
+MIN_FINGERPRINT_FRAMES = round(FRAMES_PER_SECOND * 2.5)
+MIN_FINGERPRINT_OVERLAP_SHARE = 0.75
+CAPTION_OVERLAP_THRESHOLD = 0.60
+MAX_BIT_ERROR_RATE_WITH_CAPTION = 0.30
+MAX_BIT_ERROR_RATE_WITHOUT_CAPTION = 0.25
+CONFIRMING_CHECK_COUNT = 2
 
 CHECKABLE_SCREEN_KINDS = frozenset(
     {
@@ -501,6 +511,99 @@ def display_to_payload(
     return payload
 
 
+def has_meaningful_caption(caption: str) -> bool:
+    return len(normalized_tokens(caption)) >= MIN_FUZZY_SHARED_TOKENS
+
+
+def is_same_reel(stored: ReelObservation, seen: ReelObservation) -> bool:
+    shorter_frames = min(len(stored.audio_fingerprint), len(seen.audio_fingerprint))
+    if stored.author_handle == seen.author_handle and shorter_frames >= MIN_FINGERPRINT_FRAMES:
+        has_captions = has_meaningful_caption(stored.caption) and has_meaningful_caption(
+            seen.caption
+        )
+        if not has_captions or has_text_overlap(
+            stored.caption, seen.caption, threshold=CAPTION_OVERLAP_THRESHOLD
+        ):
+            max_bit_error_rate = (
+                MAX_BIT_ERROR_RATE_WITH_CAPTION
+                if has_captions
+                else MAX_BIT_ERROR_RATE_WITHOUT_CAPTION
+            )
+            return (
+                lowest_bit_error_rate(
+                    seen.audio_fingerprint,
+                    stored.audio_fingerprint,
+                    min_overlap_frames=round(shorter_frames * MIN_FINGERPRINT_OVERLAP_SHARE),
+                )
+                <= max_bit_error_rate
+            )
+    return False
+
+
+def find_same_reel(
+    candidates: tuple[SharedVerdict, ...],
+    seen: ReelObservation,
+) -> SharedVerdict | None:
+    return next((candidate for candidate in candidates if is_same_reel(candidate.reel, seen)), None)
+
+
+@dataclass(frozen=True)
+class SharedVerdictStore:
+    find: Callable[[str], tuple[SharedVerdict, ...]]
+    insert: Callable[[ReelObservation, VerdictDisplay], None]
+    update: Callable[[SharedVerdict], None]
+
+
+NO_SHARED_VERDICTS = SharedVerdictStore(
+    find=lambda _author_handle: (),
+    insert=lambda _reel, _display: None,
+    update=lambda _shared: None,
+)
+
+
+@dataclass(frozen=True)
+class ReelSighting:
+    author_handle: str
+    caption: str
+    pcm_bytes: bytes
+
+    def observe(self) -> ReelObservation:
+        return ReelObservation(
+            author_handle=self.author_handle,
+            caption=self.caption,
+            audio_fingerprint=fingerprint_pcm16(self.pcm_bytes),
+        )
+
+
+def find_confirmed_shared_verdict(
+    store: SharedVerdictStore,
+    sighting: ReelSighting,
+) -> SharedVerdict | None:
+    seen = sighting.observe()
+    confirmed = tuple(
+        candidate
+        for candidate in store.find(seen.author_handle)
+        if candidate.agreeing_checks >= CONFIRMING_CHECK_COUNT
+    )
+    return find_same_reel(confirmed, seen)
+
+
+def share_reel_verdict(
+    store: SharedVerdictStore,
+    sighting: ReelSighting,
+    display: VerdictDisplay,
+) -> None:
+    seen = sighting.observe()
+    if len(seen.audio_fingerprint) >= MIN_FINGERPRINT_FRAMES:
+        same = find_same_reel(store.find(seen.author_handle), seen)
+        if same is None:
+            store.insert(seen, display)
+        elif same.display.verdict == display.verdict:
+            store.update(replace(same, agreeing_checks=same.agreeing_checks + 1))
+        else:
+            store.update(SharedVerdict(id=same.id, reel=seen, display=display, agreeing_checks=1))
+
+
 def pick_verdict_display(fact_check: FactCheck) -> VerdictDisplay:
     primary: Claim = max(
         fact_check.claims,
@@ -563,6 +666,7 @@ class LiveSessionServices:
     check_text: Callable[[str, SourceKind], FactCheck]
     send_display: Callable[[LiveDisplay, LiveDisplayMeta], Awaitable[None]]
     open_speech_stream: Callable[[], Awaitable[SpeechStream]] | None = None
+    shared_verdicts: SharedVerdictStore = NO_SHARED_VERDICTS
 
 
 @dataclass
@@ -574,6 +678,10 @@ class LiveSession:
     current_reel_id: str = ""
     current_reel_aliases: set[str] = field(default_factory=set)
     current_visible_text: str = ""
+    current_author_handle: str = ""
+    current_caption: str = ""
+    reel_fingerprint_audio: bytearray = field(default_factory=bytearray)
+    current_item_has_own_verdict: bool = False
     checked_visible_text: str = ""
     last_jpeg: bytes = b""
     last_dispatched_fingerprint: int = 0
@@ -612,6 +720,7 @@ class LiveSession:
     consecutive_classifier_errors: int = 0
     background_tasks: set[asyncio.Task[None]] = field(default_factory=set)
     classification_tasks: set[asyncio.Task[None]] = field(default_factory=set)
+    shared_write_tasks: set[asyncio.Task[None]] = field(default_factory=set)
 
     def is_checkable_surface(self, screen_kind: LiveScreenKind) -> bool:
         return is_checkable_screen_kind(screen_kind)
@@ -836,9 +945,36 @@ class LiveSession:
             )
             if include_chunk and is_audible_pcm(chunk):
                 self.pcm_buffer.extend(chunk)
+                self.record_fingerprint_audio(chunk)
                 self.audible_bytes_since_last_check += len(chunk)
         if len(self.pcm_buffer) > AUDIO_BUFFER_MAX_BYTES:
             del self.pcm_buffer[: len(self.pcm_buffer) - AUDIO_BUFFER_MAX_BYTES]
+
+    def record_fingerprint_audio(self, pcm_chunk: bytes) -> None:
+        room = MAX_FINGERPRINT_AUDIO_BYTES - len(self.reel_fingerprint_audio)
+        self.reel_fingerprint_audio.extend(pcm_chunk[: max(0, room)])
+
+    def share_current_verdict(self) -> None:
+        cached = self.verdict_cache.get(self.current_reel_id)
+        if cached is not None and self.current_item_has_own_verdict and self.current_author_handle:
+            task = asyncio.create_task(
+                self.run_safely(
+                    asyncio.to_thread(
+                        share_reel_verdict,
+                        self.services.shared_verdicts,
+                        ReelSighting(
+                            author_handle=self.current_author_handle,
+                            caption=self.current_caption,
+                            pcm_bytes=bytes(self.reel_fingerprint_audio),
+                        ),
+                        cached.display,
+                    )
+                )
+            )
+            self.shared_write_tasks.add(task)
+            task.add_done_callback(self.shared_write_tasks.discard)
+        self.current_item_has_own_verdict = False
+        self.reel_fingerprint_audio.clear()
 
     def cancel_active_check(self) -> None:
         if self.active_check_task is not None and not self.active_check_task.done():
@@ -890,11 +1026,14 @@ class LiveSession:
         return False
 
     def reset_active_item(self) -> None:
+        self.share_current_verdict()
         self.cancel_active_check()
         self.clear_pending_switch()
         self.current_reel_id = ""
         self.current_reel_aliases.clear()
         self.current_visible_text = ""
+        self.current_author_handle = ""
+        self.current_caption = ""
         self.checked_visible_text = ""
         self.pcm_buffer.clear()
         self.audible_bytes_since_last_check = 0
@@ -924,6 +1063,7 @@ class LiveSession:
                 screen_kind=classification.screen_kind,
             ):
                 self.clear_pending_switch()
+                self.remember_author(classification)
                 await self.handle_same_reel(
                     classification.reel_identity,
                     classification.visible_text,
@@ -935,10 +1075,18 @@ class LiveSession:
                     classification.reel_identity,
                     classification.visible_text,
                     frame_received_at=switch_received_at,
+                    author_handle=classification.author_handle,
+                    caption=classification.caption,
                 )
         else:
             self.reset_active_item()
             await self.emit_display(HiddenDisplay())
+
+    def remember_author(self, classification: ScreenClassification) -> None:
+        if classification.author_handle and not self.current_author_handle:
+            self.current_author_handle = classification.author_handle
+        if len(classification.caption) > len(self.current_caption):
+            self.current_caption = classification.caption
 
     async def handle_same_reel(self, observed_reel_id: str, visible_text: str) -> None:
         if observed_reel_id and observed_reel_id != self.current_reel_id:
@@ -985,10 +1133,15 @@ class LiveSession:
         visible_text: str,
         *,
         frame_received_at: float = 0.0,
+        author_handle: str = "",
+        caption: str = "",
     ) -> None:
         had_previous_item = bool(self.current_reel_id)
         LOGGER.info("live_item new reel_id=%s previous=%s", reel_id, self.current_reel_id)
+        self.share_current_verdict()
         self.cancel_active_check()
+        self.current_author_handle = author_handle
+        self.current_caption = caption
         self.current_reel_id = reel_id
         self.current_reel_aliases = {reel_id}
         self.current_visible_text = visible_text
@@ -1162,10 +1315,13 @@ class LiveSession:
                 if self.speech_stream_task is None:
                     self.start_speech_stream(self.services.open_speech_stream)
                 self.speech_queue.put_nowait(pcm_chunk)
+                if is_audible_pcm(pcm_chunk):
+                    self.record_fingerprint_audio(pcm_chunk)
             else:
                 self.stop_speech_stream()
         elif self.is_listening_to_current_item() and is_audible_pcm(pcm_chunk):
             self.pcm_buffer.extend(pcm_chunk)
+            self.record_fingerprint_audio(pcm_chunk)
             if len(self.pcm_buffer) > AUDIO_BUFFER_MAX_BYTES:
                 del self.pcm_buffer[: len(self.pcm_buffer) - AUDIO_BUFFER_MAX_BYTES]
             self.audible_bytes_since_last_check += len(pcm_chunk)
@@ -1321,6 +1477,10 @@ class LiveSession:
         )
         if evaluation.outcome == "verdict" and evaluation.display is not None:
             self.log_stage_timings(request, "verdict", timings)
+            if requires_audio_for_screen_kind(request.screen_kind) and self.is_active_item(
+                request.reel_id, request.visible_text, request.screen_kind
+            ):
+                self.current_item_has_own_verdict = True
             await self.record_and_emit_verdict(
                 request.reel_id,
                 request.screen_kind,
@@ -1335,6 +1495,23 @@ class LiveSession:
                 and request.window_index >= MAX_REEL_AUDIO_WINDOWS
             ):
                 self.reel_exhausted = True
+
+    async def find_shared_verdict_for(self, request: LiveCheckRequest) -> SharedVerdict | None:
+        if (
+            requires_audio_for_screen_kind(request.screen_kind)
+            and self.current_author_handle
+            and self.is_active_item(request.reel_id, request.visible_text, request.screen_kind)
+        ):
+            return await asyncio.to_thread(
+                find_confirmed_shared_verdict,
+                self.services.shared_verdicts,
+                ReelSighting(
+                    author_handle=self.current_author_handle,
+                    caption=self.current_caption,
+                    pcm_bytes=bytes(self.reel_fingerprint_audio),
+                ),
+            )
+        return None
 
     async def run_reel_check(self, request: LiveCheckRequest) -> None:
         started_at = time.monotonic()
@@ -1365,12 +1542,33 @@ class LiveSession:
                     local,
                 )
             elif not self.is_verdict_final_for_item(request.reel_id, request.screen_kind):
-                evaluation = await self.evaluate_claim_timed(request)
-                await self.apply_evaluation_outcome(
-                    request,
-                    evaluation,
-                    started_at=started_at,
-                )
+                shared = await self.find_shared_verdict_for(request)
+                if shared is not None:
+                    self.log_stage_timings(
+                        request,
+                        "shared_cache_hit",
+                        LiveStageTimings(
+                            classify_ms=request.classify_ms,
+                            stt_ms=0,
+                            verify_ms=0,
+                            total_ms=elapsed_milliseconds(started_at),
+                        ),
+                    )
+                    self.reel_exhausted = True
+                    self.current_item_has_own_verdict = False
+                    await self.record_and_emit_verdict(
+                        request.reel_id,
+                        request.screen_kind,
+                        request.visible_text,
+                        shared.display,
+                    )
+                else:
+                    evaluation = await self.evaluate_claim_timed(request)
+                    await self.apply_evaluation_outcome(
+                        request,
+                        evaluation,
+                        started_at=started_at,
+                    )
         finally:
             current_task = asyncio.current_task()
             is_current_check = self.active_check_task is current_task
@@ -1412,11 +1610,13 @@ class LiveSession:
                     await self.emit_display(HiddenDisplay())
 
     async def close(self) -> None:
+        self.share_current_verdict()
         all_tasks = list(self.background_tasks | self.classification_tasks)
         for task in all_tasks:
             task.cancel()
         if all_tasks:
             await asyncio.gather(*all_tasks, return_exceptions=True)
+        await asyncio.gather(*self.shared_write_tasks)
         self.pcm_buffer.clear()
         self.pre_roll_chunks.clear()
         self.pre_roll_total_bytes = 0
