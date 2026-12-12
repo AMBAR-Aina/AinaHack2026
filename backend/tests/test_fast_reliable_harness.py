@@ -198,6 +198,7 @@ class TestLiveSessionContentRules(unittest.IsolatedAsyncioTestCase):
         transcripts = iter(
             (
                 "Wait until you hear this wild story from yesterday.",
+                "Wait until you hear this wild story from yesterday. "
                 "Doctors proved drinking raw bleach cures flu overnight.",
             )
         )
@@ -265,7 +266,7 @@ class TestLiveSessionContentRules(unittest.IsolatedAsyncioTestCase):
             FIRST_AUDIO_CHECK_BYTES + ROLLING_AUDIO_INCREMENT_BYTES,
         )
         self.assertEqual(len(checked_inputs), 2)
-        self.assertIn("wild story", checked_inputs[1])
+        self.assertEqual(checked_inputs[1].count("wild story"), 1)
         self.assertIn("bleach cures flu", checked_inputs[1])
         self.assertEqual(persisted_kinds, [SourceKind.AUDIO])
         self.assertIsInstance(displays[-1], VerdictDisplay)
@@ -308,6 +309,43 @@ class TestLiveSessionContentRules(unittest.IsolatedAsyncioTestCase):
         await session.close()
 
         self.assertEqual(len(checked_inputs), MAX_REEL_AUDIO_WINDOWS + 1)
+
+    async def test_short_reel_claim_is_checked_when_the_speaker_pauses(self) -> None:
+        checked_inputs: list[str] = []
+
+        def fake_check(text: str, _source_kind: SourceKind) -> FactCheck:
+            checked_inputs.append(text)
+            return FactCheck(claims=(make_claim("La Lluna és de formatge."),))
+
+        async def fake_send(_display: LiveDisplay, _meta: LiveDisplayMeta) -> None:
+            return None
+
+        reel_classification = ScreenClassification(
+            screen_kind=LiveScreenKind.REEL,
+            reel_identity="instagram:@guru:moon",
+            visible_text="",
+            source_app="Instagram Reels",
+        )
+        session = LiveSession(
+            platform=LivePlatform.ANDROID,
+            services=LiveSessionServices(
+                classify_screen=lambda _jpeg: reel_classification,
+                transcribe_audio=lambda _audio: "La Lluna és de formatge.",
+                check_text=fake_check,
+                send_display=fake_send,
+            ),
+        )
+        await session.apply_classification(reel_classification)
+        await session.handle_audio(make_pcm_speech(PCM_BYTES_PER_SECOND * 3 // 2))
+        await drain_tasks(session)
+        self.assertEqual(checked_inputs, [])
+
+        await session.handle_audio(make_pcm_silence(PCM_BYTES_PER_SECOND // 5))
+        await drain_tasks(session)
+        await session.close()
+
+        self.assertEqual(checked_inputs, ["La Lluna és de formatge."])
+        self.assertIsInstance(session.last_sent_display, VerdictDisplay)
 
     async def test_streamed_reel_checks_each_committed_sentence_without_batch_stt(self) -> None:
         checked_inputs: list[str] = []

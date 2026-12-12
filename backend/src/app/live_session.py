@@ -129,6 +129,7 @@ PCM_BYTES_PER_SECOND = PCM_SAMPLE_RATE_HZ * 2
 PRE_ROLL_AUDIO_BYTES = PCM_BYTES_PER_SECOND * 4
 FIRST_AUDIO_CHECK_BYTES = PCM_BYTES_PER_SECOND * 3
 ROLLING_AUDIO_INCREMENT_BYTES = PCM_BYTES_PER_SECOND * 2
+MIN_PHRASE_CHECK_BYTES = PCM_BYTES_PER_SECOND
 AUDIO_BUFFER_MAX_BYTES = PCM_BYTES_PER_SECOND * 24
 MAX_REEL_AUDIO_WINDOWS = 8
 SILENCE_PEAK_THRESHOLD = 200
@@ -700,6 +701,7 @@ class LiveSession:
     pre_roll_total_bytes: int = 0
     pcm_buffer: bytearray = field(default_factory=bytearray)
     audible_bytes_since_last_check: int = 0
+    has_ended_phrase: bool = False
     reel_audio_window_count: int = 0
     cumulative_transcript_segments: list[str] = field(default_factory=list)
     unchecked_sentences: list[str] = field(default_factory=list)
@@ -938,6 +940,7 @@ class LiveSession:
     ) -> None:
         self.pcm_buffer.clear()
         self.audible_bytes_since_last_check = 0
+        self.has_ended_phrase = False
         for chunk_time, chunk in self.pre_roll_chunks:
             include_chunk = not had_previous_item or (
                 frame_received_at > 0.0 and chunk_time >= frame_received_at
@@ -1036,6 +1039,7 @@ class LiveSession:
         self.checked_visible_text = ""
         self.pcm_buffer.clear()
         self.audible_bytes_since_last_check = 0
+        self.has_ended_phrase = False
         self.reel_audio_window_count = 0
         self.cumulative_transcript_segments.clear()
         self.stop_speech_stream()
@@ -1157,6 +1161,7 @@ class LiveSession:
         else:
             self.pcm_buffer.clear()
             self.audible_bytes_since_last_check = 0
+            self.has_ended_phrase = False
         local_cached = self.find_local_cached_verdict(
             reel_id,
             visible_text,
@@ -1204,6 +1209,12 @@ class LiveSession:
             and not self.reel_exhausted
         )
 
+    def is_audio_window_ready(self) -> bool:
+        unchecked_bytes = self.audible_bytes_since_last_check
+        return unchecked_bytes >= self.next_audio_trigger_bytes() or (
+            self.has_ended_phrase and unchecked_bytes >= MIN_PHRASE_CHECK_BYTES
+        )
+
     def can_start_speech_check(self) -> bool:
         return (
             self.is_listening_to_current_item() and self.in_flight_reel_id != self.current_reel_id
@@ -1215,12 +1226,10 @@ class LiveSession:
         return self.maybe_check_streamed_sentences()
 
     def maybe_trigger_audio_window(self) -> bool:
-        if (
-            self.can_start_speech_check()
-            and self.audible_bytes_since_last_check >= self.next_audio_trigger_bytes()
-        ):
+        if self.can_start_speech_check() and self.is_audio_window_ready():
             pcm_snapshot = bytes(self.pcm_buffer)
             self.audible_bytes_since_last_check = 0
+            self.has_ended_phrase = False
             self.reel_audio_window_count += 1
             self.schedule_check(
                 LiveCheckRequest(
@@ -1320,12 +1329,15 @@ class LiveSession:
                     self.record_fingerprint_audio(pcm_chunk)
             else:
                 self.stop_speech_stream()
-        elif self.is_listening_to_current_item() and is_audible_pcm(pcm_chunk):
-            self.pcm_buffer.extend(pcm_chunk)
-            self.record_fingerprint_audio(pcm_chunk)
-            if len(self.pcm_buffer) > AUDIO_BUFFER_MAX_BYTES:
-                del self.pcm_buffer[: len(self.pcm_buffer) - AUDIO_BUFFER_MAX_BYTES]
-            self.audible_bytes_since_last_check += len(pcm_chunk)
+        elif self.is_listening_to_current_item():
+            if is_audible_pcm(pcm_chunk):
+                self.pcm_buffer.extend(pcm_chunk)
+                self.record_fingerprint_audio(pcm_chunk)
+                if len(self.pcm_buffer) > AUDIO_BUFFER_MAX_BYTES:
+                    del self.pcm_buffer[: len(self.pcm_buffer) - AUDIO_BUFFER_MAX_BYTES]
+                self.audible_bytes_since_last_check += len(pcm_chunk)
+            else:
+                self.has_ended_phrase = True
             self.maybe_trigger_audio_window()
 
     def schedule_check(self, request: LiveCheckRequest) -> None:
@@ -1385,7 +1397,10 @@ class LiveSession:
             request.visible_text,
             request.screen_kind,
         ):
-            self.cumulative_transcript_segments.append(cleaned_transcript)
+            if request.pcm_snapshot:
+                self.cumulative_transcript_segments[:] = [cleaned_transcript]
+            else:
+                self.cumulative_transcript_segments.append(cleaned_transcript)
             transcript_block = " ".join(self.cumulative_transcript_segments)
         else:
             transcript_block = cleaned_transcript
