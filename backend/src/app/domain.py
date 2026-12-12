@@ -153,6 +153,18 @@ class StorageError(Exception):
     pass
 
 
+class TesterRequestStatus(StrEnum):
+    PENDING = "pending"
+    INVITED = "invited"
+    REJECTED = "rejected"
+
+
+@dataclass(frozen=True)
+class TesterRequest:
+    email: str
+    requested_at: datetime
+
+
 @dataclass(frozen=True)
 class AuthUser:
     id: str

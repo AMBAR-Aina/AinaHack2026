@@ -27,9 +27,11 @@ class AppStoreConnectConfig:
 
 class UserAttributes(BaseModel):
     username: str
+    roles: list[str]
 
 
 class User(BaseModel):
+    id: str
     attributes: UserAttributes
 
 
@@ -39,9 +41,11 @@ class UsersBody(BaseModel):
 
 class InvitationAttributes(BaseModel):
     email: str
+    roles: list[str]
 
 
 class Invitation(BaseModel):
+    id: str
     attributes: InvitationAttributes
 
 
@@ -93,22 +97,28 @@ def send(
     return response
 
 
-def team_member_emails(config: AppStoreConnectConfig, now: datetime) -> frozenset[str]:
+def team_members(config: AppStoreConnectConfig, now: datetime) -> list[User]:
     response = send(config, now, "GET", f"/v1/users?limit={PAGE_LIMIT}")
     try:
-        body = UsersBody.model_validate_json(response.content)
+        return UsersBody.model_validate_json(response.content).data
     except ValidationError as error:
         raise StorageError("App Store Connect returned invalid users.") from error
-    return frozenset(user.attributes.username.lower() for user in body.data)
+
+
+def invitations(config: AppStoreConnectConfig, now: datetime) -> list[Invitation]:
+    response = send(config, now, "GET", f"/v1/userInvitations?limit={PAGE_LIMIT}")
+    try:
+        return InvitationsBody.model_validate_json(response.content).data
+    except ValidationError as error:
+        raise StorageError("App Store Connect returned invalid invitations.") from error
+
+
+def team_member_emails(config: AppStoreConnectConfig, now: datetime) -> frozenset[str]:
+    return frozenset(user.attributes.username.lower() for user in team_members(config, now))
 
 
 def invited_emails(config: AppStoreConnectConfig, now: datetime) -> frozenset[str]:
-    response = send(config, now, "GET", f"/v1/userInvitations?limit={PAGE_LIMIT}")
-    try:
-        body = InvitationsBody.model_validate_json(response.content)
-    except ValidationError as error:
-        raise StorageError("App Store Connect returned invalid invitations.") from error
-    return frozenset(invitation.attributes.email.lower() for invitation in body.data)
+    return frozenset(invitation.attributes.email.lower() for invitation in invitations(config, now))
 
 
 def internal_tester_emails(config: AppStoreConnectConfig, now: datetime) -> frozenset[str]:
@@ -175,3 +185,18 @@ def add_team_members_to_internal_group(config: AppStoreConnectConfig, now: datet
                 },
             },
         )
+
+
+def remove_testers(config: AppStoreConnectConfig, now: datetime) -> int:
+    tester_roles = [TESTER_ROLE]
+    users = [user for user in team_members(config, now) if user.attributes.roles == tester_roles]
+    pending = [
+        invitation
+        for invitation in invitations(config, now)
+        if invitation.attributes.roles == tester_roles
+    ]
+    for user in users:
+        send(config, now, "DELETE", f"/v1/users/{user.id}")
+    for invitation in pending:
+        send(config, now, "DELETE", f"/v1/userInvitations/{invitation.id}")
+    return len(users) + len(pending)

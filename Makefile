@@ -1,4 +1,4 @@
-.PHONY: setup check check-agent-files check-workflows check-no-escape-hatches check-backend check-frontend check-android check-ios fix dev-api dev-web android-apk ios-ipa ios-testflight repo-bootstrap
+.PHONY: setup check check-agent-files check-workflows check-no-escape-hatches check-backend check-frontend check-android check-ios fix dev-api dev-web android-apk ios-ipa ios-testflight testers testers-remove repo-bootstrap
 
 setup:
 	uv sync --all-packages
@@ -67,6 +67,15 @@ ios-testflight:
 		-destination generic/platform=iOS -archivePath build/Fals.xcarchive CURRENT_PROJECT_VERSION=$(BUILD_NUMBER) $(ASC_AUTH)
 	cd ios && xcodebuild -exportArchive -archivePath build/Fals.xcarchive -exportOptionsPlist ExportOptions.plist \
 		-exportPath build/export $(ASC_AUTH)
+
+APP_STORE_CONNECT_ENV = APP_STORE_CONNECT_KEY_ID=28YQTAL9Y7 \
+	APP_STORE_CONNECT_ISSUER_ID=b16b00f7-c1ee-499d-8329-950c764ea87a \
+	APP_STORE_CONNECT_PRIVATE_KEY_PATH=$(HOME)/.appstoreconnect/private_keys/AuthKey_28YQTAL9Y7.p8
+testers:
+	$(APP_STORE_CONNECT_ENV) uv run python -m app.testers
+
+testers-remove:
+	$(APP_STORE_CONNECT_ENV) uv run python -m app.testers remove
 
 # Once, by a repo admin with gh logged in.
 repo-bootstrap:
