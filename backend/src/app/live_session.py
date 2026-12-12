@@ -511,10 +511,7 @@ class LiveCheckRequest:
 @dataclass(frozen=True)
 class EvaluationResult:
     outcome: Literal["verdict", "no_claim", "no_speech"]
-    fact_check: FactCheck | None
     display: VerdictDisplay | None
-    combined_text: str
-    source_kind: SourceKind
     stt_ms: int
     verify_ms: int
 
@@ -531,8 +528,7 @@ class LiveStageTimings:
 class LiveSessionServices:
     classify_screen: Callable[[bytes], ScreenClassification]
     transcribe_audio: Callable[[AudioRecording], str]
-    check_text: Callable[[str], FactCheck]
-    persist_fact_check: Callable[[str, FactCheck, SourceKind], None]
+    check_text: Callable[[str, SourceKind], FactCheck]
     send_display: Callable[[LiveDisplay, LiveDisplayMeta], Awaitable[None]]
 
 
@@ -1030,19 +1026,6 @@ class LiveSession:
         if should_emit:
             await self.emit_display(display)
 
-    async def persist_results(
-        self,
-        combined_text: str,
-        fact_check: FactCheck,
-        source_kind: SourceKind,
-    ) -> None:
-        await asyncio.to_thread(
-            self.services.persist_fact_check,
-            combined_text,
-            fact_check,
-            source_kind,
-        )
-
     def build_combined_text(
         self,
         request: LiveCheckRequest,
@@ -1079,34 +1062,29 @@ class LiveSession:
                 if self.is_active_item(request.reel_id, request.visible_text, request.screen_kind):
                     await self.emit_display(ListeningDisplay())
                 verify_started_at = time.monotonic()
-                fact_check = await asyncio.to_thread(self.services.check_text, combined_text)
+                fact_check = await asyncio.to_thread(
+                    self.services.check_text,
+                    combined_text,
+                    source_kind,
+                )
                 verify_ms = elapsed_milliseconds(verify_started_at)
                 if fact_check.claims:
                     display = pick_verdict_display(fact_check)
                     return EvaluationResult(
                         outcome="verdict",
-                        fact_check=fact_check,
                         display=display,
-                        combined_text=combined_text,
-                        source_kind=source_kind,
                         stt_ms=stt_ms,
                         verify_ms=verify_ms,
                     )
             return EvaluationResult(
                 outcome="no_claim",
-                fact_check=None,
                 display=None,
-                combined_text=combined_text,
-                source_kind=source_kind,
                 stt_ms=stt_ms,
                 verify_ms=verify_ms,
             )
         return EvaluationResult(
             outcome="no_speech",
-            fact_check=None,
             display=None,
-            combined_text="",
-            source_kind=SourceKind.AUDIO,
             stt_ms=stt_ms,
             verify_ms=0,
         )
@@ -1144,24 +1122,13 @@ class LiveSession:
             verify_ms=evaluation.verify_ms,
             total_ms=total_ms,
         )
-        if (
-            evaluation.outcome == "verdict"
-            and evaluation.display is not None
-            and evaluation.fact_check is not None
-        ):
+        if evaluation.outcome == "verdict" and evaluation.display is not None:
             self.log_stage_timings(request, "verdict", timings)
             await self.record_and_emit_verdict(
                 request.reel_id,
                 request.screen_kind,
                 request.visible_text,
                 evaluation.display,
-            )
-            self.spawn_task(
-                self.persist_results(
-                    evaluation.combined_text,
-                    evaluation.fact_check,
-                    evaluation.source_kind,
-                )
             )
         else:
             self.log_stage_timings(request, evaluation.outcome, timings)

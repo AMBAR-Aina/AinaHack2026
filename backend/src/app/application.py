@@ -1,9 +1,13 @@
 import logging
+import threading
+import time
 import unicodedata
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import replace
-from datetime import UTC, datetime
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
+from typing import Literal
 
 from .domain import (
     DASHBOARD_QUERIES,
@@ -16,15 +20,101 @@ from .domain import (
     EmptyQuestionError,
     FactCheck,
     FactCheckError,
+    ResponseLanguage,
     SourceKind,
     StoredFactCheck,
     chart_kind,
 )
 
 LOGGER = logging.getLogger(__name__)
+FACT_CHECK_CACHE_TTL = timedelta(minutes=30)
+FACT_CHECK_CACHE_MAX_ITEMS = 512
+FACT_CHECK_CACHE_VERSION: Literal["v2"] = "v2"
+MILLISECONDS_PER_SECOND = 1000.0
 
+
+class FactCheckChannelName(StrEnum):
+    TEXT = "text"
+    AUDIO = "audio"
+    SCREEN = "screen"
+    LIVE = "live"
+
+
+type FactCheckEngine = Literal["openai", "gemini", "bsc"]
 type FactCheckStore = Callable[[str, SourceKind, FactCheck, datetime], StoredFactCheck]
+type BackgroundFactCheckSaver = Callable[[str, SourceKind, FactCheck, datetime], None]
+type FactCheckProvider = tuple[str, Callable[[str], FactCheck]]
+type FactCheckProviderFactory = Callable[[str], tuple[FactCheckProvider, ...]]
 type AnalyticsRunner = Callable[[AnalyticsQuery, datetime], AnalyticsResult]
+
+
+@dataclass(frozen=True)
+class FactCheckOptions:
+    engine: FactCheckEngine = "openai"
+    use_rss_context: bool = True
+    fast: bool = False
+    response_language: ResponseLanguage = "match"
+    include_triage: bool = True
+
+
+DEFAULT_FACT_CHECK_OPTIONS = FactCheckOptions()
+
+
+@dataclass(frozen=True)
+class NoPersistence:
+    pass
+
+
+NO_PERSISTENCE = NoPersistence()
+
+
+@dataclass(frozen=True)
+class SyncPersistence:
+    store: FactCheckStore
+
+
+@dataclass(frozen=True)
+class BackgroundPersistence:
+    save: BackgroundFactCheckSaver
+    claims_only: bool = True
+
+
+type PersistencePolicy = NoPersistence | SyncPersistence | BackgroundPersistence
+
+
+@dataclass(frozen=True)
+class FactCheckChannelRequest:
+    channel: FactCheckChannelName
+    text: str
+    source_kind: SourceKind
+    options: FactCheckOptions = DEFAULT_FACT_CHECK_OPTIONS
+    persistence: PersistencePolicy = NO_PERSISTENCE
+
+
+@dataclass(frozen=True)
+class FactCheckChannelResult:
+    fact_check: FactCheck
+    cache_hit: bool
+    elapsed_ms: float
+    persisted: bool
+
+
+@dataclass(frozen=True)
+class FactCheckCacheKey:
+    version: Literal["v2"]
+    engine: FactCheckEngine
+    fast: bool
+    use_rss_context: bool
+    include_triage: bool
+    response_language: ResponseLanguage
+    stripped_text: str
+
+
+@dataclass
+class InFlightFactCheck:
+    done: threading.Event = field(default_factory=threading.Event)
+    result: FactCheck | None = None
+    error: FactCheckError | None = None
 
 
 def run_with_failover[InputT, OutputT](
@@ -206,30 +296,186 @@ def check_facts(text: str, fact_checker: Callable[[str], FactCheck]) -> FactChec
     return replace(result, claims=tuple(aligned_claims))
 
 
-def check_and_store_facts(
-    text: str,
-    source_kind: SourceKind,
-    fact_checker: Callable[[str], FactCheck],
-    store: FactCheckStore,
-) -> FactCheck:
-    now = datetime.now(UTC)
-    result = check_facts(text, fact_checker)
-    store(text, source_kind, result, now)
-    return result
-
-
-def check_and_store_audio_facts(
-    audio: AudioRecording,
-    transcribe: Callable[[AudioRecording], str],
-    fact_checker: Callable[[str], FactCheck],
-    store: FactCheckStore,
-) -> FactCheck:
-    text = transcribe(audio)
-    return (
-        check_and_store_facts(text, SourceKind.AUDIO, fact_checker, store)
-        if text.strip()
-        else FactCheck(claims=())
+def make_fact_check_cache_key(options: FactCheckOptions, stripped_text: str) -> FactCheckCacheKey:
+    return FactCheckCacheKey(
+        version=FACT_CHECK_CACHE_VERSION,
+        engine=options.engine,
+        fast=options.fast,
+        use_rss_context=options.use_rss_context,
+        include_triage=options.include_triage,
+        response_language=options.response_language,
+        stripped_text=stripped_text,
     )
+
+
+def wrap_aligned_provider(handler: Callable[[str], FactCheck]) -> Callable[[str], FactCheck]:
+    def run(value: str) -> FactCheck:
+        return check_facts(value, handler)
+
+    return run
+
+
+def run_fact_check_providers(
+    providers: tuple[FactCheckProvider, ...],
+    text: str,
+) -> FactCheck:
+    aligned_providers = tuple(
+        (provider_name, wrap_aligned_provider(handler)) for provider_name, handler in providers
+    )
+    return run_with_failover(aligned_providers, text, stage="fact_check")
+
+
+def persist_channel_result(
+    request: FactCheckChannelRequest,
+    *,
+    fact_check: FactCheck,
+    cache_hit: bool,
+    now: datetime,
+) -> bool:
+    if not cache_hit:
+        policy = request.persistence
+        if isinstance(policy, SyncPersistence):
+            policy.store(request.text, request.source_kind, fact_check, now)
+            return True
+        if isinstance(policy, BackgroundPersistence) and (
+            not policy.claims_only or bool(fact_check.claims)
+        ):
+            policy.save(request.text, request.source_kind, fact_check, now)
+            return True
+    return False
+
+
+class FactCheckChannel:
+    def __init__(
+        self,
+        *,
+        cache_ttl: timedelta = FACT_CHECK_CACHE_TTL,
+        cache_max_items: int = FACT_CHECK_CACHE_MAX_ITEMS,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self._cache_ttl = cache_ttl
+        self._cache_max_items = cache_max_items
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._cache: dict[FactCheckCacheKey, tuple[datetime, FactCheck]] = {}
+        self._in_flight: dict[FactCheckCacheKey, InFlightFactCheck] = {}
+
+    def _get_cached(self, key: FactCheckCacheKey, now: datetime) -> FactCheck | None:
+        entry = self._cache.get(key)
+        if entry is not None:
+            cached_at, fact_check = entry
+            if now - cached_at < self._cache_ttl:
+                return fact_check
+            self._cache.pop(key, None)
+        return None
+
+    def _put_cached(self, key: FactCheckCacheKey, fact_check: FactCheck, now: datetime) -> None:
+        if len(self._cache) >= self._cache_max_items:
+            oldest_key = min(self._cache, key=lambda item: self._cache[item][0])
+            self._cache.pop(oldest_key, None)
+        self._cache[key] = (now, fact_check)
+
+    def _run_single_flight(
+        self,
+        stripped_text: str,
+        options: FactCheckOptions,
+        build_providers: FactCheckProviderFactory,
+        now: datetime,
+    ) -> tuple[FactCheck, bool]:
+        cache_key = make_fact_check_cache_key(options, stripped_text)
+        flight: InFlightFactCheck | None = None
+        existing: InFlightFactCheck | None = None
+        with self._lock:
+            cached = self._get_cached(cache_key, now)
+            if cached is not None:
+                return cached, True
+            existing = self._in_flight.get(cache_key)
+            if existing is None:
+                flight = InFlightFactCheck()
+                self._in_flight[cache_key] = flight
+        if existing is not None:
+            existing.done.wait()
+            if existing.error is not None:
+                raise existing.error
+            if existing.result is not None:
+                return existing.result, True
+            raise FactCheckError("In-flight fact check did not produce a result.")
+        if flight is not None:
+            try:
+                providers = build_providers(stripped_text)
+                result = run_fact_check_providers(providers, stripped_text)
+            except FactCheckError as error:
+                flight.error = error
+                raise
+            else:
+                completed_at = self._clock()
+                with self._lock:
+                    self._put_cached(cache_key, result, completed_at)
+                flight.result = result
+                return result, False
+            finally:
+                with self._lock:
+                    self._in_flight.pop(cache_key, None)
+                flight.done.set()
+        raise FactCheckError("Fact check single-flight state was not initialized.")
+
+    def check(
+        self,
+        request: FactCheckChannelRequest,
+        build_providers: FactCheckProviderFactory,
+    ) -> FactCheckChannelResult:
+        started_at = time.perf_counter()
+        now = self._clock()
+        stripped_text = request.text.strip()
+        if stripped_text:
+            fact_check, cache_hit = self._run_single_flight(
+                stripped_text,
+                request.options,
+                build_providers,
+                now,
+            )
+            persisted = persist_channel_result(
+                request,
+                fact_check=fact_check,
+                cache_hit=cache_hit,
+                now=now,
+            )
+        else:
+            fact_check = FactCheck(claims=())
+            cache_hit = True
+            persisted = False
+        elapsed_ms = (time.perf_counter() - started_at) * MILLISECONDS_PER_SECOND
+        LOGGER.info(
+            "fact_check channel=%s source=%s engine=%s fast=%s cache_hit=%s persisted=%s claims=%d total_ms=%.1f",
+            request.channel.value,
+            request.source_kind.value,
+            request.options.engine,
+            request.options.fast,
+            cache_hit,
+            persisted,
+            len(fact_check.claims),
+            elapsed_ms,
+        )
+        return FactCheckChannelResult(
+            fact_check=fact_check,
+            cache_hit=cache_hit,
+            elapsed_ms=elapsed_ms,
+            persisted=persisted,
+        )
+
+    def check_audio(
+        self,
+        audio: AudioRecording,
+        *,
+        transcribe: Callable[[AudioRecording], str],
+        request: FactCheckChannelRequest,
+        build_providers: FactCheckProviderFactory,
+    ) -> FactCheckChannelResult:
+        transcript = transcribe(audio)
+        return self.check(
+            replace(request, text=transcript, source_kind=SourceKind.AUDIO),
+            build_providers,
+        )
 
 
 def fetch_recent_fact_checks(

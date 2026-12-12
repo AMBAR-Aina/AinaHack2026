@@ -19,5 +19,6 @@ xcuserdata/
 /ios/build/
 /ios/Payload/
 /ios/Fals.ipa
+eval/
 /android/Fals.apk
 /frontend/tsconfig.tsbuildinfo
