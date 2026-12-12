@@ -8,7 +8,7 @@
     "144": "icons/icon-144.png"
   },
   "permissions": ["storage"],
-  "host_permissions": ["https://fals.cat/*", "https://ainahack2026.vercel.app/*"],
+  "host_permissions": ["https://fals.cat/*", "https://ainahack2026-iota.vercel.app/*"],
   "background": {
     "service_worker": "background.js"
   },

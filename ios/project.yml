@@ -20,8 +20,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ainahack.ambar
-        LIVE_URL: "wss://ainahack2026.vercel.app/v1/live"
-        API_URL: "https://ainahack2026.vercel.app/v1"
+        LIVE_URL: "wss://ainahack2026-iota.vercel.app/v1/live"
+        API_URL: "https://ainahack2026-iota.vercel.app/v1"
     info:
       path: App/Info.plist
       properties:
