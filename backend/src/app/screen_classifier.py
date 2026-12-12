@@ -64,7 +64,11 @@ Return strict JSON with:
   prefix each item with "@handle: " on its own line (focal tweet first, followed by quoted tweet,
   embedded meme or image headline, link-card headline, and visible top replies), putting factual
   statements first and ignoring UI chrome (like/repost/comment/view counts, timestamps, Follow buttons,
-  navigation tabs, clock/battery); otherwise ""."""
+  navigation tabs, clock/battery); otherwise "".
+- IMPORTANT: COMPLETELY IGNORE any Falç app overlay, top iOS notification banner, Dynamic Island pill,
+  or floating Picture-in-Picture card containing "Falç", "Verificant", "Escoltant", "Fals", "Cert",
+  "Enganyós", "Tuit ·", "Vídeo ·", or "Comentari ·". Never include text or handles from Falç's own
+  overlay in visible_text or reel_identity."""
 
 
 class ClassifiedScreenPayload(BaseModel, extra="forbid"):
