@@ -9,11 +9,11 @@ export type Source = z.infer<typeof sourceSchema>;
 
 const landingCopySchema = z.object({
   nav: z.object({ links: z.array(z.string()).length(4), cta: z.string() }),
+  stores: z.tuple([z.string(), z.string()]),
   hero: z.object({
     headline: z.string(),
     slogan: z.string(),
     sub: z.string(),
-    primaryCta: z.string(),
     secondaryCta: z.string(),
     claimCards: z
       .array(
@@ -85,10 +85,7 @@ const landingCopySchema = z.object({
       }),
     ),
   }),
-  finalCta: z.object({
-    title: z.string(),
-    stores: z.tuple([z.string(), z.string(), z.string()]),
-  }),
+  finalCta: z.object({ title: z.string() }),
   footer: z.object({
     tagline: z.string(),
     columns: z.array(
