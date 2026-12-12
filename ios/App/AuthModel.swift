@@ -52,7 +52,7 @@ final class AuthModel: ObservableObject {
         throw GoogleSignInError(description: reason ?? callback.absoluteString)
     }
 
-    struct GoogleSignInError: Error, LocalizedError {
+    struct GoogleSignInError: LocalizedError {
         let description: String
         var errorDescription: String? { description }
     }
