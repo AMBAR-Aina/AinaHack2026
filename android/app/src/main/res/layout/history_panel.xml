@@ -33,6 +33,18 @@
             android:textSize="13sp"
             android:visibility="gone" />
 
+        <ImageView
+            android:id="@+id/history_empty"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="160dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_history"
+            android:tint="@color/grey"
+            android:alpha="0.4"
+            android:visibility="gone" />
+
         <LinearLayout
             android:id="@+id/history_entries"
             android:layout_width="match_parent"

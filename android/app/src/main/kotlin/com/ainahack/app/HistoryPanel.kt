@@ -43,6 +43,7 @@ class HistoryPanel(
 ) {
     private val tally = root.findViewById<View>(R.id.history_tally)
     private val message = root.findViewById<TextView>(R.id.history_message)
+    private val empty = root.findViewById<View>(R.id.history_empty)
     private val entries = root.findViewById<LinearLayout>(R.id.history_entries)
     private val inflater = LayoutInflater.from(activity)
 
@@ -70,6 +71,7 @@ class HistoryPanel(
     private fun show(loaded: List<HistoryEntry>) {
         message.showMessage("")
         tally.showTally(loaded.map { it.claim.verdict }, TALLY_NUMBER_SP)
+        empty.visibility = visibleIf(loaded.isEmpty())
         entries.removeAllViews()
         for (entry in loaded) entries.addView(card(entry))
     }
