@@ -2,8 +2,7 @@ package com.ainahack.app
 
 import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
+import android.animation.ArgbEvaluator
 import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
 import android.animation.ValueAnimator
@@ -19,6 +18,9 @@ import android.graphics.drawable.InsetDrawable
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.HapticFeedbackConstants
@@ -48,6 +50,17 @@ class MainActivity : Activity() {
     private lateinit var rings: List<Pair<View, ObjectAnimator>>
     private var isSigningIn = false
     private var isShowingCapture = false
+    private lateinit var summary: SessionSummary
+    private lateinit var toggleDisc: PressableDisc
+    private val handler = Handler(Looper.getMainLooper())
+    private val tickTimer =
+        object : Runnable {
+            override fun run() {
+                val elapsedMillis = SystemClock.elapsedRealtime() - DisplayBridge.state.session.startedAtMillis
+                findViewById<TextView>(R.id.live_timer).text = formatDuration(elapsedMillis)
+                handler.postDelayed(this, TIMER_TICK_MILLISECONDS)
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,6 +76,10 @@ class MainActivity : Activity() {
                 showSessionState = ::showSessionState,
             )
         history = HistoryPanel(this, findViewById(R.id.history_panel), ::showSessionState)
+        summary = SessionSummary(this, findViewById(R.id.session_summary))
+        toggleDisc = PressableDisc(resources.displayMetrics.density, getColor(R.color.disc_shadow), getColor(R.color.white))
+        toggleDisc.fillColor = getColor(R.color.paper)
+        findViewById<View>(R.id.live_toggle).background = toggleDisc
         rings = listOf(ring(R.id.live_ring_first, 0), ring(R.id.live_ring_second, RING_DURATION_MILLISECONDS / 2))
         findViewById<View>(R.id.live_toggle).setOnClickListener { toggleLive() }
         for (tab in Tab.entries) findViewById<View>(tab.buttonId).setOnClickListener { showTab(tab) }
@@ -83,6 +100,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         DisplayBridge.showInApp = {}
+        handler.removeCallbacks(tickTimer)
         super.onPause()
     }
 
@@ -271,7 +289,11 @@ class MainActivity : Activity() {
         if (state.isCapturing != isShowingCapture) {
             isShowingCapture = state.isCapturing
             animateToggle(state.isCapturing)
+            if (!state.isCapturing) summary.show(state.session)
         }
+        findViewById<View>(R.id.live_timer).visibility = visibleIf(state.isCapturing)
+        handler.removeCallbacks(tickTimer)
+        if (state.isCapturing) tickTimer.run()
         findViewById<TextView>(R.id.live_message).showMessage(state.errorMessage)
     }
 
@@ -279,20 +301,17 @@ class MainActivity : Activity() {
         val toggle = findViewById<ImageButton>(R.id.live_toggle)
         toggle.contentDescription = getString(if (isCapturing) R.string.live_stop else R.string.live_start)
         toggle.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-        val idleColor = getColor(R.color.white)
+        val idleColor = getColor(R.color.paper)
         val liveColor = getColor(R.color.ampolla)
         ValueAnimator
-            .ofArgb(if (isCapturing) idleColor else liveColor, if (isCapturing) liveColor else idleColor)
+            .ofFloat(toggleDisc.depth, if (isCapturing) 1f else 0f)
             .apply {
                 duration = TOGGLE_COLOR_MILLISECONDS
-                addUpdateListener { toggle.backgroundTintList = ColorStateList.valueOf(it.animatedValue as Int) }
-                addListener(
-                    object : AnimatorListenerAdapter() {
-                        override fun onAnimationEnd(animation: Animator) {
-                            if (!isCapturing) toggle.backgroundTintList = null
-                        }
-                    },
-                )
+                addUpdateListener {
+                    val depth = it.animatedValue as Float
+                    toggleDisc.depth = depth
+                    toggleDisc.fillColor = ArgbEvaluator().evaluate(depth, idleColor, liveColor) as Int
+                }
             }.start()
         toggle
             .animate()
@@ -311,13 +330,13 @@ class MainActivity : Activity() {
                     .setDuration(TOGGLE_RELEASE_MILLISECONDS)
                     .setInterpolator(OvershootInterpolator(TOGGLE_OVERSHOOT))
             }
-        val haloScale = if (isCapturing) 1f else HALO_REST_SCALE
-        findViewById<View>(R.id.live_halo)
+        val backdropAlpha = if (isCapturing) 1f else BACKDROP_REST_ALPHA
+        findViewById<View>(R.id.live_corner).animate().alpha(backdropAlpha).setDuration(BACKDROP_MILLISECONDS)
+        findViewById<View>(R.id.live_wave)
             .animate()
-            .alpha(if (isCapturing) 1f else HALO_REST_ALPHA)
-            .scaleX(haloScale)
-            .scaleY(haloScale)
-            .setDuration(HALO_MILLISECONDS)
+            .alpha(backdropAlpha)
+            .translationY(if (isCapturing) 0f else WAVE_REST_DROP_DP * resources.displayMetrics.density)
+            .setDuration(BACKDROP_MILLISECONDS)
             .setInterpolator(DecelerateInterpolator())
         for ((view, animator) in rings) {
             if (isCapturing) {
@@ -343,9 +362,10 @@ class MainActivity : Activity() {
         const val RING_DURATION_MILLISECONDS = 2_400L
         const val RING_SCALE = 1.7f
         const val RING_ALPHA = 0.45f
-        const val HALO_REST_ALPHA = 0.5f
-        const val HALO_REST_SCALE = 0.85f
-        const val HALO_MILLISECONDS = 700L
+        const val TIMER_TICK_MILLISECONDS = 1_000L
+        const val BACKDROP_REST_ALPHA = 0.35f
+        const val BACKDROP_MILLISECONDS = 700L
+        const val WAVE_REST_DROP_DP = 20
         const val TOGGLE_COLOR_MILLISECONDS = 320L
         const val TOGGLE_PRESS_MILLISECONDS = 120L
         const val TOGGLE_RELEASE_MILLISECONDS = 420L

@@ -142,4 +142,8 @@
                 android:src="@drawable/ic_history" />
         </LinearLayout>
     </LinearLayout>
+
+    <include
+        android:id="@+id/session_summary"
+        layout="@layout/session_summary" />
 </FrameLayout>
