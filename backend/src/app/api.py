@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from functools import cache
 from pathlib import Path
 from typing import Annotated, Literal
+from uuid import UUID
 
 from fastapi import (
     BackgroundTasks,
@@ -53,6 +54,7 @@ from .application import (
     build_analytics_dashboard,
     confirm_source_quotes,
     fetch_recent_fact_checks,
+    reopen_analytics_question,
     run_staged_fact_check,
     run_with_failover,
 )
@@ -68,9 +70,12 @@ from .bsc_client import (
 )
 from .db import (
     SupabaseConfig,
+    find_analytics_question,
     is_admin,
+    list_analytics_questions,
     list_fact_checks,
     run_analytics_query,
+    save_analytics_question,
     save_fact_check,
     save_tester_request,
 )
@@ -82,6 +87,7 @@ from .domain import (
     AnalyticsPanel,
     AnalyticsQuery,
     AnalyticsResult,
+    AskedQuestion,
     AudioRecording,
     AuthenticationError,
     AuthSession,
@@ -108,6 +114,7 @@ from .domain import (
     LiveProtocolError,
     NoEvidencePolicy,
     PipelineConfig,
+    QuestionNotFoundError,
     ResponseLanguage,
     ScreenClassification,
     SourceKind,
@@ -278,6 +285,13 @@ class FactCheckHistoryResponse(BaseModel):
 
 class AnalyticsQuestionRequest(BaseModel):
     question: Annotated[str, Field(pattern=r"\S", max_length=500)]
+
+
+QUESTION_HISTORY_LIMIT = 50
+
+
+class QuestionHistoryResponse(BaseModel):
+    questions: tuple[AskedQuestion, ...]
 
 
 class AnalyticsDashboardResponse(BaseModel):
@@ -1056,6 +1070,13 @@ def handle_storage_error(_request: Request, error: StorageError) -> JSONResponse
     return JSONResponse(status_code=502, content={"detail": str(error)})
 
 
+@app.exception_handler(QuestionNotFoundError)
+def handle_question_not_found_error(
+    _request: Request, error: QuestionNotFoundError
+) -> JSONResponse:
+    return JSONResponse(status_code=404, content={"detail": str(error)})
+
+
 @app.exception_handler(EmptyQuestionError)
 def handle_empty_question_error(_request: Request, error: EmptyQuestionError) -> JSONResponse:
     return JSONResponse(status_code=422, content={"detail": str(error)})
@@ -1272,17 +1293,64 @@ def get_admin_user(
     raise HTTPException(status_code=403, detail="Only admins can read the Tauler.")
 
 
-def answer_spoken_question_upload(
+def build_question_recorder(
+    config: SupabaseConfig, user_id: str, dataset: AnalyticsDataset
+) -> Callable[[str, AnalyticsQuery, datetime], None]:
+    return lambda question, query, now: save_analytics_question(
+        config, user_id=user_id, dataset=dataset, question=question, query=query, now=now
+    )
+
+
+def answer_typed_question(
+    question: str,
+    settings: Settings,
+    config: SupabaseConfig,
+    user_id: str,
+    dataset: AnalyticsDataset,
+) -> AnalyticsAnswer:
+    return answer_analytics_question(
+        question.strip(),
+        build_analytics_planner(settings, dataset),
+        build_analytics_runner(config, dataset),
+        build_question_recorder(config, user_id, dataset),
+    )
+
+
+def answer_spoken_question_upload(  # noqa: PLR0913
     audio: UploadFile,
+    *,
     settings: Settings,
     options: TranscriptionOptions,
     config: SupabaseConfig,
+    user_id: str,
     dataset: AnalyticsDataset,
 ) -> AnalyticsAnswer:
     return answer_spoken_analytics_question(
         read_media(audio),
         build_transcriber(settings, stt=options.stt, language_code=options.language_code),
         build_analytics_planner(settings, dataset),
+        build_analytics_runner(config, dataset),
+        build_question_recorder(config, user_id, dataset),
+    )
+
+
+def list_question_history(
+    config: SupabaseConfig, user_id: str, dataset: AnalyticsDataset
+) -> QuestionHistoryResponse:
+    return QuestionHistoryResponse(
+        questions=list_analytics_questions(
+            config, user_id=user_id, dataset=dataset, limit=QUESTION_HISTORY_LIMIT
+        )
+    )
+
+
+def reopen_question(
+    config: SupabaseConfig, user_id: str, dataset: AnalyticsDataset, question_id: UUID
+) -> AnalyticsAnswer:
+    return reopen_analytics_question(
+        find_analytics_question(
+            config, user_id=user_id, dataset=dataset, question_id=str(question_id)
+        ),
         build_analytics_runner(config, dataset),
     )
 
@@ -1303,13 +1371,11 @@ def get_analytics_dashboard(
 def create_analytics_answer(
     request: AnalyticsQuestionRequest,
     settings: Annotated[Settings, Depends(get_settings)],
-    _signed_in: Annotated[SignedInUser, Depends(get_signed_in_user)],
+    signed_in: Annotated[SignedInUser, Depends(get_signed_in_user)],
     config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
 ) -> AnalyticsAnswer:
-    return answer_analytics_question(
-        request.question.strip(),
-        build_analytics_planner(settings, AnalyticsDataset.SYNTHETIC),
-        build_analytics_runner(config, AnalyticsDataset.SYNTHETIC),
+    return answer_typed_question(
+        request.question, settings, config, signed_in.user.id, AnalyticsDataset.SYNTHETIC
     )
 
 
@@ -1318,12 +1384,34 @@ def create_spoken_analytics_answer(
     audio: UploadFile,
     settings: Annotated[Settings, Depends(get_settings)],
     options: Annotated[TranscriptionOptions, Depends()],
-    _signed_in: Annotated[SignedInUser, Depends(get_signed_in_user)],
+    signed_in: Annotated[SignedInUser, Depends(get_signed_in_user)],
     config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
 ) -> AnalyticsAnswer:
     return answer_spoken_question_upload(
-        audio, settings, options, config, AnalyticsDataset.SYNTHETIC
+        audio,
+        settings=settings,
+        options=options,
+        config=config,
+        user_id=signed_in.user.id,
+        dataset=AnalyticsDataset.SYNTHETIC,
     )
+
+
+@app.get("/v1/analytics/history")
+def get_analytics_history(
+    signed_in: Annotated[SignedInUser, Depends(get_signed_in_user)],
+    config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
+) -> QuestionHistoryResponse:
+    return list_question_history(config, signed_in.user.id, AnalyticsDataset.SYNTHETIC)
+
+
+@app.get("/v1/analytics/questions/{question_id}")
+def get_analytics_answer(
+    question_id: UUID,
+    signed_in: Annotated[SignedInUser, Depends(get_signed_in_user)],
+    config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
+) -> AnalyticsAnswer:
+    return reopen_question(config, signed_in.user.id, AnalyticsDataset.SYNTHETIC, question_id)
 
 
 @app.get("/v1/tauler/dashboard")
@@ -1342,13 +1430,11 @@ def get_tauler_dashboard(
 def create_tauler_answer(
     request: AnalyticsQuestionRequest,
     settings: Annotated[Settings, Depends(get_settings)],
-    _admin: Annotated[SignedInUser, Depends(get_admin_user)],
+    admin: Annotated[SignedInUser, Depends(get_admin_user)],
     config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
 ) -> AnalyticsAnswer:
-    return answer_analytics_question(
-        request.question.strip(),
-        build_analytics_planner(settings, AnalyticsDataset.REAL),
-        build_analytics_runner(config, AnalyticsDataset.REAL),
+    return answer_typed_question(
+        request.question, settings, config, admin.user.id, AnalyticsDataset.REAL
     )
 
 
@@ -1357,10 +1443,34 @@ def create_spoken_tauler_answer(
     audio: UploadFile,
     settings: Annotated[Settings, Depends(get_settings)],
     options: Annotated[TranscriptionOptions, Depends()],
-    _admin: Annotated[SignedInUser, Depends(get_admin_user)],
+    admin: Annotated[SignedInUser, Depends(get_admin_user)],
     config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
 ) -> AnalyticsAnswer:
-    return answer_spoken_question_upload(audio, settings, options, config, AnalyticsDataset.REAL)
+    return answer_spoken_question_upload(
+        audio,
+        settings=settings,
+        options=options,
+        config=config,
+        user_id=admin.user.id,
+        dataset=AnalyticsDataset.REAL,
+    )
+
+
+@app.get("/v1/tauler/history")
+def get_tauler_history(
+    admin: Annotated[SignedInUser, Depends(get_admin_user)],
+    config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
+) -> QuestionHistoryResponse:
+    return list_question_history(config, admin.user.id, AnalyticsDataset.REAL)
+
+
+@app.get("/v1/tauler/questions/{question_id}")
+def get_tauler_answer(
+    question_id: UUID,
+    admin: Annotated[SignedInUser, Depends(get_admin_user)],
+    config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
+) -> AnalyticsAnswer:
+    return reopen_question(config, admin.user.id, AnalyticsDataset.REAL, question_id)
 
 
 def build_screen_classifier(settings: Settings) -> Callable[[bytes], ScreenClassification]:

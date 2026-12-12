@@ -117,6 +117,12 @@ const analyticsAnswerResponse = z.object({
   panel: analyticsPanelSchema,
 });
 
+const questionHistoryResponse = z.object({
+  questions: z.array(
+    z.object({ id: z.string(), question: z.string(), asked_at: z.string() }),
+  ),
+});
+
 export type FactCheck = z.infer<typeof factCheckResponse>;
 export type StoredFactCheck = z.infer<typeof storedFactCheckSchema>;
 export type NewsArticle = z.infer<typeof newsArticleSchema>;
@@ -127,6 +133,9 @@ export type AnalyticsDimension = z.infer<typeof analyticsDimensionSchema>;
 export type AnalyticsPanel = z.infer<typeof analyticsPanelSchema>;
 export type AnalyticsAnswer = z.infer<typeof analyticsAnswerResponse>;
 export type AnalyticsRoot = "/v1/analytics" | "/v1/tauler";
+export type AskedQuestion = z.infer<
+  typeof questionHistoryResponse
+>["questions"][number];
 
 function bearer(accessToken: string): { Authorization: string } {
   return { Authorization: `Bearer ${accessToken}` };
@@ -271,6 +280,35 @@ export async function fetchAnalyticsDashboard(
     throw new Error(await failureMessage(response, `GET ${root}/dashboard`));
   }
   return analyticsDashboardResponse.parse(await response.json()).panels;
+}
+
+export async function fetchQuestionHistory(
+  root: AnalyticsRoot,
+  accessToken: string,
+): Promise<AskedQuestion[]> {
+  const response = await fetch(`${root}/history`, {
+    headers: bearer(accessToken),
+  });
+  if (!response.ok) {
+    throw new Error(await failureMessage(response, `GET ${root}/history`));
+  }
+  return questionHistoryResponse.parse(await response.json()).questions;
+}
+
+export async function reopenAnalyticsQuestion(
+  root: AnalyticsRoot,
+  questionId: string,
+  accessToken: string,
+): Promise<AnalyticsAnswer> {
+  const response = await fetch(`${root}/questions/${questionId}`, {
+    headers: bearer(accessToken),
+  });
+  if (!response.ok) {
+    throw new Error(
+      await failureMessage(response, `GET ${root}/questions/${questionId}`),
+    );
+  }
+  return analyticsAnswerResponse.parse(await response.json());
 }
 
 export async function askAnalyticsQuestion(

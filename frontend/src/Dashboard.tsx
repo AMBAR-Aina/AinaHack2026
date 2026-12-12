@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronRight,
   CircleExclamationPoint,
@@ -16,6 +16,8 @@ import {
   askAnalyticsQuestion,
   askSpokenAnalyticsQuestion,
   fetchAnalyticsDashboard,
+  fetchQuestionHistory,
+  reopenAnalyticsQuestion,
 } from "./api";
 import { PageHeader } from "./PageHeader";
 import { VerdictChip } from "./Verdict";
@@ -115,15 +117,25 @@ export function Dashboard({
 }) {
   const { root, label, header, exampleQuestions } = datasets[dataset];
   const [draft, setDraft] = useState("");
-  const [answers, setAnswers] = useState<
-    { id: number; answer: AnalyticsAnswer }[]
-  >([]);
-  const [selectedAnswerId, setSelectedAnswerId] = useState(0);
+  const [selectedAnswer, setSelectedAnswer] = useState<AnalyticsAnswer | null>(
+    null,
+  );
+  const [selectedQuestionId, setSelectedQuestionId] = useState("");
   const [questionTab, setQuestionTab] = useState<"ask" | "history">("ask");
-  const nextAnswerId = useRef(0);
+  const queryClient = useQueryClient();
   const dashboardQuery = useQuery({
     queryKey: ["analytics-dashboard", root],
     queryFn: () => fetchAnalyticsDashboard(root, accessToken),
+  });
+  const historyQuery = useQuery({
+    queryKey: ["analytics-history", root],
+    queryFn: () => fetchQuestionHistory(root, accessToken),
+  });
+  const history = historyQuery.data ?? [];
+  const reopen = useMutation({
+    mutationFn: (questionId: string) =>
+      reopenAnalyticsQuestion(root, questionId, accessToken),
+    onSuccess: setSelectedAnswer,
   });
   const question = useMutation({
     mutationFn: (input: Question) =>
@@ -131,15 +143,15 @@ export function Dashboard({
         ? askAnalyticsQuestion(root, input.text, accessToken)
         : askSpokenAnalyticsQuestion(root, input.media, accessToken),
     onSuccess: (answer) => {
-      nextAnswerId.current += 1;
-      const id = nextAnswerId.current;
-      setAnswers((previous) => [{ id, answer }, ...previous]);
-      setSelectedAnswerId(id);
+      setSelectedAnswer(answer);
+      setSelectedQuestionId("");
+      void queryClient.invalidateQueries({
+        queryKey: ["analytics-history", root],
+      });
     },
   });
   const recording = useQuestionRecorder((media) => question.mutate({ media }));
   const isBusy = question.isPending || recording.status === "recording";
-  const selectedAnswer = answers.find(({ id }) => id === selectedAnswerId);
   const panels = dashboardQuery.data ?? [];
   const numberPanels = panels.filter((panel) => panel.chart === "number");
   const chartPanels = panels.filter((panel) => panel.chart !== "number");
@@ -167,32 +179,36 @@ export function Dashboard({
           </button>
           <button
             aria-pressed={questionTab === "history"}
-            disabled={answers.length === 0}
+            disabled={history.length === 0}
             onClick={() => setQuestionTab("history")}
             type="button"
           >
             <History aria-hidden="true" className="size-4" />
             Historial
-            {answers.length > 0 && (
-              <span className="tabular-nums">{answers.length}</span>
+            {history.length > 0 && (
+              <span className="tabular-nums">{history.length}</span>
             )}
           </button>
         </fieldset>
         {questionTab === "history" ? (
           <ul className="card-large space-y-2 p-5 sm:p-6">
-            {answers.map(({ id, answer }) => (
+            {history.map(({ id, question: asked }) => (
               <li key={id}>
                 <button
-                  aria-current={id === selectedAnswerId ? "true" : undefined}
+                  aria-current={id === selectedQuestionId ? "true" : undefined}
                   className="source-row text-[14px] aria-[current=true]:border-ampolla-2 aria-[current=true]:font-bold"
-                  onClick={() => setSelectedAnswerId(id)}
+                  disabled={reopen.isPending}
+                  onClick={() => {
+                    setSelectedQuestionId(id);
+                    reopen.mutate(id);
+                  }}
                   type="button"
                 >
                   <History
                     aria-hidden="true"
                     className="size-[18px] shrink-0 text-ampolla"
                   />
-                  <span className="min-w-0 flex-1">{answer.question}</span>
+                  <span className="min-w-0 flex-1">{asked}</span>
                   <ChevronRight
                     aria-hidden="true"
                     className="size-4 shrink-0 text-grey"
@@ -318,24 +334,31 @@ export function Dashboard({
             </div>
           </div>
         )}
-        {question.error && (
-          <p className="card flex items-center gap-3 p-4 text-sm" role="alert">
-            <CircleExclamationPoint
-              aria-hidden="true"
-              className="size-5 shrink-0 text-fusta-dark"
-            />
-            {question.error.message}
-          </p>
+        {[question.error, reopen.error, historyQuery.error].map(
+          (error) =>
+            error && (
+              <p
+                className="card flex items-center gap-3 p-4 text-sm"
+                key={error.message}
+                role="alert"
+              >
+                <CircleExclamationPoint
+                  aria-hidden="true"
+                  className="size-5 shrink-0 text-fusta-dark"
+                />
+                {error.message}
+              </p>
+            ),
         )}
       </div>
 
-      {selectedAnswer !== undefined && (
+      {selectedAnswer !== null && (
         <div className="space-y-3">
           <p className="text-[14px]">
             <span className="font-bold">Pregunta:</span>{" "}
-            {selectedAnswer.answer.question}
+            {selectedAnswer.question}
           </p>
-          <AnalyticsChart panel={selectedAnswer.answer.panel} />
+          <AnalyticsChart panel={selectedAnswer.panel} />
         </div>
       )}
 
