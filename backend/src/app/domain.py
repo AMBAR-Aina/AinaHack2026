@@ -379,10 +379,16 @@ class LivePlatform(StrEnum):
     WEB = "web"
 
 
+class LiveMode(StrEnum):
+    TAP = "tap"
+    AUTO = "auto"
+
+
 @dataclass(frozen=True)
 class LiveHello:
     platform: LivePlatform
     access_token: str | None
+    mode: LiveMode
     include_triage: bool = True
 
 

@@ -5,7 +5,7 @@ The only way iOS and Android talk to the server while someone scrolls. Phones ar
 ## Connection
 
 - One WebSocket per capture session: `wss://<host>/v1/live` (`ws://` on the local network).
-- The phone sends `hello` first, then `check` on each tap, and streams only while the state is not `hidden`.
+- The phone sends `hello` first, then `check` on each tap. In `tap` mode it streams only while the state is not `hidden`; in `auto` mode it streams the whole session.
 - On close, the phone hides the verdict and reconnects after 1 s, then 2 s, 4 s, up to 10 s. The server treats each connection as a new session.
 - Invalid messages: the server closes with code 1008 and a reason. It never guesses.
 
@@ -17,7 +17,7 @@ Text, once:
 {"type": "hello", "protocol": 1, "platform": "ios"}
 ```
 
-`platform` is `"ios"`, `"android"` or `"web"`. Optional `"access_token"`: the signed-in user's access token (from `POST /v1/auth/sign-in`, `/v1/auth/refresh` or `/v1/auth/google/session`). With it, the server saves the session's fact checks under that user; an invalid token closes the socket with 1008. Without it, the session is anonymous. Optional `"include_triage"` (boolean, default `true`): set `"include_triage": false` to skip claim topic and danger triage and omit those fields from verdicts.
+`platform` is `"ios"`, `"android"` or `"web"`. Optional `"access_token"`: the signed-in user's access token (from `POST /v1/auth/sign-in`, `/v1/auth/refresh` or `/v1/auth/google/session`). With it, the server saves the session's fact checks under that user; an invalid token closes the socket with 1008. Without it, the session is anonymous. Optional `"include_triage"` (boolean, default `true`): set `"include_triage": false` to skip claim topic and danger triage and omit those fields from verdicts. Optional `"mode"`, `"tap"` (default) or `"auto"`. In `auto` the server also starts a check by itself: while `hidden`, once it has heard 5 s of speech since the screen last jumped to a new reel. It checks each reel once. A changed mode takes a new connection.
 
 Text, when the person taps the pill:
 
@@ -27,14 +27,14 @@ Text, when the person taps the pill:
 
 The server accepts it only while the state is `hidden` and ignores it otherwise. Any other text closes the socket with 1008.
 
-Binary, only while the last `display` state is not `hidden`: `[kind: 1 byte][captured_at_ms: 8 bytes, unsigned big-endian, since capture start][payload]`
+Binary, in `tap` mode only while the last `display` state is not `hidden`, in `auto` mode always: `[kind: 1 byte][captured_at_ms: 8 bytes, unsigned big-endian, since capture start][payload]`
 
 | kind | Payload | Rate |
 | --- | --- | --- |
 | `0x01` audio | Played-back app audio, 16 kHz mono signed 16-bit little-endian PCM, no header | about 200 ms per message |
 | `0x02` screenshot | Full-screen JPEG, 400 px wide, quality 0.6 | 1 per second; drop extra frames |
 
-The phone sends nothing while `hidden`: no audio, no screenshots. It never sends microphone audio. The server ignores frames that arrive while `hidden`.
+In `tap` mode the phone sends nothing while `hidden`: no audio, no screenshots, and the server ignores frames that arrive then. The phone never sends microphone audio.
 
 ## Server → phone
 

@@ -45,6 +45,18 @@ final class FactCheckMode: ObservableObject {
     @Published private(set) var phase = Phase.idle
     @Published private(set) var message = ""
     @Published private(set) var display = DisplayState.hidden
+    @Published var liveMode =
+        LiveMode(
+            rawValue: UserDefaults.standard.string(forKey: FactCheckMode.liveModeKey) ?? ""
+        ) ?? .tap
+    {
+        didSet {
+            UserDefaults.standard.set(liveMode.rawValue, forKey: Self.liveModeKey)
+            connection?.switchMode(to: liveMode)
+        }
+    }
+
+    private static let liveModeKey = "liveMode"
 
     private let session = CaptureSession()
     private let presenter = LiveActivityPresenter()
@@ -138,7 +150,7 @@ final class FactCheckMode: ObservableObject {
     private func startCapture(with filter: SCContentFilter) async {
         if case .selecting(let accessToken) = phase {
             do {
-                let connection = try LiveConnection(accessToken: accessToken)
+                let connection = try LiveConnection(mode: liveMode, accessToken: accessToken)
                 connection.onDisplayState = { [weak self] state in
                     Task { @MainActor in await self?.show(state) }
                 }

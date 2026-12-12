@@ -37,6 +37,7 @@ from app.domain import (
     LiveBinaryFrame,
     LiveDisplay,
     LiveFrameKind,
+    LiveMode,
     LivePlatform,
     LiveScreenKind,
     ScreenClassification,
@@ -65,6 +66,7 @@ from app.openai_fact_checker import (
     OpenAIResponse,
     parse_fact_check,
 )
+from app.screen_classifier import has_screen_changed, screen_fingerprint
 from PIL import Image
 from pydantic import SecretStr
 
@@ -104,12 +106,14 @@ def make_live_session(
     screen_kind: LiveScreenKind,
     fact_check: FactCheck,
     displays: list[LiveDisplay],
+    mode: LiveMode = LiveMode.TAP,
 ) -> LiveSession:
     async def record(display: LiveDisplay, _meta: LiveDisplayMeta) -> None:
         displays.append(display)
 
     return LiveSession(
         platform=LivePlatform.ANDROID,
+        mode=mode,
         services=LiveSessionServices(
             classify_screen=lambda _jpeg: ScreenClassification(
                 screen_kind=screen_kind,
@@ -120,6 +124,8 @@ def make_live_session(
             transcribe_audio=lambda _audio: "La lleixiu cura la grip.",
             check_text=lambda _text, _kind: fact_check,
             send_display=record,
+            fingerprint_screen=screen_fingerprint,
+            has_screen_changed=has_screen_changed,
         ),
         timings=LiveTimings(speech_seconds=0.2, verdict_seconds=0.05, check_cap_seconds=0.3),
     )
@@ -174,6 +180,27 @@ class TestTapToCheck(unittest.IsolatedAsyncioTestCase):
         await session.close()
 
         self.assertEqual(displays, [ListeningDisplay(), NO_CLAIM_DISPLAY, HiddenDisplay()])
+
+    async def test_auto_mode_checks_each_new_reel_once(self) -> None:
+        displays: list[LiveDisplay] = []
+        session = make_live_session(
+            LiveScreenKind.REEL,
+            FactCheck(claims=(make_claim("La lleixiu cura la grip."),)),
+            displays,
+            LiveMode.AUTO,
+        )
+        for reel in ("left", "left", "right"):
+            await session.handle_frame(
+                live_frame(LiveFrameKind.SCREENSHOT, make_jpeg(dark_half=reel))
+            )
+            await session.handle_frame(live_frame(LiveFrameKind.AUDIO, make_pcm_speech(6400)))
+            await asyncio.gather(*filter(None, [session.check_task]))
+        await session.close()
+
+        self.assertEqual(
+            [display.state for display in displays],
+            ["listening", "verdict", "hidden", "listening", "verdict", "hidden"],
+        )
 
 
 class TestTargetLabelAttribution(unittest.TestCase):

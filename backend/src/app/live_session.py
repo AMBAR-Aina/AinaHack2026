@@ -25,6 +25,7 @@ from .domain import (
     LiveDisplay,
     LiveFrameKind,
     LiveHello,
+    LiveMode,
     LivePlatform,
     LiveProtocolError,
     LiveScreenKind,
@@ -143,6 +144,7 @@ class HelloMessage(BaseModel, extra="forbid"):
     platform: LivePlatform
     access_token: Annotated[str, Field(min_length=1)] | None = None
     include_triage: bool = True
+    mode: LiveMode = LiveMode.TAP
 
 
 def parse_hello(raw_text: str) -> LiveHello:
@@ -154,6 +156,7 @@ def parse_hello(raw_text: str) -> LiveHello:
         platform=hello.platform,
         access_token=hello.access_token,
         include_triage=hello.include_triage,
+        mode=hello.mode,
     )
 
 
@@ -395,6 +398,8 @@ class LiveSessionServices:
     transcribe_audio: Callable[[AudioRecording], str]
     check_text: Callable[[str, SourceKind], FactCheck]
     send_display: Callable[[LiveDisplay, LiveDisplayMeta], Awaitable[None]]
+    fingerprint_screen: Callable[[bytes], int]
+    has_screen_changed: Callable[[int, int], bool]
 
 
 def meta_from_classification(classification: ScreenClassification) -> LiveDisplayMeta:
@@ -410,6 +415,7 @@ def meta_from_classification(classification: ScreenClassification) -> LiveDispla
 class LiveSession:
     platform: LivePlatform
     services: LiveSessionServices
+    mode: LiveMode
     timings: LiveTimings = LiveTimings()
     display: LiveDisplay = field(default_factory=HiddenDisplay)
     meta: LiveDisplayMeta = DEFAULT_LIVE_DISPLAY_META
@@ -418,6 +424,8 @@ class LiveSession:
     screenshot_ready: asyncio.Event = field(default_factory=asyncio.Event)
     speech_ready: asyncio.Event = field(default_factory=asyncio.Event)
     check_task: asyncio.Task[None] | None = None
+    last_fingerprint: int | None = None
+    next_reel_screenshot: bytes = b""
 
     async def show(self, display: LiveDisplay) -> None:
         self.display = display
@@ -428,24 +436,61 @@ class LiveSession:
 
     async def handle_check(self) -> None:
         if isinstance(self.display, HiddenDisplay):
-            self.meta = DEFAULT_LIVE_DISPLAY_META
+            self.next_reel_screenshot = b""
             self.screenshot = b""
             self.speech_pcm.clear()
             self.screenshot_ready.clear()
             self.speech_ready.clear()
-            await self.show(ListeningDisplay())
-            self.check_task = asyncio.create_task(self.run_check())
+            await self.start_check()
+
+    async def start_check(self) -> None:
+        self.meta = DEFAULT_LIVE_DISPLAY_META
+        await self.show(ListeningDisplay())
+        self.check_task = asyncio.create_task(self.run_check())
 
     async def handle_frame(self, frame: LiveBinaryFrame) -> None:
+        if self.mode == LiveMode.AUTO and frame.kind == LiveFrameKind.SCREENSHOT:
+            self.track_reel(frame.payload)
         if isinstance(self.display, ListeningDisplay):
             if frame.kind == LiveFrameKind.SCREENSHOT:
                 if not self.screenshot:
                     self.screenshot = frame.payload
                     self.screenshot_ready.set()
             elif is_audible_pcm(frame.payload):
-                self.speech_pcm.extend(frame.payload)
-                if len(self.speech_pcm) >= self.timings.speech_seconds * PCM_BYTES_PER_SECOND:
-                    self.speech_ready.set()
+                self.gather_speech(frame.payload)
+        elif (
+            isinstance(self.display, HiddenDisplay)
+            and self.next_reel_screenshot
+            and frame.kind == LiveFrameKind.AUDIO
+            and is_audible_pcm(frame.payload)
+        ):
+            self.gather_speech(frame.payload)
+            if self.speech_ready.is_set():
+                await self.start_auto_check()
+
+    def gather_speech(self, pcm_chunk: bytes) -> None:
+        self.speech_pcm.extend(pcm_chunk)
+        if len(self.speech_pcm) >= self.timings.speech_seconds * PCM_BYTES_PER_SECOND:
+            self.speech_ready.set()
+
+    def track_reel(self, jpeg_bytes: bytes) -> None:
+        fingerprint = self.services.fingerprint_screen(jpeg_bytes)
+        if self.last_fingerprint is None or self.services.has_screen_changed(
+            self.last_fingerprint, fingerprint
+        ):
+            self.next_reel_screenshot = jpeg_bytes
+            if isinstance(self.display, HiddenDisplay):
+                self.speech_pcm.clear()
+                self.speech_ready.clear()
+        elif self.next_reel_screenshot:
+            self.next_reel_screenshot = jpeg_bytes
+        self.last_fingerprint = fingerprint
+
+    async def start_auto_check(self) -> None:
+        self.screenshot = self.next_reel_screenshot
+        self.next_reel_screenshot = b""
+        self.screenshot_ready.set()
+        await self.start_check()
 
     async def run_check(self) -> None:
         try:
@@ -462,6 +507,8 @@ class LiveSession:
         await asyncio.sleep(self.timings.verdict_seconds)
         self.speech_pcm.clear()
         self.screenshot = b""
+        self.screenshot_ready.clear()
+        self.speech_ready.clear()
         await self.show(HiddenDisplay())
 
     async def find_verdict(self) -> VerdictDisplay:

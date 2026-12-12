@@ -334,6 +334,7 @@ export function LiveWidget({ accessToken }: { accessToken: string }) {
             type: "hello",
             protocol: 1,
             platform: "web",
+            mode: "auto",
             access_token: accessToken,
           }),
         );

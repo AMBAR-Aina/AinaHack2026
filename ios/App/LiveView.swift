@@ -62,6 +62,18 @@ struct LiveView: View {
         }
         .padding(.horizontal, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topTrailing) {
+            Toggle(isOn: Binding(get: { mode.liveMode == .auto }, set: { mode.liveMode = $0 ? .auto : .tap })) {
+                Image(systemName: mode.liveMode == .auto ? "bolt.badge.automatic.fill" : "bolt.badge.automatic")
+                    .font(.title3)
+            }
+            .toggleStyle(.button)
+            .tint(Brand.ampolla)
+            .foregroundStyle(mode.liveMode == .auto ? Brand.ampolla : Brand.grey)
+            .padding(20)
+            .accessibilityLabel("Comprovació automàtica")
+            .accessibilityIdentifier("live_auto")
+        }
         .background(Brand.paper.ignoresSafeArea())
     }
 }

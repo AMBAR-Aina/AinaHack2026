@@ -60,6 +60,7 @@ class LiveCaptureService : Service() {
         )
         connection =
             LiveConnection(
+                initialMode = LiveMode.load(this),
                 accessToken = { SessionStore.freshAccessToken(this) },
                 onDisplay = { display ->
                     val state = DisplayBridge.state
@@ -70,6 +71,7 @@ class LiveCaptureService : Service() {
                 },
             )
         DisplayBridge.requestCheck = connection::requestCheck
+        DisplayBridge.changeMode = connection::changeMode
         connection.connect()
         val captureConfiguration =
             AudioPlaybackCaptureConfiguration
@@ -102,6 +104,7 @@ class LiveCaptureService : Service() {
 
     override fun onDestroy() {
         DisplayBridge.requestCheck = {}
+        DisplayBridge.changeMode = {}
         screenshotSampler.stop()
         audioStreamer.finish()
         connection.close()
