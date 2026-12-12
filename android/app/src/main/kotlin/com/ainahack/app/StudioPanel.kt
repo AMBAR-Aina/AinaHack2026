@@ -94,14 +94,15 @@ class StudioPanel(
     }
 
     fun startRecording() {
-        clearAll()
+        message.showMessage("")
         wave.clear()
-        heardPhraseCount = 0
+        val firstIndex = nextPhraseIndex()
+        heardPhraseCount = firstIndex
         val recorder =
             DraftRecorder(
                 onLevel = { rms -> activity.runOnUiThread { wave.addLevel(rms) } },
-                onPartialPhrase = { index, wav -> activity.runOnUiThread { addPartialPhrase(index, wav) } },
-                onPhrase = { index, wav -> activity.runOnUiThread { addPhrase(index, wav) } },
+                onPartialPhrase = { index, wav -> activity.runOnUiThread { addPartialPhrase(firstIndex + index, wav) } },
+                onPhrase = { index, wav -> activity.runOnUiThread { addPhrase(firstIndex + index, wav) } },
                 onFinished = { activity.runOnUiThread(::recordingFinished) },
             )
         recorder.start()
@@ -134,12 +135,13 @@ class StudioPanel(
     private fun checkDraft() {
         hideKeyboard()
         val text = draft.text.toString().trim()
-        clearResults()
-        showPhrase(0, Phrase(text, PhraseState.Checking))
+        val index = nextPhraseIndex()
+        message.showMessage("")
+        showPhrase(index, Phrase(text, PhraseState.Checking))
         draft.setText("")
         phase = StudioPhase.Checking(pendingChecks = 1)
         render()
-        requests.execute { checkText(0, text) }
+        requests.execute { checkText(index, text) }
     }
 
     private fun addPartialPhrase(
@@ -215,6 +217,8 @@ class StudioPanel(
         finishCheck()
         showSessionState()
     }
+
+    private fun nextPhraseIndex(): Int = if (phrases.isEmpty()) 0 else phrases.lastKey() + 1
 
     private fun showPhrase(
         index: Int,
