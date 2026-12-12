@@ -14,7 +14,7 @@ struct LiveIndicator: View {
                 .accessibilityLabel("En repòs")
         case .listening(let since):
             ProgressView(
-                timerInterval: since...since.addingTimeInterval(Self.expectedCheckSeconds),
+                timerInterval: since...since.addingTimeInterval(DisplayState.listeningLoopSeconds),
                 countsDown: false,
                 label: { EmptyView() },
                 currentValueLabel: { EmptyView() }
@@ -27,8 +27,6 @@ struct LiveIndicator: View {
             VerdictBadge(verdict: verdict, color: verdict.videoColor, size: 20)
         }
     }
-
-    private static let expectedCheckSeconds: TimeInterval = 12
 }
 
 struct VerdictBadge: View {

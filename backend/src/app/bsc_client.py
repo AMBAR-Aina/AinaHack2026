@@ -157,8 +157,8 @@ class BscConfig:
 
 @dataclass(frozen=True)
 class BscModels:
-    extractor: str = "glm5.3-flash"
-    reason: str = "glm5.3-flash"
+    extractor: str = "deepseek-v4-flash"
+    reason: str = "deepseek-v4-flash"
 
 
 DEFAULT_BSC_MODELS = BscModels()

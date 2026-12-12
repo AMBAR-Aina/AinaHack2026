@@ -9,8 +9,8 @@ from .domain import Claim, EvidenceLink, FactCheck, FactCheckError, Verdict
 
 type ResponseLanguage = Literal["match", "ca"]
 
-STANDARD_MODEL = "gpt-5.4-mini"
-FAST_MODEL = "gpt-4.1-mini"
+STANDARD_MODEL = "gpt-6.2-sol"
+FAST_MODEL = "gpt-6-luna"
 KEEPALIVE_EXPIRY_SECONDS = 60.0
 HTTP_CLIENT = httpx.Client(
     timeout=httpx.Timeout(60.0, connect=5.0),
@@ -184,6 +184,7 @@ def build_request_body(
         else [{"type": "web_search"}],
         "tool_choice": {"type": "web_search"},
         "include": ["web_search_call.action.sources"],
+        "reasoning": {"effort": "low"},
         "store": False,
         "max_output_tokens": 1024 if fast else 4096,
         "text": {
@@ -195,8 +196,6 @@ def build_request_body(
             },
         },
     }
-    if not fast:
-        body["reasoning"] = {"effort": "low"}
     return body
 
 

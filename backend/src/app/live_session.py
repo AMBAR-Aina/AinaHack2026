@@ -44,11 +44,8 @@ from .screen_classifier import has_frame_changed
 LOGGER = logging.getLogger(__name__)
 TOKEN_PATTERN = re.compile(r"[a-z0-9]{3,}")
 SAME_CONTENT_OVERLAP_THRESHOLD = 0.40
-CACHE_TEXT_OVERLAP_THRESHOLD = 0.45
 MIN_FUZZY_SHARED_TOKENS = 2
 SIGNIFICANT_TEXT_GROWTH_CHARS = 20
-EXACT_CACHE_MATCH_SCORE = 2.0
-IDENTITY_CACHE_MATCH_BASE_SCORE = 1.0
 MAX_CONSECUTIVE_CLASSIFIER_ERRORS = 3
 PLATFORM_TOKENS = frozenset(
     {
@@ -267,57 +264,14 @@ class CachedVerdictRecord:
     visible_text: str = ""
 
 
-def cached_verdict_match_score(
-    reel_identity: str,
-    visible_text: str,
-    candidate: CachedVerdictRecord,
-) -> float:
-    if reel_identity and candidate.reel_identity == reel_identity:
-        return EXACT_CACHE_MATCH_SCORE
-    best_score = 0.0
-    query_id_tokens = identity_tokens(reel_identity)
-    candidate_id_tokens = identity_tokens(candidate.reel_identity)
-    shared_id_count = len(query_id_tokens & candidate_id_tokens)
-    id_overlap = token_set_overlap(query_id_tokens, candidate_id_tokens)
-    is_identity_match = (
-        shared_id_count >= MIN_FUZZY_SHARED_TOKENS and id_overlap >= SAME_CONTENT_OVERLAP_THRESHOLD
-    ) or (shared_id_count == 1 and len(query_id_tokens) == 1 and len(candidate_id_tokens) == 1)
-    if is_identity_match:
-        best_score = IDENTITY_CACHE_MATCH_BASE_SCORE + id_overlap
-    query_text_tokens = normalized_tokens(visible_text)
-    for reference_text in (candidate.display.claim, candidate.visible_text):
-        reference_tokens = normalized_tokens(reference_text)
-        shared_text_count = len(query_text_tokens & reference_tokens)
-        text_overlap = token_set_overlap(query_text_tokens, reference_tokens)
-        if (
-            shared_text_count >= MIN_FUZZY_SHARED_TOKENS
-            and text_overlap >= CACHE_TEXT_OVERLAP_THRESHOLD
-        ):
-            best_score = max(best_score, text_overlap)
-    claim_tokens = normalized_tokens(candidate.display.claim)
-    shared_id_claim = len(query_id_tokens & claim_tokens)
-    id_claim_overlap = token_set_overlap(query_id_tokens, claim_tokens)
-    if (
-        shared_id_claim >= MIN_FUZZY_SHARED_TOKENS
-        and id_claim_overlap >= CACHE_TEXT_OVERLAP_THRESHOLD
-    ):
-        best_score = max(best_score, id_claim_overlap)
-    return best_score
-
-
 def find_best_cached_verdict(
     reel_identity: str,
-    visible_text: str,
     candidates: Iterable[CachedVerdictRecord],
 ) -> CachedVerdictRecord | None:
-    best_record: CachedVerdictRecord | None = None
-    best_score = 0.0
-    for candidate in candidates:
-        score = cached_verdict_match_score(reel_identity, visible_text, candidate)
-        if score > best_score:
-            best_score = score
-            best_record = candidate
-    return best_record
+    return next(
+        (candidate for candidate in candidates if candidate.reel_identity == reel_identity),
+        None,
+    )
 
 
 @dataclass(frozen=True)
@@ -384,7 +338,7 @@ class LiveSessionServices:
     transcribe_audio: Callable[[AudioRecording], str]
     triage_claim: Callable[[str], TextTriage]
     check_text: Callable[[str], FactCheck]
-    lookup_memory_verdict: Callable[[str, str], VerdictDisplay | None]
+    lookup_memory_verdict: Callable[[str], VerdictDisplay | None]
     load_cached_verdict: Callable[[str, str], VerdictDisplay | None]
     store_cached_verdict: Callable[[str, str, VerdictDisplay], None]
     persist_fact_check: Callable[[str, FactCheck, SourceKind], None]
@@ -546,7 +500,7 @@ class LiveSession:
         reel_id: str,
         visible_text: str,
     ) -> VerdictDisplay | None:
-        matched = find_best_cached_verdict(reel_id, visible_text, self.verdict_cache.values())
+        matched = find_best_cached_verdict(reel_id, self.verdict_cache.values())
         if matched is not None:
             self.verdict_cache[reel_id] = CachedVerdictRecord(
                 reel_identity=reel_id,
@@ -554,7 +508,7 @@ class LiveSession:
                 visible_text=visible_text or matched.visible_text,
             )
             return matched.display
-        memory_verdict = self.services.lookup_memory_verdict(reel_id, visible_text)
+        memory_verdict = self.services.lookup_memory_verdict(reel_id)
         if memory_verdict is not None:
             self.verdict_cache[reel_id] = CachedVerdictRecord(
                 reel_identity=reel_id,
@@ -798,7 +752,8 @@ class LiveSession:
         source_kind = SourceKind.AUDIO if stripped_transcript else SourceKind.TEXT
         parts = [part.strip() for part in (visible_text, stripped_transcript) if part.strip()]
         combined_text = "\n".join(parts)
-        if combined_text and reel_id not in self.verdict_cache:
+        is_heard = bool(stripped_transcript) or self.platform == LivePlatform.WEB
+        if is_heard and combined_text and reel_id not in self.verdict_cache:
             gate_started = time.perf_counter()
             triage = await asyncio.to_thread(
                 self.services.triage_claim,
@@ -844,7 +799,11 @@ class LiveSession:
                                 source_kind,
                             )
                         )
+                elif self.current_reel_id == reel_id:
+                    await self.emit_display(HiddenDisplay())
             else:
+                if not triage.is_verifiable and self.current_reel_id == reel_id:
+                    await self.emit_display(HiddenDisplay())
                 total_ms = (time.perf_counter() - started_at) * MILLISECONDS_PER_SECOND
                 LOGGER.info(
                     "live_gate_skip platform=%s reel=%s source=%s stt_ms=%.1f gate_ms=%.1f total_ms=%.1f",

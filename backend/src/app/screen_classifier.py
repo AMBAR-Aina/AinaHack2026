@@ -5,10 +5,10 @@ from pydantic import BaseModel, Field, ValidationError
 
 from .domain import FactCheckError, LiveScreenKind, ScreenClassification
 
-CLASSIFIER_MODEL = "gpt-5.4-mini"
-GEMINI_CLASSIFIER_MODEL = "gemini-2.5-flash"
+CLASSIFIER_MODEL = "gpt-6-luna"
+GEMINI_CLASSIFIER_MODEL = "gemini-3.5-flash"
 CLASSIFIER_MAX_OUTPUT_TOKENS = 400
-CLASSIFIER_TIMEOUT = httpx.Timeout(8.0, connect=3.0)
+CLASSIFIER_TIMEOUT = httpx.Timeout(10.0, connect=3.0)
 KEEPALIVE_EXPIRY_SECONDS = 60.0
 HTTP_CLIENT = httpx.Client(
     timeout=CLASSIFIER_TIMEOUT,
@@ -192,6 +192,7 @@ def classify_screen_with_openai(jpeg_bytes: bytes, *, api_key: str) -> ScreenCla
                     }
                 ],
                 "max_completion_tokens": CLASSIFIER_MAX_OUTPUT_TOKENS,
+                "reasoning_effort": "none",
                 "response_format": {
                     "type": "json_schema",
                     "json_schema": {
