@@ -6,8 +6,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.drawable.AnimationDrawable
-import android.os.Handler
-import android.os.Looper
 import android.transition.TransitionManager
 import android.util.Log
 import android.view.HapticFeedbackConstants
@@ -44,6 +42,7 @@ class StudioPanel(
     private val wave = root.findViewById<DotWaveform>(R.id.studio_wave)
     private val hearing = root.findViewById<TextView>(R.id.studio_hearing)
     private val record = root.findViewById<ImageButton>(R.id.studio_record)
+    private val check = root.findViewById<View>(R.id.studio_check)
     private val clear = root.findViewById<View>(R.id.studio_clear)
     private val checking = root.findViewById<ImageView>(R.id.studio_checking)
     private val pulse = checking.drawable as AnimationDrawable
@@ -51,8 +50,6 @@ class StudioPanel(
     private val tally = root.findViewById<View>(R.id.studio_tally)
     private val claimCards = root.findViewById<LinearLayout>(R.id.studio_claims)
     private val preferences = activity.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-    private val handler = Handler(Looper.getMainLooper())
-    private val checkFinishedSentences = Runnable { checkSentences(includeUnfinished = false) }
     private val requests =
         ThreadPoolExecutor(
             PARALLEL_REQUESTS,
@@ -79,10 +76,14 @@ class StudioPanel(
             cursorSentence = sentence
             showCursorClaims()
         }
-        script.setOnFocusChangeListener { _, hasFocus -> if (!hasFocus) checkSentences(includeUnfinished = true) }
         record.setOnClickListener { recordTapped() }
+        check.setOnClickListener {
+            hideKeyboard()
+            check.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+            checkSentences()
+        }
         clear.setOnClickListener { confirmClear() }
-        checkSentences(includeUnfinished = true)
+        render()
     }
 
     fun startRecording() {
@@ -126,15 +127,15 @@ class StudioPanel(
 
     private fun scriptChanged() {
         preferences.edit().putString(SCRIPT_KEY, script.text.toString()).apply()
-        handler.removeCallbacks(checkFinishedSentences)
-        handler.postDelayed(checkFinishedSentences, TYPING_PAUSE_MILLISECONDS)
         render()
     }
 
-    private fun checkSentences(includeUnfinished: Boolean) {
-        handler.removeCallbacks(checkFinishedSentences)
-        val unchecked = script.sentences().filter { (it.isComplete || includeUnfinished) && it.text !in checks }
-        for (sentence in unchecked.map { it.text }.distinct()) {
+    private fun checkSentences() {
+        for (sentence in script
+            .sentences()
+            .map { it.text }
+            .filter { it !in checks }
+            .distinct()) {
             checks[sentence] = SentenceCheck.Checking
             requests.execute { checkSentence(sentence) }
         }
@@ -189,7 +190,7 @@ class StudioPanel(
             if (text.isNotEmpty()) script.append(text)
         }
         if (nextPhraseToWrite >= heardPhraseCount) hearing.text = ""
-        checkSentences(includeUnfinished = true)
+        checkSentences()
     }
 
     private fun transcribe(
@@ -276,9 +277,13 @@ class StudioPanel(
         hearing.visibility = visibleIf(isRecording && hearing.text.isNotEmpty())
         record.isEnabled = isRecording || pendingTranscriptions == 0
         record.setImageResource(if (isRecording) R.drawable.ic_stop else R.drawable.ic_mic)
-        record.backgroundTintList = ColorStateList.valueOf(activity.getColor(if (isRecording) R.color.verdict_red else R.color.ampolla))
+        record.imageTintList = ColorStateList.valueOf(activity.getColor(if (isRecording) R.color.white else R.color.ampolla))
+        record.setBackgroundResource(if (isRecording) R.drawable.oval else R.drawable.oval_outline)
+        record.backgroundTintList = if (isRecording) ColorStateList.valueOf(activity.getColor(R.color.verdict_red)) else null
         record.contentDescription = activity.getString(if (isRecording) R.string.studio_stop else R.string.studio_record)
         clear.visibility = visibleIf(!isRecording && sentences.isNotEmpty())
+        check.visibility = visibleIf(!isRecording)
+        check.showEnabled(sentences.any { it.text !in checks }, isBusy = false)
         checking.visibility = visibleIf(isChecking)
         if (isChecking) pulse.start() else pulse.stop()
         val verdicts = shownChecks.filterIsInstance<SentenceCheck.Checked>().flatMap { check -> check.claims.map { it.verdict } }
@@ -291,7 +296,6 @@ class StudioPanel(
         const val SCRIPT_KEY = "script"
         const val PARALLEL_REQUESTS = 4
         const val IDLE_THREAD_SECONDS = 30L
-        const val TYPING_PAUSE_MILLISECONDS = 1_500L
         const val RISE_MILLISECONDS = 420L
         const val PRESSED_SCALE = 0.8f
         const val TALLY_NUMBER_SP = 20f

@@ -18,7 +18,6 @@ data class Sentence(
     val text: String,
     val start: Int,
     val end: Int,
-    val isComplete: Boolean,
 )
 
 // The creator's script: checked sentences with a claim are highlighted in their worst verdict colour,
@@ -44,9 +43,7 @@ class ScriptEditor(
                     null
                 } else {
                     val start = match.range.first + leading
-                    val end = start + body.length
-                    val isComplete = body.last() in TERMINATORS || (end < text.length && text[end] == '\n')
-                    Sentence(body, start, end, isComplete)
+                    Sentence(body, start, start + body.length)
                 }
             }.toList()
 
@@ -84,7 +81,6 @@ class ScriptEditor(
 
     private companion object {
         val SENTENCE = Regex("[^.!?…\\n]+[.!?…]*")
-        const val TERMINATORS = ".!?…"
         const val RGB_MASK = 0x00FFFFFF
         const val HIGHLIGHT_ALPHA = 0x40 shl 24
         const val CHECKING_ALPHA = 0x26 shl 24

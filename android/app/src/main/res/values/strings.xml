@@ -16,6 +16,7 @@
     <string name="studio_hint">Escriu o dicta el teu guió…</string>
     <string name="studio_record">Grava</string>
     <string name="studio_stop">Atura</string>
+    <string name="studio_check">Verifica</string>
     <string name="studio_clear">Esborra</string>
     <string name="studio_clear_title">Esborrar el guió?</string>
     <string name="studio_clear_cancel">Cancel·la</string>
