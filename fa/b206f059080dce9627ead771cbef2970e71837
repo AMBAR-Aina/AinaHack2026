@@ -1,0 +1,34 @@
+backend/src/app/api.py
+  s_8c8b9b887c6461::t_a0727f8393a6b5 37,89-90,316,359-363,368,402-404,1296-1309
+backend/src/app/domain.py
+  s_8c8b9b887c6461::t_a0727f8393a6b5 161,655-663
+  s_8c8b9b887c6461::t_ed1f0ec1bc3bf5 664-665
+backend/src/app/fact_engine.toml
+  s_8c8b9b887c6461::t_a0727f8393a6b5 27-30
+backend/src/app/openai_analytics_planner.py
+  s_8c8b9b887c6461::t_a0727f8393a6b5 206,209,233,239
+backend/src/app/anthropic_analytics_planner.py
+  s_8c8b9b887c6461::t_a0727f8393a6b5 1-61
+backend/pyproject.toml
+  s_8c8b9b887c6461::t_fda605fe7ae223 6
+.env.example
+  s_8c8b9b887c6461::t_70fd1b6a63dc53 2
+uv.lock
+  s_8c8b9b887c6461::t_b4e7589032882a 49-67,86,99,331-339,448-460,476-500,524-603,1071-1079,1092-1100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fab206f059080dce9627ead771cbef2970e71837",
+  "prompts": {},
+  "sessions": {
+    "s_8c8b9b887c6461": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "577c5cc4-1692-4a89-b863-379fab77c601",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Laia MP <laiamogasp@gmail.com>"
+    }
+  }
+}
