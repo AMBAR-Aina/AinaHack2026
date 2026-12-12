@@ -1,0 +1,19 @@
+supabase/migrations/20261212200000_run_admin_metrics_as_owner.sql
+  s_8c8b9b887c6461::t_9308c06e3aa142 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "673ab8cd9b90869b4e4c6816929412709b2026e8",
+  "prompts": {},
+  "sessions": {
+    "s_8c8b9b887c6461": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "577c5cc4-1692-4a89-b863-379fab77c601",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Laia MP <laiamogasp@gmail.com>"
+    }
+  }
+}
