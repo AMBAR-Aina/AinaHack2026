@@ -5,7 +5,7 @@ The only way iOS and Android talk to the server while someone scrolls. Phones ar
 ## Connection
 
 - One WebSocket per capture session: `wss://<host>/v1/live` (`ws://` on the local network).
-- The phone sends `hello` first, then `check` on each tap, and streams only while the state is not `hidden`.
+- The phone sends `hello` first, then `check` on each tap and `dismiss` when the person closes a verdict, and streams only while the state is not `hidden`.
 - On close, the phone hides the verdict and reconnects after 1 s, then 2 s, 4 s, up to 10 s. The server treats each connection as a new session.
 - Invalid messages: the server closes with code 1008 and a reason. It never guesses.
 
@@ -25,7 +25,15 @@ Text, when the person taps the pill:
 {"type": "check"}
 ```
 
-The server accepts it only while the state is `hidden` and ignores it otherwise. Any other text closes the socket with 1008.
+The server accepts it only while the state is `hidden` and ignores it otherwise.
+
+Text, when the person closes the verdict, in any state:
+
+```json
+{"type": "dismiss"}
+```
+
+Any other text closes the socket with 1008.
 
 Binary, only while the last `display` state is not `hidden`: `[kind: 1 byte][captured_at_ms: 8 bytes, unsigned big-endian, since capture start][payload]`
 
@@ -55,6 +63,7 @@ The server owns every state and timing; the phone only sends `check` and renders
 - `check` while `hidden`: send `listening` at once and run exactly one check.
 - The check classifies the first screenshot after the tap. A `feed` post (X/Twitter, comments, Reddit, Threads, news) is checked from its visible text with no audio. Anything else waits for 5 s of audible speech (digital silence is skipped), then checks the transcript together with the visible text.
 - Send `verdict` with the result, then `hidden` 4 s later.
+- `dismiss`: cancel the running check, drop its screenshot and audio, and send `hidden` at once, so the next `check` starts from nothing.
 - No checkable claim, a failed check, or no verdict 15 s after the tap: send a green `verdict` with claim `"Cap afirmació a verificar"`, reason `"No hem sentit cap afirmació que es pugui comprovar."` and no sources, then `hidden` 4 s later. Every tap ends in a verdict.
 - The server never checks without a `check` and does not track whether the reel changed after the tap.
 - Screenshots and audio live only in memory and are dropped after the check. Never store, log or forward a frame to anything but the screen classifier.

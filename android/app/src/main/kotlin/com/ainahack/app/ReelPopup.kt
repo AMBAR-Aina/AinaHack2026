@@ -60,7 +60,7 @@ class ReelPopup(
         val shakeRoomPixels = (SHAKE_ROOM_DP * density).toInt()
         view.setPadding(shakeRoomPixels, 0, shakeRoomPixels, 0)
         tag.setOnClickListener { tagTapped() }
-        view.findViewById<View>(R.id.card_close).setOnClickListener { showCard(false) }
+        view.findViewById<View>(R.id.card_close).setOnClickListener { DisplayBridge.requestDismiss() }
         view.findViewById<View>(R.id.card_open).setOnClickListener { openApp() }
         view.findViewById<View>(R.id.card_share).setOnClickListener { share() }
         showTag()

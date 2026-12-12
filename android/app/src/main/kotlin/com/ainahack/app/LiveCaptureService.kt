@@ -70,6 +70,7 @@ class LiveCaptureService : Service() {
                 },
             )
         DisplayBridge.requestCheck = connection::requestCheck
+        DisplayBridge.requestDismiss = connection::dismiss
         connection.connect()
         val captureConfiguration =
             AudioPlaybackCaptureConfiguration
@@ -102,6 +103,7 @@ class LiveCaptureService : Service() {
 
     override fun onDestroy() {
         DisplayBridge.requestCheck = {}
+        DisplayBridge.requestDismiss = {}
         screenshotSampler.stop()
         audioStreamer.finish()
         connection.close()
