@@ -157,219 +157,250 @@ export function Dashboard({
   const chartPanels = panels.filter((panel) => panel.chart !== "number");
 
   return (
-    <section aria-label={label} className="space-y-8">
-      {header === null ? (
-        <h1 className="font-display text-[30px] font-bold tracking-[-0.9px]">
-          {label}
-        </h1>
-      ) : (
-        <PageHeader
-          description={header.description}
-          eyebrow={header.eyebrow}
-          title={header.title}
-          titleId="dashboard-heading"
-        />
-      )}
-
-      {dashboardQuery.isPending && (
-        <div aria-hidden="true" className="grid gap-4 sm:grid-cols-3">
-          {["first", "second", "third"].map((slot) => (
-            <div
-              className="card h-[132px] animate-pulse bg-paper-2"
-              key={slot}
-            />
-          ))}
-        </div>
-      )}
-      {numberPanels.length > 0 && (
-        <div className="grid gap-4 sm:grid-cols-3">
-          {numberPanels.map((panel) => (
-            <MetricCard key={panel.query.title} panel={panel} />
-          ))}
-        </div>
-      )}
-
-      <form
-        className="card-large space-y-4 p-3 sm:p-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (draft.trim()) question.mutate({ text: draft.trim() });
-        }}
-      >
-        <div className="flex items-center gap-1.5 rounded-full border border-line bg-paper py-1.5 pr-1.5 pl-4 transition-colors focus-within:border-ampolla-2">
-          <Search aria-hidden="true" className="size-5 shrink-0 text-grey" />
-          <input
-            aria-label="Què vols saber?"
-            className="min-w-0 flex-1 bg-transparent px-1 py-2 text-[15px] placeholder:text-grey focus-visible:outline-none"
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder={exampleQuestions[0]}
-            value={draft}
+    <section
+      aria-label={label}
+      className="pb-40 lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start lg:gap-6 lg:pb-0"
+    >
+      <div className="space-y-6">
+        {header === null ? (
+          <h1 className="font-display text-[30px] font-bold tracking-[-0.9px]">
+            {label}
+          </h1>
+        ) : (
+          <PageHeader
+            description={header.description}
+            eyebrow={header.eyebrow}
+            title={header.title}
+            titleId="dashboard-heading"
           />
-          {recording.status === "recording" ? (
-            <button
-              aria-label="Atura i pregunta"
-              className="flex size-10 shrink-0 items-center justify-center rounded-full bg-fals text-white"
-              onClick={recording.stop}
-              title="Atura i pregunta"
-              type="button"
-            >
-              <Square aria-hidden="true" className="size-4 fill-current" />
-            </button>
-          ) : (
-            <button
-              aria-label="Pregunta amb la veu"
-              className="flex size-10 shrink-0 items-center justify-center rounded-full text-ink transition-colors hover:bg-paper-2"
-              disabled={question.isPending}
-              onClick={recording.start}
-              title="Pregunta amb la veu"
-              type="button"
-            >
-              <Mic aria-hidden="true" className="size-5" />
-            </button>
-          )}
-          <button
-            aria-label="Pregunta"
-            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-ampolla text-white transition-opacity"
-            disabled={isBusy || !draft.trim()}
-            title="Pregunta"
-            type="submit"
-          >
-            <ArrowUp aria-hidden="true" className="size-5" />
-          </button>
-        </div>
-        {history.length > 0 && (
-          <ul
-            aria-label="Historial"
-            className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
-          >
-            {history.map(({ id, question: asked }) => (
-              <li className="shrink-0" key={id}>
-                <button
-                  aria-current={id === selectedQuestionId ? "true" : undefined}
-                  className="chip-button whitespace-nowrap"
-                  disabled={reopen.isPending}
-                  onClick={() => {
-                    setSelectedQuestionId(id);
-                    reopen.mutate(id);
-                  }}
-                  type="button"
-                >
-                  <History aria-hidden="true" className="size-3.5 shrink-0" />
-                  {asked}
-                </button>
-              </li>
-            ))}
-          </ul>
         )}
-        <ul aria-label="Exemples" className="flex flex-wrap gap-2">
-          {exampleQuestions
-            .filter((example) =>
-              history.every(({ question: asked }) => asked !== example),
-            )
-            .map((example) => (
-              <li key={example}>
-                <button
-                  className="chip-button"
-                  disabled={isBusy}
-                  onClick={() => {
-                    setDraft(example);
-                    question.mutate({ text: example });
-                  }}
-                  type="button"
-                >
-                  <Sparkles
-                    aria-hidden="true"
-                    className="size-3.5 shrink-0 text-fusta"
-                  />
-                  {example}
-                </button>
-              </li>
-            ))}
-        </ul>
-      </form>
 
-      <div aria-live="polite" className="space-y-4">
-        {recording.status === "recording" && (
-          <p className="flex items-center gap-2 text-sm font-medium">
-            <span
-              aria-hidden="true"
-              className="pixel-pulse size-2.5 rounded-full bg-fals"
-            />
-            Escoltant la pregunta…
-          </p>
+        {dashboardQuery.isPending && (
+          <div aria-hidden="true" className="grid gap-4 sm:grid-cols-3">
+            {["first", "second", "third"].map((slot) => (
+              <div
+                className="card h-[132px] animate-pulse bg-paper-2"
+                key={slot}
+              />
+            ))}
+          </div>
         )}
-        {recording.error && (
+        {numberPanels.length > 0 && (
+          <div className="grid gap-4 sm:grid-cols-3">
+            {numberPanels.map((panel) => (
+              <MetricCard key={panel.query.title} panel={panel} />
+            ))}
+          </div>
+        )}
+
+        {dashboardQuery.error && (
           <p className="card flex items-center gap-3 p-4 text-sm" role="alert">
             <CircleExclamationPoint
               aria-hidden="true"
               className="size-5 shrink-0 text-fusta-dark"
             />
-            {recording.error}
+            {dashboardQuery.error.message}
           </p>
         )}
-        {(question.isPending || reopen.isPending) && (
-          <div className="card flex items-center gap-4 p-5">
-            <img
-              alt=""
-              className="pixel-pulse h-10 w-auto [animation-duration:1.2s]"
-              src={dotWaveformUrl}
-            />
-            <div className="space-y-1.5">
-              <VerdictChip verdict="checking" />
-              <p className="text-[14px]/[20px] text-grey">
-                Convertint la pregunta en SQL i generant el gràfic…
-              </p>
+        <div className="grid gap-4 lg:grid-cols-2">
+          {chartPanels.map((panel) => (
+            <div
+              className={panel.chart === "line" ? "lg:col-span-2" : ""}
+              key={panel.query.title}
+            >
+              <AnalyticsChart panel={panel} />
             </div>
-          </div>
-        )}
-        {[question.error, reopen.error, historyQuery.error].map(
-          (error) =>
-            error && (
-              <p
-                className="card flex items-center gap-3 p-4 text-sm"
-                key={error.message}
-                role="alert"
-              >
-                <CircleExclamationPoint
-                  aria-hidden="true"
-                  className="size-5 shrink-0 text-fusta-dark"
+          ))}
+        </div>
+      </div>
+      <aside
+        aria-label="Pregunta"
+        className="fixed inset-x-0 bottom-0 z-30 flex max-h-[70dvh] flex-col border-t border-line bg-white shadow-[0_-8px_30px_rgb(20_20_20/0.08)] lg:sticky lg:top-[88px] lg:z-auto lg:h-[calc(100dvh-144px)] lg:max-h-none lg:rounded-[24px] lg:border lg:shadow-none"
+      >
+        <div className="min-h-0 flex-1 overflow-y-auto p-3 lg:p-4">
+          <div className="flex min-h-full flex-col justify-end gap-4">
+            {selectedAnswer === null && !question.isPending && (
+              <img
+                alt=""
+                className="m-auto hidden h-16 w-auto opacity-25 lg:block"
+                src={dotWaveformUrl}
+              />
+            )}
+            <div aria-live="polite" className="space-y-4">
+              {recording.status === "recording" && (
+                <p className="flex items-center gap-2 text-sm font-medium">
+                  <span
+                    aria-hidden="true"
+                    className="pixel-pulse size-2.5 rounded-full bg-fals"
+                  />
+                  Escoltant la pregunta…
+                </p>
+              )}
+              {recording.error && (
+                <p
+                  className="card flex items-center gap-3 p-4 text-sm"
+                  role="alert"
+                >
+                  <CircleExclamationPoint
+                    aria-hidden="true"
+                    className="size-5 shrink-0 text-fusta-dark"
+                  />
+                  {recording.error}
+                </p>
+              )}
+              {(question.isPending || reopen.isPending) && (
+                <div className="card flex items-center gap-4 p-5">
+                  <img
+                    alt=""
+                    className="pixel-pulse h-10 w-auto [animation-duration:1.2s]"
+                    src={dotWaveformUrl}
+                  />
+                  <div className="space-y-1.5">
+                    <VerdictChip verdict="checking" />
+                    <p className="text-[14px]/[20px] text-grey">
+                      Convertint la pregunta en SQL i generant el gràfic…
+                    </p>
+                  </div>
+                </div>
+              )}
+              {[question.error, reopen.error, historyQuery.error].map(
+                (error) =>
+                  error && (
+                    <p
+                      className="card flex items-center gap-3 p-4 text-sm"
+                      key={error.message}
+                      role="alert"
+                    >
+                      <CircleExclamationPoint
+                        aria-hidden="true"
+                        className="size-5 shrink-0 text-fusta-dark"
+                      />
+                      {error.message}
+                    </p>
+                  ),
+              )}
+              {selectedAnswer !== null && (
+                <AnalyticsChart
+                  height={320}
+                  onClose={() => {
+                    setSelectedAnswer(null);
+                    setSelectedQuestionId("");
+                  }}
+                  panel={selectedAnswer.panel}
+                  title={selectedAnswer.question}
                 />
-                {error.message}
-              </p>
-            ),
-        )}
-        {selectedAnswer !== null && (
-          <AnalyticsChart
-            height={320}
-            onClose={() => {
-              setSelectedAnswer(null);
-              setSelectedQuestionId("");
-            }}
-            panel={selectedAnswer.panel}
-            title={selectedAnswer.question}
-          />
-        )}
-      </div>
+              )}
+            </div>
 
-      {dashboardQuery.error && (
-        <p className="card flex items-center gap-3 p-4 text-sm" role="alert">
-          <CircleExclamationPoint
-            aria-hidden="true"
-            className="size-5 shrink-0 text-fusta-dark"
-          />
-          {dashboardQuery.error.message}
-        </p>
-      )}
-      <div className="grid gap-4 lg:grid-cols-2">
-        {chartPanels.map((panel) => (
-          <div
-            className={panel.chart === "line" ? "lg:col-span-2" : ""}
-            key={panel.query.title}
-          >
-            <AnalyticsChart panel={panel} />
+            {history.length > 0 && (
+              <ul
+                aria-label="Historial"
+                className="flex gap-2 overflow-x-auto pb-1 lg:flex-wrap lg:overflow-visible"
+              >
+                {history.map(({ id, question: asked }) => (
+                  <li className="shrink-0 lg:shrink" key={id}>
+                    <button
+                      aria-current={
+                        id === selectedQuestionId ? "true" : undefined
+                      }
+                      className="chip-button whitespace-nowrap lg:whitespace-normal"
+                      disabled={reopen.isPending}
+                      onClick={() => {
+                        setSelectedQuestionId(id);
+                        reopen.mutate(id);
+                      }}
+                      type="button"
+                    >
+                      <History
+                        aria-hidden="true"
+                        className="size-3.5 shrink-0"
+                      />
+                      {asked}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <ul
+              aria-label="Exemples"
+              className="flex gap-2 overflow-x-auto pb-1 lg:flex-wrap lg:overflow-visible"
+            >
+              {exampleQuestions
+                .filter((example) =>
+                  history.every(({ question: asked }) => asked !== example),
+                )
+                .map((example) => (
+                  <li className="shrink-0 lg:shrink" key={example}>
+                    <button
+                      className="chip-button whitespace-nowrap lg:whitespace-normal"
+                      disabled={isBusy}
+                      onClick={() => {
+                        setDraft(example);
+                        question.mutate({ text: example });
+                      }}
+                      type="button"
+                    >
+                      <Sparkles
+                        aria-hidden="true"
+                        className="size-3.5 shrink-0 text-fusta"
+                      />
+                      {example}
+                    </button>
+                  </li>
+                ))}
+            </ul>
           </div>
-        ))}
-      </div>
+        </div>
+        <form
+          className="border-t border-line p-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (draft.trim()) question.mutate({ text: draft.trim() });
+          }}
+        >
+          <div className="flex items-center gap-1.5 rounded-full border border-line bg-paper py-1.5 pr-1.5 pl-4 transition-colors focus-within:border-ampolla-2">
+            <Search aria-hidden="true" className="size-5 shrink-0 text-grey" />
+            <input
+              aria-label="Què vols saber?"
+              className="min-w-0 flex-1 bg-transparent px-1 py-2 text-[15px] placeholder:text-grey focus-visible:outline-none"
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder={exampleQuestions[0]}
+              value={draft}
+            />
+            {recording.status === "recording" ? (
+              <button
+                aria-label="Atura i pregunta"
+                className="flex size-10 shrink-0 items-center justify-center rounded-full bg-fals text-white"
+                onClick={recording.stop}
+                title="Atura i pregunta"
+                type="button"
+              >
+                <Square aria-hidden="true" className="size-4 fill-current" />
+              </button>
+            ) : (
+              <button
+                aria-label="Pregunta amb la veu"
+                className="flex size-10 shrink-0 items-center justify-center rounded-full text-ink transition-colors hover:bg-paper-2"
+                disabled={question.isPending}
+                onClick={recording.start}
+                title="Pregunta amb la veu"
+                type="button"
+              >
+                <Mic aria-hidden="true" className="size-5" />
+              </button>
+            )}
+            <button
+              aria-label="Pregunta"
+              className="flex size-10 shrink-0 items-center justify-center rounded-full bg-ampolla text-white transition-opacity"
+              disabled={isBusy || !draft.trim()}
+              title="Pregunta"
+              type="submit"
+            >
+              <ArrowUp aria-hidden="true" className="size-5" />
+            </button>
+          </div>
+        </form>
+      </aside>
     </section>
   );
 }
