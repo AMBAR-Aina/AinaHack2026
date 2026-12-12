@@ -189,7 +189,9 @@ function SignedInApp({
           screen,
         }}
       />
-      <main className="mx-auto max-w-6xl px-4 pt-10 pb-20 sm:px-8 sm:pt-14">
+      <main
+        className={`mx-auto px-4 pt-10 pb-20 sm:px-8 sm:pt-14 ${screen === "admin" || screen === "dashboard" ? "max-w-[1440px]" : "max-w-6xl"}`}
+      >
         {screen === "studio" && (
           <Studio accessToken={session.access_token} isAdmin={isAdmin} />
         )}

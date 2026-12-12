@@ -97,7 +97,7 @@ function PartsOfWhole({
     value: point.value,
   }));
   return (
-    <div className="flex flex-col items-center gap-4 sm:flex-row">
+    <div className="flex flex-col items-center gap-4 @[26rem]:flex-row">
       <div className="w-full max-w-[220px] shrink-0">
         <ResponsiveContainer height={height} width="100%">
           <PieChart>
@@ -366,7 +366,7 @@ export function AnalyticsChart({
 }) {
   const [isDataShown, setIsDataShown] = useState(false);
   return (
-    <article className="card flex flex-col gap-4 p-5">
+    <article className="@container card flex flex-col gap-4 p-5">
       <div className="flex items-start gap-2">
         <h3 className="min-w-0 flex-1 text-[15px] leading-snug font-bold">
           {title ?? panel.query.title}
