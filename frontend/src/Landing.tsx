@@ -435,11 +435,10 @@ function OutletRow({
 
 function Sources() {
   const { sources } = copy;
-  const half = Math.ceil(sources.outlets.length / 2);
-  const shiftedOutlets = [
-    ...sources.outlets.slice(half),
-    ...sources.outlets.slice(0, half),
-  ];
+  const shuffledOutlets = [
+    ...sources.outlets.filter((_, index) => index % 2 === 0),
+    ...sources.outlets.filter((_, index) => index % 2 === 1),
+  ].reverse();
   return (
     <section
       aria-labelledby="fonts"
@@ -454,7 +453,7 @@ function Sources() {
       </div>
       <div className="flex flex-col gap-3">
         <OutletRow isReversed={false} outlets={sources.outlets} />
-        <OutletRow isReversed outlets={shiftedOutlets} />
+        <OutletRow isReversed outlets={shuffledOutlets} />
       </div>
     </section>
   );

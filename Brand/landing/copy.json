@@ -57,7 +57,7 @@
     "title": "Tens dubtes? Normal.",
     "text": "Dubtar és la idea.",
     "items": [
-      { "question": "Com sap Falç si una cosa és falsa?", "answer": "Compara cada afirmació amb les últimes notícies de 14 mitjans i verificadors i amb una cerca web en directe. Sempre et mostra d'on surt la resposta perquè la puguis comprovar tu.", "open": true },
+      { "question": "Com sap Falç si una afirmació és falsa?", "answer": "Compara cada afirmació amb les últimes notícies de 14 mitjans i verificadors i amb una cerca web en directe. Sempre et mostra d'on surt la resposta perquè la puguis comprovar tu.", "open": true },
       { "question": "Funciona amb Instagram, TikTok i YouTube?", "answer": "Sí, i també amb X. Falç reconeix el reel, el post o els comentaris que tens a la pantalla i comprova el que s'hi diu." },
       { "question": "Falç escolta tot el que faig amb el mòbil?", "answer": "No. Només escolta el so dels vídeos mentre tens Falç activat, mai el micròfon. L'àudio i les captures només serveixen per comprovar i s'esborren just després: no es guarden enlloc." },
       { "question": "És gratis?", "answer": "Sí. Falç és gratuït." },
