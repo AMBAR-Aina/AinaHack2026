@@ -15,12 +15,12 @@ rerank = "rerank"
 
 [engines.openai]
 decision = "gpt"                # "gpt" or "jev"
-evidence = "rss+web"            # "rss" or "rss+web"
+evidence = "rss+web"            # "rss", "rss+web" or "rss+tavily" (needs TAVILY_API_KEY)
 llm = "gpt-6.2-sol"
 llm_fast = "gpt-4.1-mini"
 
 [engines.bsc]
 decision = "catdecide"          # "catdecide" or "jev"
-evidence = "rss"
+evidence = "rss+tavily"
 llm = "deepseek-v4-flash"
 llm_fast = "deepseek-v4-flash"
