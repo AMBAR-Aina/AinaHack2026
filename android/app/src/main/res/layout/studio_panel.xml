@@ -1,117 +1,144 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    style="@style/TabScroll"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
     android:visibility="gone">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical">
+    <ScrollView
+        android:id="@+id/studio_scroll"
+        style="@style/TabScroll"
+        android:layout_height="0dp"
+        android:layout_weight="1">
 
         <LinearLayout
+            android:id="@+id/studio_content"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/input_card_background"
-            android:orientation="vertical"
-            android:padding="16dp">
+            android:orientation="vertical">
+
+            <com.ainahack.app.TranscriptView
+                android:id="@+id/studio_transcript"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="-0.01"
+                android:lineSpacingExtra="8dp"
+                android:textColor="@color/ink"
+                android:textIsSelectable="true"
+                android:textSize="22sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/studio_message"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:textColor="@color/grey"
+                android:textSize="13sp"
+                android:visibility="gone" />
+
+            <include
+                android:id="@+id/studio_tally"
+                layout="@layout/verdict_tally"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp" />
+
+            <LinearLayout
+                android:id="@+id/studio_claims"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </LinearLayout>
+    </ScrollView>
+
+    <LinearLayout
+        android:id="@+id/studio_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="12dp"
+        android:background="@drawable/input_card_background"
+        android:gravity="bottom"
+        android:orientation="horizontal"
+        android:padding="8dp">
+
+        <ImageButton
+            android:id="@+id/studio_record"
+            style="@style/RoundButton"
+            android:background="@drawable/oval_outline"
+            android:contentDescription="@string/studio_record"
+            android:src="@drawable/ic_mic"
+            android:tint="@color/ampolla" />
+
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1">
 
             <EditText
                 android:id="@+id/studio_draft"
                 android:layout_width="match_parent"
-                android:layout_height="120dp"
+                android:layout_height="wrap_content"
                 android:background="@null"
                 android:contentDescription="@string/studio_draft"
-                android:gravity="top|start"
+                android:gravity="center_vertical|start"
                 android:importantForAutofill="no"
                 android:inputType="textMultiLine|textCapSentences"
                 android:lineSpacingExtra="4dp"
+                android:maxLines="6"
+                android:minHeight="44dp"
+                android:paddingTop="10dp"
+                android:paddingBottom="10dp"
                 android:textColor="@color/ink"
                 android:textSize="16sp" />
 
-            <com.ainahack.app.RecordingWave
+            <com.ainahack.app.DotWaveform
                 android:id="@+id/studio_wave"
                 android:layout_width="match_parent"
-                android:layout_height="120dp"
+                android:layout_height="44dp"
                 android:contentDescription="@string/studio_recording"
                 android:visibility="gone" />
+        </FrameLayout>
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:orientation="horizontal">
-
-                <ImageButton
-                    android:id="@+id/studio_record"
-                    style="@style/RoundButton"
-                    android:background="@drawable/oval_outline"
-                    android:contentDescription="@string/studio_record"
-                    android:src="@drawable/ic_mic"
-                    android:tint="@color/ampolla" />
-
-                <Space
-                    android:layout_width="0dp"
-                    android:layout_height="0dp"
-                    android:layout_weight="1" />
-
-                <ImageButton
-                    android:id="@+id/studio_clear"
-                    style="@style/RoundButton"
-                    android:background="@null"
-                    android:contentDescription="@string/studio_clear"
-                    android:src="@drawable/ic_close"
-                    android:tint="@color/grey"
-                    android:visibility="gone" />
-
-                <FrameLayout
-                    android:id="@+id/studio_check"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:layout_marginStart="8dp"
-                    android:background="@drawable/oval"
-                    android:backgroundTint="@color/ampolla"
-                    android:contentDescription="@string/studio_check"
-                    android:focusable="true">
-
-                    <ImageView
-                        android:id="@+id/studio_check_arrow"
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:layout_gravity="center"
-                        android:importantForAccessibility="no"
-                        android:src="@drawable/ic_arrow_up" />
-
-                    <ProgressBar
-                        android:id="@+id/studio_check_progress"
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:layout_gravity="center"
-                        android:indeterminateTint="@color/white"
-                        android:visibility="gone" />
-                </FrameLayout>
-            </LinearLayout>
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/studio_message"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:textColor="@color/grey"
-            android:textSize="13sp"
+        <ImageButton
+            android:id="@+id/studio_clear"
+            style="@style/RoundButton"
+            android:background="@null"
+            android:contentDescription="@string/studio_clear"
+            android:src="@drawable/ic_close"
+            android:tint="@color/grey"
             android:visibility="gone" />
 
-        <include
-            android:id="@+id/studio_tally"
-            layout="@layout/verdict_tally"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp" />
+        <FrameLayout
+            android:id="@+id/studio_check"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/oval"
+            android:backgroundTint="@color/ampolla"
+            android:contentDescription="@string/studio_check"
+            android:focusable="true">
 
-        <LinearLayout
-            android:id="@+id/studio_claims"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical" />
+            <ImageView
+                android:id="@+id/studio_check_arrow"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_arrow_up" />
+
+            <ImageView
+                android:id="@+id/studio_check_pulse"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/pixel_pulse"
+                android:visibility="gone" />
+        </FrameLayout>
     </LinearLayout>
-</ScrollView>
+</LinearLayout>

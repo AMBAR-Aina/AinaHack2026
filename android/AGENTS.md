@@ -12,7 +12,7 @@
 - MainActivity.kt: Google sign-in with PKCE; GoogleRedirectActivity.kt takes fals://auth back.
   SessionStore.kt keeps the verifier and the token. Then Live, Studio and History tabs;
   asks for accessibility, mic and capture consent.
-- StudioPanel.kt: type or record a draft; each phrase is transcribed and fact-checked.
+- StudioPanel.kt: type or record a draft; words show live, each phrase is fact-checked.
   HistoryPanel.kt: the user's past checks (/v1/fact-checks).
 
 ## Rules

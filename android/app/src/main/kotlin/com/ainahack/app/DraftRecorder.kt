@@ -10,11 +10,14 @@ import java.nio.ByteOrder
 import kotlin.math.sqrt
 
 // Records the creator reading a draft from the microphone and cuts it at pauses into in-memory WAV
-// phrases, so each one can be transcribed and fact-checked while they keep talking.
+// phrases, so each one can be transcribed and fact-checked while they keep talking. While a phrase
+// grows, it also hands out the phrase so far, so its words can show before the pause.
 // Pre: the app holds RECORD_AUDIO.
 @SuppressLint("MissingPermission")
 class DraftRecorder(
-    private val onPhrase: (ByteArray) -> Unit,
+    private val onLevel: (Double) -> Unit,
+    private val onPartialPhrase: (Int, ByteArray) -> Unit,
+    private val onPhrase: (Int, ByteArray) -> Unit,
     private val onFinished: () -> Unit,
 ) : Thread("DraftRecorder") {
     private val audioRecord =
@@ -29,9 +32,7 @@ class DraftRecorder(
     @Volatile
     private var isRecording = true
 
-    @Volatile
-    var recordedSeconds = 0f
-        private set
+    private var phraseIndex = 0
 
     override fun run() {
         val samples = ShortArray(SAMPLE_RATE_HERTZ / READS_PER_SECOND)
@@ -39,14 +40,16 @@ class DraftRecorder(
         val recentRms = ArrayDeque<Double>()
         var speechSeconds = 0f
         var trailingSilenceSeconds = 0f
+        var unsharedSeconds = 0f
         audioRecord.startRecording()
         while (isRecording) {
             val sampleCount = audioRecord.read(samples, 0, samples.size)
             check(sampleCount >= 0) { "AudioRecord.read failed with $sampleCount" }
             val readSeconds = sampleCount.toFloat() / SAMPLE_RATE_HERTZ
             phrase.write(littleEndianBytes(samples, sampleCount))
-            recordedSeconds += readSeconds
+            unsharedSeconds += readSeconds
             val rms = rms(samples, sampleCount)
+            onLevel(rms)
             recentRms.addLast(rms)
             if (recentRms.size > NOISE_FLOOR_WINDOW_READS) recentRms.removeFirst()
             if (rms >= maxOf(SPEECH_MIN_RMS, recentRms.min() * SPEECH_TO_NOISE_RATIO)) {
@@ -60,6 +63,10 @@ class DraftRecorder(
                 finishPhrase(phrase, speechSeconds)
                 speechSeconds = 0f
                 trailingSilenceSeconds = 0f
+                unsharedSeconds = 0f
+            } else if (speechSeconds >= MIN_SPEECH_SECONDS && unsharedSeconds >= PARTIAL_PHRASE_SECONDS) {
+                onPartialPhrase(phraseIndex, wav(phrase.toByteArray()))
+                unsharedSeconds = 0f
             }
         }
         audioRecord.stop()
@@ -76,7 +83,7 @@ class DraftRecorder(
         phrase: ByteArrayOutputStream,
         speechSeconds: Float,
     ) {
-        if (speechSeconds >= MIN_SPEECH_SECONDS) onPhrase(wav(phrase.toByteArray()))
+        if (speechSeconds >= MIN_SPEECH_SECONDS) onPhrase(phraseIndex++, wav(phrase.toByteArray()))
         phrase.reset()
     }
 
@@ -123,7 +130,7 @@ class DraftRecorder(
         const val SAMPLE_RATE_HERTZ = 16_000
         const val BYTES_PER_SAMPLE = 2
         const val WAV_HEADER_BYTES = 44
-        const val READS_PER_SECOND = 10
+        const val READS_PER_SECOND = 20
 
         // Speech is a read well above the room's noise floor: the quietest read of the last 3 s.
         const val SPEECH_MIN_RMS = 300.0
@@ -134,6 +141,7 @@ class DraftRecorder(
         const val MIN_PHRASE_SPEECH_SECONDS = 2f
         const val MIN_SPEECH_SECONDS = 0.3f
         const val PAUSE_SECONDS = 0.7f
+        const val PARTIAL_PHRASE_SECONDS = 1.2f
         const val MAX_PHRASE_BYTES = 12 * SAMPLE_RATE_HERTZ * BYTES_PER_SAMPLE
     }
 }
