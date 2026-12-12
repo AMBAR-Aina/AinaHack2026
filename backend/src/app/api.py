@@ -129,8 +129,8 @@ from .live_session import (
     LiveSessionServices,
     display_to_payload,
     parse_binary_frame,
-    parse_check,
     parse_hello,
+    parse_phone_message,
 )
 from .openai_analytics_planner import plan_analytics_query
 from .openai_fact_checker import (
@@ -1538,8 +1538,10 @@ async def receive_live_message(websocket: WebSocket, session: LiveSession) -> bo
     if isinstance(raw_bytes, bytes):
         await session.handle_frame(parse_binary_frame(raw_bytes))
     elif isinstance(raw_text, str):
-        parse_check(raw_text)
-        await session.handle_check()
+        if parse_phone_message(raw_text) == "check":
+            await session.handle_check()
+        else:
+            await session.handle_dismiss()
     else:
         raise LiveProtocolError("Expected a check message or a binary frame after hello.")
     return True

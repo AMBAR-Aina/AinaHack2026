@@ -126,15 +126,20 @@ class LiveTimings:
     check_cap_seconds: float = 15.0
 
 
-class CheckMessage(BaseModel, extra="forbid"):
-    type: Literal["check"]
+type PhoneMessageType = Literal["check", "dismiss"]
 
 
-def parse_check(raw_text: str) -> None:
+class PhoneMessage(BaseModel, extra="forbid"):
+    type: PhoneMessageType
+
+
+def parse_phone_message(raw_text: str) -> PhoneMessageType:
     try:
-        CheckMessage.model_validate_json(raw_text)
+        return PhoneMessage.model_validate_json(raw_text).type
     except ValidationError as error:
-        raise LiveProtocolError('Expected {"type": "check"} after hello.') from error
+        raise LiveProtocolError(
+            'Expected {"type": "check"} or {"type": "dismiss"} after hello.'
+        ) from error
 
 
 class HelloMessage(BaseModel, extra="forbid"):
@@ -435,6 +440,10 @@ class LiveSession:
             self.speech_ready.clear()
             await self.show(ListeningDisplay())
             self.check_task = asyncio.create_task(self.run_check())
+
+    async def handle_dismiss(self) -> None:
+        await self.close()
+        await self.show(HiddenDisplay())
 
     async def handle_frame(self, frame: LiveBinaryFrame) -> None:
         if isinstance(self.display, ListeningDisplay):

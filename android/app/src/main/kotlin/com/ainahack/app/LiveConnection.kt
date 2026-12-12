@@ -85,6 +85,12 @@ class LiveConnection(
         }
     }
 
+    // Ends the check on the server and hides at once, so the next tap starts from nothing.
+    fun dismiss() {
+        socket?.send(JSONObject().put("type", "dismiss").toString())
+        show(Display.Hidden)
+    }
+
     // Frames sent while hidden or disconnected are dropped: the server starts a new session on reconnect.
     // A screenshot that would wait behind unsent data is dropped too: it would arrive stale,
     // and the next one, a second later, is newer. Audio is never dropped, so speech stays whole.

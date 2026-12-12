@@ -175,6 +175,20 @@ class TestTapToCheck(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(displays, [ListeningDisplay(), NO_CLAIM_DISPLAY, HiddenDisplay()])
 
+    async def test_dismiss_drops_the_check_so_the_next_tap_starts_fresh(self) -> None:
+        displays: list[LiveDisplay] = []
+        session = make_live_session(LiveScreenKind.REEL, FactCheck(claims=()), displays)
+        await session.handle_check()
+        await session.handle_frame(live_frame(LiveFrameKind.AUDIO, make_pcm_speech(6400)))
+        await session.handle_dismiss()
+        await session.handle_check()
+        await session.close()
+
+        self.assertEqual(session.speech_pcm, bytearray())
+        self.assertEqual(
+            [display.state for display in displays], ["listening", "hidden", "listening"]
+        )
+
 
 class TestTargetLabelAttribution(unittest.TestCase):
     def test_target_label_distinguishes_video_tweet_comment_and_post(self) -> None:
