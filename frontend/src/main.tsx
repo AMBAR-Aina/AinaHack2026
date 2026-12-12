@@ -16,7 +16,7 @@ function isUnderPath(pathname: string, root: string): boolean {
 }
 
 function Page({ pathname }: { pathname: string }) {
-  if (isUnderPath(pathname, "/studio") || isUnderPath(pathname, "/admin")) {
+  if (isUnderPath(pathname, "/studio") || isUnderPath(pathname, "/tauler")) {
     return <App />;
   }
   if (isUnderPath(pathname, "/privacitat")) {
