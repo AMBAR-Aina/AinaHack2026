@@ -1,0 +1,50 @@
+backend/src/app/domain.py
+  s_d3b22937391a5a::t_7fa3273c9aa3f9 2
+  s_d3b22937391a5a::t_aefae4b05c4883 225-226
+  s_d3b22937391a5a::t_2ffbb2c802fb00 251-268
+backend/src/app/db.py
+  s_d3b22937391a5a::t_ab85f023162889 13-14,17-18,26,31-36,384-522
+backend/pyproject.toml
+  s_d3b22937391a5a::t_2b3d58dac56878 8
+backend/src/app/screen_classifier.py
+  s_d3b22937391a5a::t_90332e6ef38720 35-36,38-45,77-81,93-94,146-152,166-167
+supabase/migrations/20261212170000_create_shared_verdicts.sql
+  s_d3b22937391a5a::t_7a178284e0aac0 1-21
+backend/src/app/api.py
+  s_d3b22937391a5a::t_b7de54b213c3b4 74
+  s_d3b22937391a5a::t_d3becab41a10d5 64-65,71,106,110,1160-1187,1209,1211,1250
+backend/src/app/audio_fingerprint.py
+  s_d3b22937391a5a::t_088f49dc3f24c1 46-48
+  s_d3b22937391a5a::t_a3f7264167a48a 1-45,49-59
+backend/src/app/live_session.py
+  s_d3b22937391a5a::t_ab084de13713be 968,1397-1399,1476
+  s_d3b22937391a5a::t_c244d8e129cc1e 13,18,34,36,137-143,511-560,575-576,578,580-587,589,591-592,602-603,656,668-671,706,957,962-967,983-987,1038,1044-1045,1074,1093-1097,1149,1241,1400,1416-1422,1432-1433,1463-1475,1477-1489,1531,1537
+  s_d3b22937391a5a::t_088f49dc3f24c1 561-574,577,579,588,590,593-601,969-982,1086-1087,1144-1145,1151-1152,1423-1431
+  s_d3b22937391a5a::t_b09e3aaac1f10e 1098
+backend/tests/test_fast_reliable_harness.py
+  s_d3b22937391a5a::t_f3b9f168e34732 11,39,41,63
+  s_d3b22937391a5a::t_a40bf0f0507ccd 894-973
+  s_d3b22937391a5a::t_3e6d19ab1bc8e8 974-975
+docs/LIVE_PROTOCOL.md
+  s_d3b22937391a5a::t_8dfd9ffb00c528 51
+pyproject.toml
+  s_d3b22937391a5a::t_ee2451aa45e248 60
+uv.lock
+  s_d3b22937391a5a::t_97c64ae7340cec 69,81,620-681
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fbfeffc352d0e9c6a1a17e78e0cb024759798678",
+  "prompts": {},
+  "sessions": {
+    "s_d3b22937391a5a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d70b5730-b7c4-40da-a566-49395b4237f1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Laia MP <laiamogasp@gmail.com>"
+    }
+  }
+}
