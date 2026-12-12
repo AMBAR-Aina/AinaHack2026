@@ -475,14 +475,11 @@ class LiveSession:
 
     def track_reel(self, jpeg_bytes: bytes) -> None:
         fingerprint = self.services.fingerprint_screen(jpeg_bytes)
-        if self.last_fingerprint is None or self.services.has_screen_changed(
-            self.last_fingerprint, fingerprint
+        if (
+            self.last_fingerprint is None
+            or self.services.has_screen_changed(self.last_fingerprint, fingerprint)
+            or self.next_reel_screenshot
         ):
-            self.next_reel_screenshot = jpeg_bytes
-            if isinstance(self.display, HiddenDisplay):
-                self.speech_pcm.clear()
-                self.speech_ready.clear()
-        elif self.next_reel_screenshot:
             self.next_reel_screenshot = jpeg_bytes
         self.last_fingerprint = fingerprint
 
