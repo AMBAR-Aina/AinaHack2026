@@ -399,6 +399,24 @@ class TestGroundedModelsAndFailover(unittest.TestCase):
         self.assertEqual(openai_check.claims[0].verdict, Verdict.RED)
         self.assertEqual(openai_check.claims[0].sources[0].url, "https://www.cdc.gov/covid/bleach")
 
+        fast_response = OpenAIResponse.model_validate(
+            {
+                "status": "completed",
+                "output": [
+                    {"type": "web_search_call", "action": {"sources": []}},
+                    {
+                        "type": "message",
+                        "content": [{"type": "output_text", "text": json.dumps(openai_payload)}],
+                    },
+                ],
+            }
+        )
+        fast_check = parse_fact_check(fast_response, extra_urls=set())
+        self.assertEqual(
+            fast_check.claims[0].sources[0].url,
+            "https://m.cdc.gov/covid/bleach/?utm_campaign=test#warn",
+        )
+
     def test_cross_provider_failover_between_openai_and_gemini(self) -> None:
         calls: list[str] = []
         expected = FactCheck(
