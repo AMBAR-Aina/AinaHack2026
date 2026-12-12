@@ -24,13 +24,14 @@ import {
   ClaimCard,
   delayStyle,
   pageGutter,
+  ReelCard,
+  ReelTag,
   SectionHeader,
   SourceRow,
   useRevealOnScroll,
-  VerdictBanner,
   VerdictChip,
 } from "./LandingParts";
-import { copy, type FooterLink, type Verdict } from "./landingCopy";
+import { copy, type FooterLink } from "./landingCopy";
 import { TesterInvite } from "./TesterInvite";
 
 const androidUrl =
@@ -52,7 +53,7 @@ const contrastStepSources = [
     icon: Database,
     source: {
       title: "Base de fets Falç",
-      meta: "Idescat · Enquesta d'usos lingüístics 2023",
+      meta: "Verificat · 3CatInfo · VilaWeb",
     },
   },
   {
@@ -60,13 +61,6 @@ const contrastStepSources = [
     source: { title: "Cercador de fets", meta: "3 articles verificats" },
   },
 ];
-function verdictLabel(verdict: Verdict): string {
-  const card = copy.hero.claimCards.find((claim) => claim.verdict === verdict);
-  if (card === undefined) {
-    throw new Error(`copy.json has no hero claim card labelled for ${verdict}`);
-  }
-  return card.label;
-}
 
 function Nav() {
   return (
@@ -159,7 +153,8 @@ function Hero() {
                   after={card.after}
                   before={card.before}
                   flagged={card.flagged}
-                  label={card.label}
+                  label={copy.reel.labels[card.verdict]}
+                  name={copy.reel.name}
                   verdict={card.verdict}
                 />
               </div>
@@ -300,18 +295,16 @@ function StepVisual({ step }: { step: number }) {
       </ul>
     );
   }
-  const banner = copy.verdicts.banners[0];
+  const { verdict } = copy.verdicts.card;
   return (
     <div className="flex h-[220px] items-center justify-center rounded-card bg-[#2E3A35] p-5">
-      {banner === undefined ? null : (
-        <div className="step-banner w-full">
-          <VerdictBanner
-            text={banner.text}
-            title={banner.title}
-            verdict={banner.verdict}
-          />
-        </div>
-      )}
+      <div className="step-banner">
+        <ReelTag
+          label={copy.reel.labels[verdict]}
+          name={copy.reel.name}
+          verdict={verdict}
+        />
+      </div>
     </div>
   );
 }
@@ -356,8 +349,9 @@ function HowItWorks() {
 }
 
 function Verdicts() {
-  const { verdicts } = copy;
-  const { ref, isShown } = useRevealOnScroll<HTMLUListElement>();
+  const { verdicts, reel } = copy;
+  const { card } = verdicts;
+  const { ref, isShown } = useRevealOnScroll<HTMLDivElement>();
   return (
     <section
       aria-labelledby="veredictes"
@@ -383,26 +377,35 @@ function Verdicts() {
             {verdicts.text}
           </p>
         </div>
-        <ul
-          className="flex w-full max-w-[420px] flex-col gap-3"
+        <div
+          className="flex w-full max-w-[420px] flex-col gap-2.5"
           data-shown={isShown}
           ref={ref}
         >
-          {verdicts.banners.map((banner, index) => (
-            <li
-              className="reveal-item"
-              data-from="right"
-              key={banner.verdict}
-              style={delayStyle(index * 180)}
-            >
-              <VerdictBanner
-                text={banner.text}
-                title={banner.title}
-                verdict={banner.verdict}
-              />
-            </li>
-          ))}
-        </ul>
+          <div className="reveal-item" data-from="right">
+            <ReelTag
+              label={reel.labels[card.verdict]}
+              name={reel.name}
+              verdict={card.verdict}
+            />
+          </div>
+          <div
+            className="reveal-item"
+            data-from="right"
+            style={delayStyle(180)}
+          >
+            <ReelCard
+              claim={card.claim}
+              dataLabel={reel.dataLabel}
+              openLabel={reel.open}
+              reason={card.reason}
+              shareLabel={reel.share}
+              source={card.source}
+              title={reel.titles[card.verdict]}
+              verdict={card.verdict}
+            />
+          </div>
+        </div>
       </div>
     </section>
   );
@@ -460,7 +463,7 @@ function FactBase() {
           <div className="flex flex-col gap-3 rounded-xl bg-white/8 p-5">
             <div className="flex items-center gap-3">
               <VerdictChip
-                label={verdictLabel(search.result.verdict)}
+                label={copy.reel.labels[search.result.verdict]}
                 onVideo
                 verdict={search.result.verdict}
               />
