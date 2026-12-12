@@ -183,6 +183,15 @@ def make_tagged_log_record(*args: object, **kwargs: object) -> logging.LogRecord
 
 
 logging.setLogRecordFactory(make_tagged_log_record)
+
+
+def start_live_session_log(platform: LivePlatform, user_id: str | None) -> None:
+    LIVE_SESSION_TAG.set(
+        f"live {platform.value} {secrets.token_hex(3)} user={user_id or 'anonymous'}"
+    )
+    LOGGER.info("live_start")
+
+
 MAX_AUDIO_BYTES = 4 * 1024 * 1024
 RSS_CACHE_TTL = timedelta(seconds=300)
 RSS_STALE_MAX_TTL = timedelta(minutes=30)
@@ -1626,9 +1635,7 @@ async def live_capture_socket(websocket: WebSocket) -> None:
             if hello.access_token
             else None
         )
-        LIVE_SESSION_TAG.set(
-            f"live {platform.value} {secrets.token_hex(3)} user={user_id or 'anonymous'}"
-        )
+        start_live_session_log(platform, user_id)
         services = build_live_services(
             settings,
             websocket,
