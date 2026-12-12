@@ -1,6 +1,6 @@
 {
   "nav": {
-    "links": ["Com funciona", "Base de fets", "Escriptori", "Premsa"],
+    "links": ["Com funciona", "Base de fets"],
     "cta": "Descarrega"
   },
   "stores": ["iPhone", "Android"],
@@ -62,14 +62,10 @@
       "result": { "verdict": "fals", "meta": "4 fonts · 2 s", "text": "La crema solar redueix el risc de cremades i de càncer de pell. Ho confirmen l'OMS i l'Associació Espanyola contra el Càncer." }
     }
   },
-  "desktop": {
-    "eyebrow": "TAMBÉ A L'ORDINADOR",
-    "title": "Falç per a Mac i Windows."
-  },
   "faq": {
     "eyebrow": "PREGUNTES FREQÜENTS",
     "title": "Tens dubtes? Normal.",
-    "text": "Dubtar és la idea. Si no trobes la resposta, escriu-nos a hola@falc.cat.",
+    "text": "Dubtar és la idea.",
     "items": [
       { "question": "Com sap Falç si una cosa és falsa?", "answer": "Compara cada afirmació amb la base de fets, que recull dades oficials ja verificades, i si cal amb el cercador de fonts fiables. Sempre et mostra d'on surt la resposta perquè la puguis comprovar tu.", "open": true },
       { "question": "Funciona amb Instagram, TikTok i YouTube?", "answer": null },
@@ -85,9 +81,8 @@
   "footer": {
     "tagline": "El verificador de reels en català.",
     "columns": [
-      { "title": "Producte", "links": ["App", "Escriptori", "Base de fets", "Preus"] },
-      { "title": "Recursos", "links": ["Com verifiquem", "Metodologia", "Premsa", "Escoles"] },
-      { "title": "Falç", "links": ["Qui som", "Contacte", "Privadesa", "Termes"] }
+      { "title": "Producte", "links": ["App", "Base de fets"] },
+      { "title": "Recursos", "links": ["Com verifiquem"] }
     ],
     "copyright": "© 2026 Falç · Fet a Catalunya"
   }

@@ -193,5 +193,5 @@ Brand/
 │   └── question-mark/  bold symbol for headlines
 ├── app-icon/       ios/, android/, previews/
 ├── graphics/       svg/, png/, pixel-light/, semaphore/, pixel-pulse/
-└── landing/        LANDING.md (spec and one-shot prompt), copy.json, landing-reference.html
+└── landing/        LANDING.md (spec and one-shot prompt), copy.json
 ```
