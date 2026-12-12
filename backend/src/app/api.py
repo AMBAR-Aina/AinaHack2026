@@ -1443,6 +1443,7 @@ def build_screen_classifier(settings: Settings) -> Callable[[bytes], ScreenClass
 
 
 LIVE_CHECKER_VERSION = "live-openai-fast-ca-1"
+USE_SHARED_VERDICTS = False
 
 
 def build_shared_verdict_store(config: SupabaseConfig | None) -> SharedVerdictStore:
@@ -1533,7 +1534,11 @@ def build_live_services(
         check_text=check_live_text,
         send_display=send_display,
         open_speech_stream=build_speech_stream_opener(settings),
-        shared_verdicts=build_shared_verdict_store(supabase_config),
+        shared_verdicts=(
+            build_shared_verdict_store(supabase_config)
+            if USE_SHARED_VERDICTS
+            else NO_SHARED_VERDICTS
+        ),
     )
 
 
