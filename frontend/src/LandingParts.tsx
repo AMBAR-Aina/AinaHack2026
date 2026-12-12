@@ -134,6 +134,14 @@ export function SectionHeader({
   );
 }
 
+export const buttonToneClasses = {
+  primary: "button-primary",
+  secondary: "button-secondary",
+  ink: "button-dark hover:bg-ampolla-3",
+} as const;
+
+export type ButtonTone = keyof typeof buttonToneClasses;
+
 type ButtonIconProps = {
   "aria-hidden": "true";
   size: number;
@@ -167,16 +175,11 @@ export function ButtonLink({
 }: {
   href: string;
   icon: ComponentType<ButtonIconProps>;
-  tone: "primary" | "secondary" | "ink";
+  tone: ButtonTone;
   children: ReactNode;
 }) {
-  const toneClass = {
-    primary: "button-primary",
-    secondary: "button-secondary",
-    ink: "button-dark hover:bg-ampolla-3",
-  }[tone];
   return (
-    <a className={toneClass} href={href}>
+    <a className={buttonToneClasses[tone]} href={href}>
       <Icon aria-hidden="true" size={16} strokeWidth={2} />
       {children}
     </a>

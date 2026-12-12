@@ -16,12 +16,8 @@ function isStudioPath(pathname: string): boolean {
 
 createRoot(rootElement).render(
   <StrictMode>
-    {isStudioPath(window.location.pathname) ? (
-      <QueryClientProvider client={new QueryClient()}>
-        <App />
-      </QueryClientProvider>
-    ) : (
-      <Landing />
-    )}
+    <QueryClientProvider client={new QueryClient()}>
+      {isStudioPath(window.location.pathname) ? <App /> : <Landing />}
+    </QueryClientProvider>
   </StrictMode>,
 );
