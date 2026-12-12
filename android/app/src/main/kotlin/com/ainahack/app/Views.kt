@@ -7,7 +7,6 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.InsetDrawable
-import android.net.Uri
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
@@ -36,7 +35,7 @@ fun TextView.showSource(sources: List<Source>) {
         text = source.host
         contentDescription = source.title
         setOnClickListener {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(source.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(Intent(Intent.ACTION_VIEW, source.link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 }

@@ -152,7 +152,13 @@ fun parseWebSources(sources: JSONArray): List<Source> =
         val source = sources.getJSONObject(index)
         val url = Uri.parse(source.getString("url"))
         val host = url.host
-        if (url.scheme in WEB_SCHEMES && host != null) Source(source.getString("title"), url.toString(), host) else null
+        if (url.scheme in WEB_SCHEMES &&
+            host != null
+        ) {
+            Source(source.getString("title"), url.toString(), host, source.optString("quote"))
+        } else {
+            null
+        }
     }
 
 private val WEB_SCHEMES = setOf("http", "https")

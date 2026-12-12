@@ -6,13 +6,13 @@ import android.animation.PropertyValuesHolder
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.PixelFormat
-import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.OvershootInterpolator
@@ -40,6 +40,7 @@ class ReelPopup(
     private val claim = view.findViewById<TextView>(R.id.card_claim)
     private val reason = view.findViewById<TextView>(R.id.card_reason)
     private val sourceRow = view.findViewById<View>(R.id.card_source)
+    private val sourceQuote = view.findViewById<TextView>(R.id.card_source_quote)
     private val sourceTitle = view.findViewById<TextView>(R.id.card_source_title)
     private val sourceHost = view.findViewById<TextView>(R.id.card_source_host)
     private val handler = Handler(Looper.getMainLooper())
@@ -56,7 +57,7 @@ class ReelPopup(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
                 PixelFormat.TRANSLUCENT,
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
@@ -71,6 +72,10 @@ class ReelPopup(
         val shakeRoomPixels = (SHAKE_ROOM_DP * density).toInt()
         view.setPadding(shakeRoomPixels, 0, shakeRoomPixels, 0)
         tag.setOnClickListener { tagTapped() }
+        view.setOnTouchListener { _, event ->
+            if (event.action == MotionEvent.ACTION_OUTSIDE && card.visibility == View.VISIBLE) showCard(false)
+            false
+        }
         view.findViewById<View>(R.id.card_open).setOnClickListener { openApp() }
         view.findViewById<View>(R.id.card_share).setOnClickListener { share() }
         showTag()
@@ -126,9 +131,11 @@ class ReelPopup(
         val source = display.sources.firstOrNull()
         sourceRow.visibility = visibleIf(source != null)
         if (source != null) {
+            sourceQuote.text = service.getString(R.string.source_quote, source.quote)
+            sourceQuote.visibility = visibleIf(source.quote.isNotEmpty())
             sourceTitle.text = source.title
             sourceHost.text = source.host
-            sourceRow.setOnClickListener { open(Intent(Intent.ACTION_VIEW, Uri.parse(source.url))) }
+            sourceRow.setOnClickListener { open(Intent(Intent.ACTION_VIEW, source.link)) }
         }
         val isInterrupting = display.verdict != Verdict.GREEN
         showCard(isInterrupting)
