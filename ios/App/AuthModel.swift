@@ -57,6 +57,11 @@ final class AuthModel: ObservableObject {
         var errorDescription: String? { description }
     }
 
+    func signOut() {
+        Keychain.delete()
+        session = nil
+    }
+
     func validAccessToken() async throws -> String {
         guard let current = session else { throw SignedOutError() }
         if current.expiresAt > Date().addingTimeInterval(Self.refreshMarginSeconds) {

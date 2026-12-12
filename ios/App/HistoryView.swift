@@ -48,6 +48,15 @@ struct HistoryView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
+                Button(action: auth.signOut) {
+                    Image(systemName: "rectangle.portrait.and.arrow.right")
+                        .font(.system(size: 18))
+                        .foregroundStyle(Brand.grey)
+                        .frame(width: 44, height: 44)
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .accessibilityLabel("Surt")
+                .accessibilityIdentifier("sign_out")
                 if !model.entries.isEmpty {
                     VerdictTally(verdicts: model.entries.map(\.claim.verdict), numberSize: 32)
                         .padding(.horizontal, 4)
