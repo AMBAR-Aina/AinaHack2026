@@ -6,7 +6,11 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: {
     rolldownOptions: {
-      input: { landing: "index.html", studio: "studio/index.html" },
+      input: {
+        landing: "index.html",
+        studio: "studio/index.html",
+        privacy: "privacitat/index.html",
+      },
     },
   },
   server: {
