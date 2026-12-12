@@ -44,11 +44,14 @@ TOKEN_PATTERN = re.compile(r"[a-z0-9]{3,}")
 HANDLE_SEGMENT_PATTERN = re.compile(r"(@[A-Za-z0-9_.-]{1,64})\s*:")
 SAME_CONTENT_OVERLAP_THRESHOLD = 0.40
 FEED_SAME_TEXT_OVERLAP_THRESHOLD = 0.80
+FEED_VIEWPORT_STABILITY_OVERLAP = 0.25
+FEED_SWITCH_CONFIRMATION_FRAMES = 2
+MIN_HANDLE_PREFIX_CHARS = 4
 CLAIM_SEGMENT_OVERLAP_THRESHOLD = 0.50
 MIN_FUZZY_SHARED_TOKENS = 2
-SIGNIFICANT_TEXT_GROWTH_CHARS = 20
+SIGNIFICANT_TEXT_GROWTH_CHARS = 80
 MAX_CONSECUTIVE_CLASSIFIER_ERRORS = 3
-MAX_CONCURRENT_CLASSIFICATIONS = 3
+MAX_CONCURRENT_CLASSIFICATIONS = 1
 PLATFORM_TOKENS = frozenset(
     {
         "tiktok",
@@ -284,6 +287,17 @@ def has_text_overlap(first_text: str, second_text: str, *, threshold: float) -> 
     return shared_count >= MIN_FUZZY_SHARED_TOKENS and overlap >= threshold
 
 
+def are_handles_compatible(first_handle: str, second_handle: str) -> bool:
+    first_clean = first_handle.strip().lower().rstrip(".")
+    second_clean = second_handle.strip().lower().rstrip(".")
+    if first_clean and second_clean:
+        if first_clean == second_clean:
+            return True
+        shorter, longer = sorted((first_clean, second_clean), key=len)
+        return len(shorter) >= MIN_HANDLE_PREFIX_CHARS and longer.startswith(shorter)
+    return False
+
+
 def is_same_feed_identity(previous_id: str, new_id: str) -> bool:
     result = False
     if previous_id and new_id:
@@ -295,7 +309,7 @@ def is_same_feed_identity(previous_id: str, new_id: str) -> bool:
             previous_topic = extract_identity_topic_tokens(previous_id)
             new_topic = extract_identity_topic_tokens(new_id)
             if previous_handle or new_handle:
-                if previous_handle == new_handle:
+                if are_handles_compatible(previous_handle, new_handle):
                     result = (
                         bool(previous_topic & new_topic) if (previous_topic and new_topic) else True
                     )
@@ -320,15 +334,21 @@ def is_same_content(
         if screen_kind == LiveScreenKind.FEED:
             if is_same_feed_identity(previous_id, new_id):
                 return True
-            previous_handle = extract_identity_handle(previous_id).lower()
-            new_handle = extract_identity_handle(new_id).lower()
-            if previous_handle and new_handle and previous_handle != new_handle:
-                return False
-            return has_text_overlap(
+            if has_text_overlap(
                 previous_text,
                 new_text,
                 threshold=FEED_SAME_TEXT_OVERLAP_THRESHOLD,
-            )
+            ):
+                return True
+            previous_handle = extract_identity_handle(previous_id).lower()
+            new_handle = extract_identity_handle(new_id).lower()
+            if (
+                previous_handle
+                and new_handle
+                and not are_handles_compatible(previous_handle, new_handle)
+            ):
+                return False
+            return False
         return has_identity_overlap(previous_id, new_id) or has_text_overlap(
             previous_text,
             new_text,
@@ -563,6 +583,9 @@ class LiveSession:
     cumulative_transcript_segments: list[str] = field(default_factory=list)
     reel_exhausted: bool = False
     verdict_cache: dict[str, CachedVerdictRecord] = field(default_factory=dict)
+    pending_switch_id: str = ""
+    pending_switch_text: str = ""
+    pending_switch_frames: int = 0
     in_flight_reel_id: str = ""
     active_check_task: asyncio.Task[None] | None = None
     last_sent_display: LiveDisplay = field(default_factory=HiddenDisplay)
@@ -739,10 +762,24 @@ class LiveSession:
                 )
         return False
 
-    def find_local_cached_verdict(self, reel_id: str) -> VerdictDisplay | None:
+    def find_local_cached_verdict(
+        self,
+        reel_id: str,
+        visible_text: str = "",
+        screen_kind: LiveScreenKind = LiveScreenKind.REEL,
+    ) -> VerdictDisplay | None:
         record = self.verdict_cache.get(reel_id)
         if record is not None:
             return record.display
+        for cached in self.verdict_cache.values():
+            if is_same_content(
+                cached.reel_identity,
+                cached.visible_text,
+                reel_id,
+                visible_text,
+                screen_kind=screen_kind,
+            ):
+                return cached.display
         return None
 
     def should_update_visible_text(self, new_text: str) -> bool:
@@ -766,15 +803,15 @@ class LiveSession:
         ):
             if not self.checked_visible_text:
                 return True
-            if (
-                len(self.current_visible_text)
-                >= len(self.checked_visible_text) + SIGNIFICANT_TEXT_GROWTH_CHARS
-            ):
-                return True
-            return not has_text_overlap(
+            if has_text_overlap(
                 self.checked_visible_text,
                 self.current_visible_text,
                 threshold=SAME_CONTENT_OVERLAP_THRESHOLD,
+            ):
+                return False
+            return (
+                len(self.current_visible_text)
+                >= len(self.checked_visible_text) + SIGNIFICANT_TEXT_GROWTH_CHARS
             )
         return False
 
@@ -809,8 +846,45 @@ class LiveSession:
         self.active_check_task = None
         self.in_flight_reel_id = ""
 
+    def clear_pending_switch(self) -> None:
+        self.pending_switch_id = ""
+        self.pending_switch_text = ""
+        self.pending_switch_frames = 0
+
+    def should_defer_feed_switch(
+        self,
+        classification: ScreenClassification,
+    ) -> bool:
+        if (
+            classification.screen_kind == LiveScreenKind.FEED
+            and self.current_screen_kind == LiveScreenKind.FEED
+            and self.current_reel_id
+            and bool(self.in_flight_reel_id)
+            and has_text_overlap(
+                self.current_visible_text,
+                classification.visible_text,
+                threshold=FEED_VIEWPORT_STABILITY_OVERLAP,
+            )
+        ):
+            if self.pending_switch_id and is_same_content(
+                self.pending_switch_id,
+                self.pending_switch_text,
+                classification.reel_identity,
+                classification.visible_text,
+                screen_kind=LiveScreenKind.FEED,
+            ):
+                self.pending_switch_frames += 1
+            else:
+                self.pending_switch_id = classification.reel_identity
+                self.pending_switch_text = classification.visible_text
+                self.pending_switch_frames = 1
+            return self.pending_switch_frames < FEED_SWITCH_CONFIRMATION_FRAMES
+        self.clear_pending_switch()
+        return False
+
     def reset_active_item(self) -> None:
         self.cancel_active_check()
+        self.clear_pending_switch()
         self.current_reel_id = ""
         self.current_reel_aliases.clear()
         self.current_visible_text = ""
@@ -841,11 +915,13 @@ class LiveSession:
                 classification.visible_text,
                 screen_kind=classification.screen_kind,
             ):
+                self.clear_pending_switch()
                 await self.handle_same_reel(
                     classification.reel_identity,
                     classification.visible_text,
                 )
-            else:
+            elif not self.should_defer_feed_switch(classification):
+                self.clear_pending_switch()
                 await self.handle_new_reel(
                     classification.reel_identity,
                     classification.visible_text,
@@ -918,8 +994,17 @@ class LiveSession:
         else:
             self.pcm_buffer.clear()
             self.audible_bytes_since_last_check = 0
-        local_cached = self.find_local_cached_verdict(reel_id)
+        local_cached = self.find_local_cached_verdict(
+            reel_id,
+            visible_text,
+            self.current_screen_kind,
+        )
         if local_cached is not None:
+            self.verdict_cache[reel_id] = CachedVerdictRecord(
+                reel_identity=reel_id,
+                display=local_cached,
+                visible_text=visible_text,
+            )
             await self.emit_display(local_cached)
         elif requires_audio_for_screen_kind(self.current_screen_kind):
             await self.emit_display(HiddenDisplay())
@@ -1142,7 +1227,11 @@ class LiveSession:
     async def run_reel_check(self, request: LiveCheckRequest) -> None:
         started_at = time.monotonic()
         try:
-            local = self.find_local_cached_verdict(request.reel_id)
+            local = self.find_local_cached_verdict(
+                request.reel_id,
+                request.visible_text,
+                request.screen_kind,
+            )
             if local is not None:
                 self.log_stage_timings(
                     request,

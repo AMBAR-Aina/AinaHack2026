@@ -78,7 +78,8 @@ def build_instructions(*, response_language: ResponseLanguage) -> str:
         "(none, low, moderate, high, critical), and danger_score (integer 0 to 100: "
         "0=none, 25=low, 50=moderate, 75=high, 95-100=critical).\n"
         "Return no claims, topic none, danger_level none, and danger_score 0 if the text has "
-        "no verifiable factual claims."
+        "no verifiable factual claims (pure opinion, personal vlog/routine, greeting, joke, or "
+        "casual chatter without an objective factual assertion)."
     )
 
 
