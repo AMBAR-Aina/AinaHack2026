@@ -15,6 +15,8 @@ from .domain import (
     SourceKind,
     StorageError,
     StoredFactCheck,
+    TesterRequest,
+    TesterRequestStatus,
     TimeBucket,
     Verdict,
     links_to_json,
@@ -191,6 +193,69 @@ def save_fact_check(  # noqa: PLR0913
         created_at=inserted.created_at,
         claims=fact_check.claims,
     )
+
+
+class TesterRequestRow(BaseModel):
+    email: str
+    requested_at: datetime
+
+
+TESTER_REQUEST_ROWS_ADAPTER = TypeAdapter(list[TesterRequestRow])
+
+
+def save_tester_request(config: SupabaseConfig, *, email: str, now: datetime) -> None:
+    try:
+        response = HTTP_CLIENT.post(
+            f"{config.url.rstrip('/')}/rest/v1/tester_requests",
+            params={"on_conflict": "email"},
+            headers={**supabase_headers(config), "Prefer": "resolution=ignore-duplicates"},
+            json={
+                "email": email,
+                "requested_at": now.isoformat(),
+                "status": TesterRequestStatus.PENDING.value,
+            },
+            timeout=TIMEOUT,
+        )
+        response.raise_for_status()
+    except httpx.HTTPError as error:
+        raise StorageError("Failed to save the tester request to Supabase.") from error
+
+
+def list_pending_tester_requests(config: SupabaseConfig) -> tuple[TesterRequest, ...]:
+    try:
+        response = HTTP_CLIENT.get(
+            f"{config.url.rstrip('/')}/rest/v1/tester_requests",
+            params={
+                "select": "email,requested_at",
+                "status": f"eq.{TesterRequestStatus.PENDING.value}",
+                "order": "requested_at",
+            },
+            headers=supabase_headers(config),
+            timeout=TIMEOUT,
+        )
+        response.raise_for_status()
+        rows = TESTER_REQUEST_ROWS_ADAPTER.validate_json(response.content)
+    except httpx.HTTPError as error:
+        raise StorageError("Failed to list tester requests from Supabase.") from error
+    except ValidationError as error:
+        raise StorageError("Supabase returned an invalid tester request row.") from error
+    return tuple(TesterRequest(email=row.email, requested_at=row.requested_at) for row in rows)
+
+
+def set_tester_request_status(
+    config: SupabaseConfig, *, email: str, status: TesterRequestStatus
+) -> None:
+    try:
+        response = HTTP_CLIENT.patch(
+            f"{config.url.rstrip('/')}/rest/v1/tester_requests",
+            params={"email": f"eq.{email}"},
+            headers=supabase_headers(config),
+            json={"status": status.value},
+            timeout=TIMEOUT,
+        )
+        response.raise_for_status()
+    except httpx.HTTPError as error:
+        raise StorageError("Failed to update the tester request in Supabase.") from error
 
 
 def list_fact_checks(

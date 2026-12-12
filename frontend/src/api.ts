@@ -155,13 +155,13 @@ async function postCredentials(
 }
 
 export async function inviteTester(email: string): Promise<void> {
-  const response = await fetch("/v1/testers", {
+  const response = await fetch("/v1/tester-requests", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email }),
   });
   if (!response.ok) {
-    throw new Error(await failureMessage(response, "POST /v1/testers"));
+    throw new Error(await failureMessage(response, "POST /v1/tester-requests"));
   }
 }
 
