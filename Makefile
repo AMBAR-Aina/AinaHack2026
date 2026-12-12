@@ -1,4 +1,4 @@
-.PHONY: setup check check-agent-files check-workflows check-no-escape-hatches check-backend check-frontend check-android check-ios fix dev-api dev-web android-apk ios-ipa ios-testflight testers testers-remove repo-bootstrap
+.PHONY: setup check check-agent-files check-workflows check-no-escape-hatches check-backend check-frontend check-android check-ios fix dev-api dev-web benchmark android-apk ios-ipa ios-testflight testers testers-remove repo-bootstrap
 
 setup:
 	uv sync --all-packages
@@ -47,6 +47,10 @@ fix:
 # FASTAPI_ENV=development lets the API start before frontend/dist is built.
 dev-api:
 	FASTAPI_ENV=development uv run uvicorn app.api:app --reload
+
+# Live (OpenAI) vs BSC AINA stack: latency per component, claims and evidence. Needs the API keys.
+benchmark:
+	FASTAPI_ENV=development uv run python backend/benchmark/bsc_vs_live.py $(ARGS)
 
 dev-web:
 	cd frontend && pnpm dev
