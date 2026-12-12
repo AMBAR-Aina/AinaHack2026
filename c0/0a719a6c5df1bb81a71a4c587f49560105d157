@@ -1,0 +1,34 @@
+backend/src/app/db.py
+  s_8c8b9b887c6461::t_ab87f8e0d0115a 13,17
+  s_8c8b9b887c6461::t_50ea3f6310253d 394-473
+backend/src/app/application.py
+  s_8c8b9b887c6461::t_ab87f8e0d0115a 18
+  s_8c8b9b887c6461::t_50ea3f6310253d 61,694,697-700,708,712,714-720
+backend/src/app/api.py
+  s_8c8b9b887c6461::t_ab87f8e0d0115a 18,57,73,75,78,90,117,290-296,1073-1079,1296-1319,1325,1333-1354,1374,1377-1378,1387,1400-1416,1433,1436-1437,1446-1449,1456-1470,1473
+  s_8c8b9b887c6461::t_5c422b1e05df24 1321,1391-1396,1450-1455
+frontend/src/Dashboard.tsx
+  s_8c8b9b887c6461::t_b64901d59130e7 1,19-20,120-123,125,130-139,146-150,182,188-189,195,198,200-204,211
+  s_8c8b9b887c6461::t_15ea87c164af0e 337-351,355,359,361
+frontend/src/api.ts
+  s_8c8b9b887c6461::t_b64901d59130e7 120-125,136-138,285-312
+  s_8c8b9b887c6461::t_c3f208814406dc 313
+backend/src/app/domain.py
+  s_8c8b9b887c6461::t_50ea3f6310253d 757-768
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c00a719a6c5df1bb81a71a4c587f49560105d157",
+  "prompts": {},
+  "sessions": {
+    "s_8c8b9b887c6461": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "577c5cc4-1692-4a89-b863-379fab77c601",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Laia MP <laiamogasp@gmail.com>"
+    }
+  }
+}
