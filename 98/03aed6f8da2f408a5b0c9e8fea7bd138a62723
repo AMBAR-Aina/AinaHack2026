@@ -1,0 +1,22 @@
+supabase/migrations/20261212170000_create_shared_verdicts.sql
+  s_d3b22937391a5a::t_4e14b10e096a33 1-21
+backend/src/app/domain.py
+  s_d3b22937391a5a::t_4e14b10e096a33 4,407-408,433-448
+  s_d3b22937391a5a::t_c56709e1e06a76 449-450
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9803aed6f8da2f408a5b0c9e8fea7bd138a62723",
+  "prompts": {},
+  "sessions": {
+    "s_d3b22937391a5a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d70b5730-b7c4-40da-a566-49395b4237f1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Laia MP <laiamogasp@gmail.com>"
+    }
+  }
+}
