@@ -24,6 +24,13 @@
     <string name="verdict_green">Cert</string>
     <string name="verdict_amber">Enganyós</string>
     <string name="verdict_red">Fals</string>
+    <string name="verdict_title_green">Pots creure-t\'ho</string>
+    <string name="verdict_title_amber">Compte</string>
+    <string name="verdict_title_red">No t\'ho creguis</string>
+    <string name="tag_name">falç</string>
+    <string name="card_data">Què diuen les dades</string>
+    <string name="card_open">Veure-ho tot</string>
+    <string name="card_share">Comparteix</string>
     <string name="overlay_setup_title">Activa Falç sobre els reels</string>
     <string name="overlay_setup_body">Falç fa servir el servei d\'accessibilitat només per mostrar el semàfor a sobre d\'Instagram i TikTok. No llegeix res de la pantalla.</string>
     <string name="overlay_setup_steps">1. Toca «Obre els ajustos».\n2. Entra a «Aplicacions instal·lades» (o «baixades») i toca Falç.\n3. Activa-la i accepta. Tornaràs aquí sol.</string>

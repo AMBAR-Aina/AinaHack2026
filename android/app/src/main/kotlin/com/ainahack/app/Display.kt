@@ -9,6 +9,7 @@ sealed interface Display {
 
     data class Checked(
         val verdict: Verdict,
+        val claim: String,
         val reason: String,
         val sources: List<Source>,
     ) : Display
@@ -23,6 +24,7 @@ sealed interface Display {
                 "verdict" ->
                     Checked(
                         verdict = Verdict.parse(message.getString("verdict")),
+                        claim = message.getString("claim"),
                         reason = message.getString("reason"),
                         sources = parseWebSources(message.getJSONArray("sources")),
                     )

@@ -1,8 +1,10 @@
 package com.ainahack.app
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -18,16 +20,23 @@ class ReelPopup(
     private val windowManager = service.getSystemService(WindowManager::class.java)
     private val density = service.resources.displayMetrics.density
     private val view = LayoutInflater.from(service).inflate(R.layout.reel_popup, null)
-    private val light = view.findViewById<View>(R.id.popup_light)
+    private val tag = view.findViewById<View>(R.id.popup_tag)
+    private val idleLight = view.findViewById<View>(R.id.tag_idle)
+    private val listeningRing = view.findViewById<View>(R.id.tag_listening)
+    private val verdictLights =
+        mapOf(
+            Verdict.RED to view.findViewById<ImageView>(R.id.tag_light_red),
+            Verdict.AMBER to view.findViewById<ImageView>(R.id.tag_light_amber),
+            Verdict.GREEN to view.findViewById<ImageView>(R.id.tag_light_green),
+        )
+    private val verdictLabel = view.findViewById<TextView>(R.id.tag_verdict)
     private val card = view.findViewById<View>(R.id.popup_card)
-    private val cardBackground =
-        GradientDrawable().apply {
-            setColor(service.getColor(R.color.overlay_card))
-            cornerRadius = CARD_CORNER_DP * density
-        }
-    private val badge = view.findViewById<ImageView>(R.id.popup_badge)
-    private val fact = view.findViewById<TextView>(R.id.popup_fact)
-    private val source = view.findViewById<TextView>(R.id.popup_source)
+    private val title = view.findViewById<TextView>(R.id.card_title)
+    private val claim = view.findViewById<TextView>(R.id.card_claim)
+    private val reason = view.findViewById<TextView>(R.id.card_reason)
+    private val sourceRow = view.findViewById<View>(R.id.card_source)
+    private val sourceTitle = view.findViewById<TextView>(R.id.card_source_title)
+    private val sourceHost = view.findViewById<TextView>(R.id.card_source_host)
     private val handler = Handler(Looper.getMainLooper())
     private val collapseCard = Runnable { showCard(false) }
     private val layoutParams =
@@ -47,16 +56,15 @@ class ReelPopup(
     private var shownDisplay: Display = Display.Hidden
 
     init {
-        card.background = cardBackground
-        light.setOnClickListener { if (shownDisplay is Display.Checked) showCard(true) }
-        card.setOnClickListener { showCard(false) }
-        light.showIndicator(shownDisplay)
+        tag.setOnClickListener { if (shownDisplay is Display.Checked) showCard(card.visibility != View.VISIBLE) }
+        view.findViewById<View>(R.id.card_open).setOnClickListener { openApp() }
+        view.findViewById<View>(R.id.card_share).setOnClickListener { share() }
+        showTag()
     }
 
     fun render(state: LiveState) {
         if (state.display != shownDisplay) {
             shownDisplay = state.display
-            light.showIndicator(state.display)
             layoutParams.flags =
                 if (state.display is Display.Checked) {
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -80,10 +88,19 @@ class ReelPopup(
 
     private fun showVerdictCard(display: Display.Checked) {
         val color = service.getColor(display.verdict.videoColorId)
-        cardBackground.setStroke((CARD_RING_DP * density).toInt(), color)
-        badge.showVerdict(display.verdict, display.verdict.videoColorId)
-        fact.text = display.reason
-        source.showSource(display.sources)
+        verdictLabel.setText(display.verdict.labelId)
+        verdictLabel.setTextColor(color)
+        title.setText(display.verdict.titleId)
+        title.setTextColor(service.getColor(display.verdict.lightColorId))
+        claim.text = display.claim
+        reason.text = display.reason
+        val source = display.sources.firstOrNull()
+        sourceRow.visibility = visibleIf(source != null)
+        if (source != null) {
+            sourceTitle.text = source.title
+            sourceHost.text = source.host
+            sourceRow.setOnClickListener { open(Intent(Intent.ACTION_VIEW, Uri.parse(source.url))) }
+        }
         val isInterrupting = display.verdict != Verdict.GREEN
         showCard(isInterrupting)
         if (isInterrupting) handler.postDelayed(collapseCard, CARD_VISIBLE_MILLISECONDS)
@@ -92,7 +109,7 @@ class ReelPopup(
     private fun showCard(isOpen: Boolean) {
         handler.removeCallbacks(collapseCard)
         card.visibility = visibleIf(isOpen)
-        light.visibility = visibleIf(!isOpen)
+        showTag()
         layoutParams.width =
             if (isOpen) {
                 service.resources.displayMetrics.widthPixels - 2 * layoutParams.x
@@ -100,6 +117,42 @@ class ReelPopup(
                 WindowManager.LayoutParams.WRAP_CONTENT
             }
         if (isOnScreen) windowManager.updateViewLayout(view, layoutParams)
+    }
+
+    private fun showTag() {
+        val display = shownDisplay
+        val isOpen = card.visibility == View.VISIBLE
+        idleLight.visibility = visibleIf(display == Display.Hidden)
+        listeningRing.visibility = visibleIf(display == Display.Listening)
+        verdictLabel.visibility = visibleIf(display is Display.Checked && isOpen)
+        for ((verdict, light) in verdictLights) {
+            val isLit = display is Display.Checked && display.verdict == verdict
+            light.visibility = visibleIf(isLit || (display is Display.Checked && isOpen))
+            light.imageTintList =
+                ColorStateList.valueOf(service.getColor(if (isLit) verdict.videoColorId else R.color.pixel_off))
+        }
+    }
+
+    private fun openApp() = open(Intent(service, MainActivity::class.java))
+
+    private fun share() {
+        val display = shownDisplay
+        if (display is Display.Checked) {
+            val text =
+                listOfNotNull(
+                    "${service.getString(display.verdict.titleId)} · ${service.getString(display.verdict.labelId)}",
+                    display.claim,
+                    display.reason,
+                    display.sources.firstOrNull()?.url,
+                ).joinToString("\n\n")
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+            open(Intent.createChooser(send, null))
+        }
+    }
+
+    private fun open(intent: Intent) {
+        showCard(false)
+        service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     private fun setOnScreen(isVisible: Boolean) {
@@ -112,8 +165,6 @@ class ReelPopup(
     private companion object {
         const val SIDE_OFFSET_DP = 12
         const val TOP_OFFSET_DP = 98
-        const val CARD_RING_DP = 2
         const val CARD_VISIBLE_MILLISECONDS = 3_500L
-        const val CARD_CORNER_DP = 28
     }
 }
