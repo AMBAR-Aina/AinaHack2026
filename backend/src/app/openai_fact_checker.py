@@ -234,8 +234,6 @@ def parse_fact_check(
             for source in output.action.sources
         )
     )
-    raw_urls = tuple(dict.fromkeys((*search_urls, *(str(url) for url in extra_urls))))
-    url_index = build_verified_url_index(raw_urls)
     messages = [
         content.text
         for output in response.output
@@ -245,6 +243,11 @@ def parse_fact_check(
     if len(messages) != 1:
         raise FactCheckError("OpenAI did not return one fact-check result.")
     result = CheckedClaims.model_validate_json(messages[0])
+    cited_urls = tuple(str(source.url) for claim in result.claims for source in claim.sources)
+    raw_urls = tuple(
+        dict.fromkeys((*(search_urls or cited_urls), *(str(url) for url in extra_urls)))
+    )
+    url_index = build_verified_url_index(raw_urls)
     claims = tuple(
         claim
         for raw_claim in result.claims
