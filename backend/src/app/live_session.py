@@ -5,7 +5,7 @@ import re
 import struct
 import unicodedata
 import wave
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Annotated, Literal
 
@@ -236,16 +236,6 @@ class CachedVerdictRecord:
     visible_text: str = ""
 
 
-def find_best_cached_verdict(
-    reel_identity: str,
-    candidates: Iterable[CachedVerdictRecord],
-) -> CachedVerdictRecord | None:
-    return next(
-        (candidate for candidate in candidates if candidate.reel_identity == reel_identity),
-        None,
-    )
-
-
 @dataclass(frozen=True)
 class LiveDisplayMeta:
     source_app: str = ""
@@ -310,9 +300,6 @@ class LiveSessionServices:
     transcribe_audio: Callable[[AudioRecording], str]
     triage_claim: Callable[[str], TextTriage]
     check_text: Callable[[str], FactCheck]
-    lookup_memory_verdict: Callable[[str], VerdictDisplay | None]
-    load_cached_verdict: Callable[[str, str], VerdictDisplay | None]
-    store_cached_verdict: Callable[[str, str, VerdictDisplay], None]
     persist_fact_check: Callable[[str, FactCheck], None]
     send_display: Callable[[LiveDisplay, LiveDisplayMeta], Awaitable[None]]
 
@@ -326,7 +313,6 @@ class LiveSession:
     current_reel_id: str = ""
     current_visible_text: str = ""
     checked_visible_text: str = ""
-    remote_cache_checked_reel_id: str = ""
     last_jpeg: bytes = b""
     pending_screenshot: bytes = b""
     screenshot_event: asyncio.Event = field(default_factory=asyncio.Event)
@@ -415,28 +401,9 @@ class LiveSession:
                 self.last_jpeg = jpeg_bytes
                 await self.apply_classification(classification)
 
-    def find_local_cached_verdict(
-        self,
-        reel_id: str,
-        visible_text: str,
-    ) -> VerdictDisplay | None:
-        matched = find_best_cached_verdict(reel_id, self.verdict_cache.values())
-        if matched is not None:
-            self.verdict_cache[reel_id] = CachedVerdictRecord(
-                reel_identity=reel_id,
-                display=matched.display,
-                visible_text=visible_text or matched.visible_text,
-            )
-            return matched.display
-        memory_verdict = self.services.lookup_memory_verdict(reel_id)
-        if memory_verdict is not None:
-            self.verdict_cache[reel_id] = CachedVerdictRecord(
-                reel_identity=reel_id,
-                display=memory_verdict,
-                visible_text=visible_text,
-            )
-            return memory_verdict
-        return None
+    def find_local_cached_verdict(self, reel_id: str) -> VerdictDisplay | None:
+        record = self.verdict_cache.get(reel_id)
+        return record.display if record is not None else None
 
     def should_update_visible_text(self, new_text: str) -> bool:
         if new_text:
@@ -490,7 +457,6 @@ class LiveSession:
             self.current_reel_id = ""
             self.current_visible_text = ""
             self.checked_visible_text = ""
-            self.remote_cache_checked_reel_id = ""
             self.pcm_buffer.clear()
             await self.emit_display(HiddenDisplay())
 
@@ -500,10 +466,7 @@ class LiveSession:
             if self.current_reel_id in self.verdict_cache:
                 await self.emit_display(self.last_sent_display)
             else:
-                local_cached = self.find_local_cached_verdict(
-                    self.current_reel_id,
-                    self.current_visible_text,
-                )
+                local_cached = self.find_local_cached_verdict(self.current_reel_id)
                 if local_cached is not None:
                     await self.emit_display(local_cached)
                 else:
@@ -513,23 +476,20 @@ class LiveSession:
                             self.current_reel_id,
                             self.current_visible_text,
                             b"",
-                            check_remote_cache=True,
                         )
         elif self.current_reel_id not in self.verdict_cache and self.has_unchecked_visible_text():
             self.schedule_check(
                 self.current_reel_id,
                 self.current_visible_text,
                 b"",
-                check_remote_cache=False,
             )
 
     async def handle_new_reel(self, reel_id: str, visible_text: str) -> None:
         self.current_reel_id = reel_id
         self.current_visible_text = visible_text
         self.checked_visible_text = ""
-        self.remote_cache_checked_reel_id = ""
         self.pcm_buffer.clear()
-        local_cached = self.find_local_cached_verdict(reel_id, visible_text)
+        local_cached = self.find_local_cached_verdict(reel_id)
         if local_cached is not None:
             await self.emit_display(local_cached)
         else:
@@ -539,10 +499,7 @@ class LiveSession:
                     self.current_reel_id,
                     self.current_visible_text,
                     b"",
-                    check_remote_cache=True,
                 )
-            else:
-                self.spawn_task(self.lookup_remote_cache_only(reel_id, visible_text))
 
     async def handle_audio(self, pcm_chunk: bytes) -> None:
         if (
@@ -563,7 +520,6 @@ class LiveSession:
                     self.current_reel_id,
                     self.current_visible_text,
                     pcm_snapshot,
-                    check_remote_cache=False,
                 )
 
     def schedule_check(
@@ -571,8 +527,6 @@ class LiveSession:
         reel_id: str,
         visible_text: str,
         pcm_snapshot: bytes,
-        *,
-        check_remote_cache: bool,
     ) -> None:
         if self.in_flight_reel_id != reel_id:
             self.in_flight_reel_id = reel_id
@@ -583,37 +537,8 @@ class LiveSession:
                     reel_id,
                     visible_text,
                     pcm_snapshot,
-                    check_remote_cache=check_remote_cache,
                 )
             )
-
-    async def resolve_remote_cache(
-        self,
-        reel_id: str,
-        visible_text: str,
-        *,
-        should_check_remote: bool,
-    ) -> VerdictDisplay | None:
-        local = self.find_local_cached_verdict(reel_id, visible_text)
-        if local is not None:
-            return local
-        if should_check_remote and self.remote_cache_checked_reel_id != reel_id:
-            self.remote_cache_checked_reel_id = reel_id
-            return await asyncio.to_thread(
-                self.services.load_cached_verdict,
-                reel_id,
-                visible_text,
-            )
-        return None
-
-    async def lookup_remote_cache_only(self, reel_id: str, visible_text: str) -> None:
-        cached = await self.resolve_remote_cache(
-            reel_id,
-            visible_text,
-            should_check_remote=True,
-        )
-        if cached is not None:
-            await self.record_and_emit_verdict(reel_id, visible_text, cached)
 
     async def record_and_emit_verdict(
         self,
@@ -633,18 +558,7 @@ class LiveSession:
         if should_emit:
             await self.emit_display(display)
 
-    async def persist_results(
-        self,
-        record: CachedVerdictRecord,
-        combined_text: str,
-        fact_check: FactCheck,
-    ) -> None:
-        await asyncio.to_thread(
-            self.services.store_cached_verdict,
-            record.reel_identity,
-            record.visible_text,
-            record.display,
-        )
+    async def persist_results(self, combined_text: str, fact_check: FactCheck) -> None:
         await asyncio.to_thread(self.services.persist_fact_check, combined_text, fact_check)
 
     async def evaluate_reel_claim(
@@ -678,13 +592,8 @@ class LiveSession:
                     )
                     display = pick_verdict_display(triaged_result)
                     if isinstance(display, VerdictDisplay):
-                        record = CachedVerdictRecord(
-                            reel_identity=reel_id,
-                            display=display,
-                            visible_text=visible_text,
-                        )
                         await self.record_and_emit_verdict(reel_id, visible_text, display)
-                        self.spawn_task(self.persist_results(record, combined_text, triaged_result))
+                        self.spawn_task(self.persist_results(combined_text, triaged_result))
                 elif self.current_reel_id == reel_id:
                     await self.emit_display(HiddenDisplay())
 
@@ -693,18 +602,9 @@ class LiveSession:
         reel_id: str,
         visible_text: str,
         pcm_snapshot: bytes,
-        *,
-        check_remote_cache: bool,
     ) -> None:
         try:
-            cached = await self.resolve_remote_cache(
-                reel_id,
-                visible_text,
-                should_check_remote=check_remote_cache,
-            )
-            if cached is not None:
-                await self.record_and_emit_verdict(reel_id, visible_text, cached)
-            elif reel_id not in self.verdict_cache:
+            if reel_id not in self.verdict_cache:
                 await self.evaluate_reel_claim(reel_id, visible_text, pcm_snapshot)
         finally:
             if self.in_flight_reel_id == reel_id:
@@ -718,7 +618,6 @@ class LiveSession:
                         reel_id,
                         self.current_visible_text,
                         b"",
-                        check_remote_cache=False,
                     )
 
     async def close(self) -> None:

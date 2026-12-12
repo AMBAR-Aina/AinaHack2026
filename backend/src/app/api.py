@@ -47,14 +47,10 @@ from .bsc_client import (
     triage_text_with_catdecide,
 )
 from .db import (
-    RECENT_LIVE_VERDICT_LIMIT,
     SupabaseConfig,
-    get_cached_live_verdict,
     is_admin,
     list_fact_checks,
-    list_recent_cached_live_verdicts,
     run_analytics_query,
-    save_cached_live_verdict,
     save_fact_check,
 )
 from .domain import (
@@ -83,16 +79,13 @@ from .domain import (
     StorageError,
     StoredFactCheck,
     TextTriage,
-    VerdictDisplay,
 )
 from .elevenlabs_transcription import transcribe_with_elevenlabs
 from .live_session import (
-    CachedVerdictRecord,
     LiveDisplayMeta,
     LiveSession,
     LiveSessionServices,
     display_to_payload,
-    find_best_cached_verdict,
     parse_binary_frame,
     parse_hello,
 )
@@ -117,8 +110,6 @@ RSS_CONTEXT_LIMIT = 4
 MIN_SCREEN_VISIBILITY = 0.25
 MIN_SCREEN_TEXT_CHARS = 20
 LIVE_KEEPALIVE_SECONDS = 2.0
-LIVE_VERDICT_CACHE_TTL = timedelta(minutes=30)
-LIVE_VERDICT_CACHE_MAX_ITEMS = 256
 FACT_CHECK_CACHE_TTL = timedelta(minutes=30)
 FACT_CHECK_CACHE_MAX_ITEMS = 512
 WS_POLICY_VIOLATION_CODE = 1008
@@ -253,7 +244,6 @@ class NewsCache:
 
 
 _NEWS_CACHE: list[NewsCache] = []
-_LIVE_VERDICT_CACHE: dict[str, tuple[datetime, CachedVerdictRecord]] = {}
 _FACT_CHECK_CACHE: dict[FactCheckCacheKey, tuple[datetime, FactCheck]] = {}
 
 
@@ -270,37 +260,6 @@ def get_cached_news_articles(now: datetime) -> tuple[NewsArticle, ...]:
     articles = fetch_news_articles()
     _NEWS_CACHE[:] = [NewsCache(fetched_at=now, articles=articles)]
     return articles
-
-
-def get_memory_live_verdict(reel_identity: str, now: datetime) -> VerdictDisplay | None:
-    expired_keys = [
-        key
-        for key, (cached_at, _record) in _LIVE_VERDICT_CACHE.items()
-        if now - cached_at >= LIVE_VERDICT_CACHE_TTL
-    ]
-    for key in expired_keys:
-        _LIVE_VERDICT_CACHE.pop(key, None)
-    exact = _LIVE_VERDICT_CACHE.get(reel_identity)
-    return exact[1].display if exact is not None else None
-
-
-def put_memory_live_verdict(
-    reel_identity: str,
-    visible_text: str,
-    display: VerdictDisplay,
-    now: datetime,
-) -> None:
-    if len(_LIVE_VERDICT_CACHE) >= LIVE_VERDICT_CACHE_MAX_ITEMS:
-        oldest_key = min(_LIVE_VERDICT_CACHE, key=lambda key: _LIVE_VERDICT_CACHE[key][0])
-        _LIVE_VERDICT_CACHE.pop(oldest_key, None)
-    _LIVE_VERDICT_CACHE[reel_identity] = (
-        now,
-        CachedVerdictRecord(
-            reel_identity=reel_identity,
-            display=display,
-            visible_text=visible_text,
-        ),
-    )
 
 
 def normalize_fact_check_cache_key(
@@ -996,52 +955,6 @@ def build_live_services(
     def check_live_text(text: str) -> FactCheck:
         return check_facts(text, fact_checker)
 
-    def lookup_memory_verdict(reel_identity: str) -> VerdictDisplay | None:
-        return get_memory_live_verdict(reel_identity, datetime.now(UTC))
-
-    def load_cached_verdict(reel_identity: str, visible_text: str) -> VerdictDisplay | None:
-        now = datetime.now(UTC)
-        cached = get_memory_live_verdict(reel_identity, now)
-        if cached is not None:
-            return cached
-        if supabase_config is not None:
-            recent_rows = list_recent_cached_live_verdicts(
-                supabase_config,
-                limit=RECENT_LIVE_VERDICT_LIMIT,
-            )
-            records = tuple(
-                CachedVerdictRecord(reel_identity=row.reel_identity, display=row.display)
-                for row in recent_rows
-            )
-            for record in records:
-                if record.reel_identity not in _LIVE_VERDICT_CACHE:
-                    put_memory_live_verdict(record.reel_identity, "", record.display, now)
-            matched = find_best_cached_verdict(reel_identity, records)
-            if matched is not None:
-                put_memory_live_verdict(reel_identity, visible_text, matched.display, now)
-                return matched.display
-            if len(recent_rows) >= RECENT_LIVE_VERDICT_LIMIT:
-                stored = get_cached_live_verdict(supabase_config, reel_identity=reel_identity)
-                if stored is not None:
-                    put_memory_live_verdict(reel_identity, visible_text, stored, now)
-                    return stored
-        return None
-
-    def store_cached_verdict(
-        reel_identity: str,
-        visible_text: str,
-        display: VerdictDisplay,
-    ) -> None:
-        now = datetime.now(UTC)
-        put_memory_live_verdict(reel_identity, visible_text, display, now)
-        if supabase_config is not None:
-            save_cached_live_verdict(
-                supabase_config,
-                reel_identity=reel_identity,
-                display=display,
-                now=now,
-            )
-
     def persist_fact_check(text: str, fact_check: FactCheck) -> None:
         if supabase_config is not None:
             save_fact_check(
@@ -1074,9 +987,6 @@ def build_live_services(
         transcribe_audio=transcribe,
         triage_claim=triage_claim,
         check_text=check_live_text,
-        lookup_memory_verdict=lookup_memory_verdict,
-        load_cached_verdict=load_cached_verdict,
-        store_cached_verdict=store_cached_verdict,
         persist_fact_check=persist_fact_check,
         send_display=send_display,
     )
