@@ -6,7 +6,9 @@ import time
 import unittest
 from collections.abc import Callable
 from datetime import UTC, datetime
+from unittest.mock import patch
 
+from app.api import Settings, build_transcriber
 from app.application import (
     BackgroundPersistence,
     FactCheckChannel,
@@ -66,6 +68,7 @@ from app.openai_fact_checker import (
     parse_fact_check,
 )
 from app.screen_classifier import CLASSIFIER_MODEL, GEMINI_CLASSIFIER_MODEL
+from pydantic import SecretStr
 
 
 def make_pcm_silence(byte_count: int) -> bytes:
@@ -834,6 +837,54 @@ class TestCentralizedFactCheckChannel(unittest.TestCase):
         self.assertEqual(provider_calls, 1)
         self.assertEqual(len(spoken.fact_check.claims), 1)
         self.assertFalse(spoken.cache_hit)
+
+    def test_auto_transcriber_prefers_elevenlabs_then_bsc_catalan_whisper(self) -> None:
+        settings = Settings(
+            openai_api_key=SecretStr("openai-key"),
+            elevenlabs_api_key=SecretStr("eleven-key"),
+            bsc_api_key=SecretStr("bsc-key"),
+        )
+        recording = AudioRecording(content=b"wav", media_type="audio/wav")
+        calls: list[str] = []
+
+        def fake_elevenlabs(
+            _audio: AudioRecording,
+            *,
+            api_key: str,
+            language_code: str = "",
+        ) -> str:
+            calls.append(f"elevenlabs:{api_key}:{language_code}")
+            raise FactCheckError("ElevenLabs 503")
+
+        def fake_bsc(
+            _audio: AudioRecording,
+            *,
+            config: object,
+            model: str = "whisper-large-v3-ca",
+        ) -> str:
+            _ = config
+            calls.append(f"bsc:{model}")
+            return "Bon dia Catalunya"
+
+        def fake_openai(
+            _audio: AudioRecording,
+            *,
+            api_key: str,
+            language_code: str = "",
+        ) -> str:
+            calls.append(f"openai:{api_key}:{language_code}")
+            return "fallback"
+
+        with (
+            patch("app.api.transcribe_with_elevenlabs", side_effect=fake_elevenlabs),
+            patch("app.api.transcribe_with_bsc", side_effect=fake_bsc),
+            patch("app.api.transcribe_with_openai", side_effect=fake_openai),
+        ):
+            transcribe = build_transcriber(settings, stt="auto", language_code="ca")
+            transcript = transcribe(recording)
+
+        self.assertEqual(transcript, "Bon dia Catalunya")
+        self.assertEqual(calls, ["elevenlabs:eleven-key:ca", "bsc:whisper-large-v3-ca"])
 
 
 if __name__ == "__main__":
