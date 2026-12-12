@@ -1,0 +1,20 @@
+backend/src/app/api.py
+  s_54e31931462b66::t_7dcf73b1c30753 1446,1539
+  s_54e31931462b66::t_bc43eb8cc93135 1537-1538,1540-1541
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "620aed019d0838dc17c6feeb31fe50be7f54455b",
+  "prompts": {},
+  "sessions": {
+    "s_54e31931462b66": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "be6c76d8-126c-42be-9de3-bc0ad35fe0ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}
