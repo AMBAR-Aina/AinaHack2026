@@ -38,9 +38,9 @@ const androidUrl =
   "https://github.com/AMBAR-Aina/AinaHack2026/releases/download/android/Fals.apk";
 const navTargets = ["#com-funciona", "#base-de-fets"];
 const heroCardPositions = [
-  { left: "6.3%", top: "610px" },
-  { left: "36.8%", top: "700px" },
-  { left: "63.2%", top: "585px" },
+  { left: "6.3%", bottom: "170px" },
+  { left: "36.8%", bottom: "80px" },
+  { left: "63.2%", bottom: "195px" },
 ];
 const footerLinkTargets: Record<FooterLink, string> = {
   App: "#descarrega",
@@ -106,11 +106,11 @@ function Hero() {
     <section aria-labelledby="hero-title" className="relative overflow-hidden">
       <img
         alt=""
-        className="pointer-events-none absolute inset-x-0 bottom-0 w-full lg:h-[380px] lg:object-cover lg:object-bottom"
+        className="pointer-events-none absolute inset-x-0 bottom-0 w-full lg:h-[340px] lg:object-cover lg:object-bottom"
         src={halftoneWaveHero}
       />
       <div
-        className={`${pageGutter} relative flex flex-col items-center pt-16 pb-56 text-center md:pt-24 lg:h-[880px] lg:pb-0`}
+        className={`${pageGutter} relative flex flex-col items-center pt-16 pb-56 text-center md:pt-24 lg:h-[clamp(700px,calc(100dvh-100px),880px)] lg:pb-0`}
       >
         <h1
           className="relative flex items-end gap-2 pt-9 pb-7 md:gap-4"
