@@ -55,10 +55,11 @@ from app.gemini_fact_checker import (
     parse_gemini_fact_check,
 )
 from app.live_session import (
+    AUDIO_BUFFER_MAX_BYTES,
     FIRST_AUDIO_CHECK_BYTES,
+    MAX_REEL_AUDIO_WINDOWS,
     PCM_BYTES_PER_SECOND,
     ROLLING_AUDIO_INCREMENT_BYTES,
-    ROLLING_AUDIO_OVERLAP_BYTES,
     LiveDisplayMeta,
     LiveSession,
     LiveSessionServices,
@@ -261,13 +262,52 @@ class TestLiveSessionContentRules(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(stt_wav_lengths), 2)
         self.assertGreaterEqual(
             stt_wav_lengths[1],
-            ROLLING_AUDIO_OVERLAP_BYTES + ROLLING_AUDIO_INCREMENT_BYTES,
+            FIRST_AUDIO_CHECK_BYTES + ROLLING_AUDIO_INCREMENT_BYTES,
         )
         self.assertEqual(len(checked_inputs), 2)
         self.assertIn("wild story", checked_inputs[1])
         self.assertIn("bleach cures flu", checked_inputs[1])
         self.assertEqual(persisted_kinds, [SourceKind.AUDIO])
         self.assertIsInstance(displays[-1], VerdictDisplay)
+
+    async def test_looping_reel_without_a_claim_is_checked_again_on_the_next_loop(self) -> None:
+        checked_inputs: list[str] = []
+
+        def fake_check(text: str, _source_kind: SourceKind) -> FactCheck:
+            checked_inputs.append(text)
+            return FactCheck(claims=())
+
+        async def fake_send(_display: LiveDisplay, _meta: LiveDisplayMeta) -> None:
+            return None
+
+        reel_classification = ScreenClassification(
+            screen_kind=LiveScreenKind.REEL,
+            reel_identity="instagram:@guru:long-story",
+            visible_text="",
+            source_app="Instagram Reels",
+        )
+        session = LiveSession(
+            platform=LivePlatform.ANDROID,
+            services=LiveSessionServices(
+                classify_screen=lambda _jpeg: reel_classification,
+                transcribe_audio=lambda _audio: "A story with no checkable claim yet.",
+                check_text=fake_check,
+                send_display=fake_send,
+            ),
+        )
+        await session.apply_classification(reel_classification)
+        await session.handle_audio(make_pcm_speech(FIRST_AUDIO_CHECK_BYTES))
+        await drain_tasks(session)
+        for _ in range(MAX_REEL_AUDIO_WINDOWS - 1):
+            await session.handle_audio(make_pcm_speech(ROLLING_AUDIO_INCREMENT_BYTES))
+            await drain_tasks(session)
+        self.assertEqual(len(checked_inputs), MAX_REEL_AUDIO_WINDOWS)
+
+        await session.handle_audio(make_pcm_speech(AUDIO_BUFFER_MAX_BYTES))
+        await drain_tasks(session)
+        await session.close()
+
+        self.assertEqual(len(checked_inputs), MAX_REEL_AUDIO_WINDOWS + 1)
 
     async def test_streamed_reel_checks_each_committed_sentence_without_batch_stt(self) -> None:
         checked_inputs: list[str] = []
