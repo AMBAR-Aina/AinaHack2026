@@ -1175,7 +1175,7 @@ def build_live_services(
         engine="openai",
         fast_gate=False,
         use_rss_context=True,
-        fast=True,
+        response_language="ca",
         include_triage=False,
     )
     service_role_key = settings.supabase_service_role_key.get_secret_value()

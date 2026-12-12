@@ -44,5 +44,5 @@ Text, when what the phone should show changes, and every 2 s repeating the curre
 
 - Screenshots and audio live only in memory and are dropped after use. Never store, log or forward a frame to anything but the screen classifier.
 - Each screenshot is classified as `reel`, `story`, `feed`, `messages` or `other`, and each reel gets an identity. The vision model runs only when the picture changes.
-- BSC `catdecide-1` decides whether the current reel has a checkable claim. On phones a reel is checked only once its audio has been heard, never from the caption alone.
+- BSC `catdecide-1` decides whether the current reel has a checkable claim. On phones a reel is checked only once 8 s of its audio has been heard, never from the caption alone, and again on the last 14 s as new audio arrives, until a verdict lands. Reasons are in Catalan.
 - A verdict belongs to one reel and is kept by its identity for the rest of the session; it is never shared between sessions. Send `verdict` only while that reel is on screen; send `hidden` the moment it leaves, or once its check finds nothing to verify. A new reel starts `hidden`; send `listening` only while a check of the reel on screen runs. Never show a colour on a timer.
