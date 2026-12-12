@@ -38,7 +38,6 @@ from app.domain import (
     LiveDisplay,
     LiveFrameKind,
     LiveMode,
-    LivePlatform,
     LiveScreenKind,
     ScreenClassification,
     SourceKind,
@@ -59,8 +58,6 @@ from app.live_session import (
     LiveSession,
     LiveSessionServices,
     LiveTimings,
-    build_target_label,
-    display_to_payload,
 )
 from app.openai_fact_checker import (
     OpenAIResponse,
@@ -118,7 +115,6 @@ def make_live_session(
         displays.append(display)
 
     return LiveSession(
-        platform=LivePlatform.ANDROID,
         mode=mode,
         services=LiveSessionServices(
             classify_screen=lambda jpeg: ScreenClassification(
@@ -210,80 +206,6 @@ class TestTapToCheck(unittest.IsolatedAsyncioTestCase):
             [display.state for display in displays],
             ["listening", "verdict", "hidden", "listening", "verdict", "hidden"],
         )
-
-
-class TestTargetLabelAttribution(unittest.TestCase):
-    def test_target_label_distinguishes_video_tweet_comment_and_post(self) -> None:
-        self.assertEqual(
-            build_target_label(
-                screen_kind=LiveScreenKind.REEL,
-                source_app="TikTok",
-                reel_identity="tiktok:@creator:flat-earth",
-                visible_text="La Terra és plana",
-                claim="La Terra és plana",
-            ),
-            "Vídeo · @creator",
-        )
-        self.assertEqual(
-            build_target_label(
-                screen_kind=LiveScreenKind.FEED,
-                source_app="X / Twitter",
-                reel_identity="x:@alice:budget-2026",
-                visible_text=(
-                    "@alice: El pressupost es va aprovar ahir.\n"
-                    "@bob: Espanya va eliminar tots els impostos el 2026."
-                ),
-                claim="Espanya va eliminar tots els impostos el 2026.",
-            ),
-            "Tuit · @bob",
-        )
-        self.assertEqual(
-            build_target_label(
-                screen_kind=LiveScreenKind.FEED,
-                source_app="TikTok · Comentaris",
-                reel_identity="tiktok:@creator:flu-cure",
-                visible_text="@commenter42: Beure lleixiu cura la grip en dos dies.",
-                claim="Beure lleixiu cura la grip en dos dies.",
-            ),
-            "Comentari · @commenter42",
-        )
-        self.assertEqual(
-            build_target_label(
-                screen_kind=LiveScreenKind.FEED,
-                source_app="3Cat",
-                reel_identity="3cat:casa-de-fusta",
-                visible_text="Catalunya supera els vuit milions d'habitants.",
-                claim="Catalunya supera els vuit milions d'habitants.",
-            ),
-            "Post · 3Cat",
-        )
-
-    def test_display_to_payload_emits_target_label_on_all_platforms(self) -> None:
-        verdict = VerdictDisplay(
-            verdict=Verdict.RED,
-            claim="Beure lleixiu cura la grip en dos dies.",
-            reason="El lleixiu és tòxic.",
-            sources=(),
-        )
-        meta = LiveDisplayMeta(
-            source_app="Instagram · Comentaris",
-            screen_kind=LiveScreenKind.FEED,
-            detected_text="@drfake: Beure lleixiu cura la grip en dos dies.",
-            reel_identity="reels:@creator:flu-cure",
-        )
-        for platform in (LivePlatform.IOS, LivePlatform.ANDROID, LivePlatform.WEB):
-            verdict_payload = display_to_payload(verdict, platform=platform, meta=meta)
-            self.assertEqual(verdict_payload["target_label"], "Comentari · @drfake")
-            self.assertEqual(verdict_payload["source_app"], "Instagram · Comentaris")
-            self.assertEqual(verdict_payload["screen_kind"], "feed")
-
-            listening_payload = display_to_payload(ListeningDisplay(), platform=platform, meta=meta)
-            self.assertEqual(listening_payload["target_label"], "Comentari · @creator")
-            self.assertEqual(listening_payload["source_app"], "Instagram · Comentaris")
-            self.assertEqual(listening_payload["screen_kind"], "feed")
-
-        hidden_payload = display_to_payload(HiddenDisplay(), platform=LivePlatform.IOS, meta=meta)
-        self.assertEqual(hidden_payload, {"type": "display", "state": "hidden"})
 
 
 class TestQuoteAlignment(unittest.TestCase):
@@ -606,9 +528,9 @@ class TestCentralizedFactCheckChannel(unittest.TestCase):
         first_thread.join(timeout=2.0)
         second_thread.join(timeout=2.0)
 
-        screen_outcome = channel.check(
+        second_outcome = channel.check(
             FactCheckChannelRequest(
-                channel=FactCheckChannelName.SCREEN,
+                channel=FactCheckChannelName.AUDIO,
                 text=claim_text,
                 source_kind=SourceKind.TEXT,
                 options=options,
@@ -619,8 +541,8 @@ class TestCentralizedFactCheckChannel(unittest.TestCase):
 
         self.assertEqual(provider_calls, 1)
         self.assertEqual(len(saved), 1)
-        self.assertTrue(screen_outcome.cache_hit)
-        self.assertFalse(screen_outcome.persisted)
+        self.assertTrue(second_outcome.cache_hit)
+        self.assertFalse(second_outcome.persisted)
         self.assertEqual(sum(1 for _ch, hit, _persisted in results if not hit), 1)
         self.assertEqual(sum(1 for _ch, hit, _persisted in results if hit), 1)
 

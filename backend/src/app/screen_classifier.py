@@ -84,7 +84,7 @@ Return strict JSON with:
   never burned-in subtitles, overlays or other text drawn on the video; otherwise "".
 - IMPORTANT: COMPLETELY IGNORE any Falç app overlay, top iOS notification banner, Dynamic Island pill,
   or floating Picture-in-Picture card containing "Falç", "Verificant", "Escoltant", "Fals", "Cert",
-  "Enganyós", "Tuit ·", "Vídeo ·", or "Comentari ·". Never include text or handles from Falç's own
+  or "Enganyós". Never include text or handles from Falç's own
   overlay in visible_text or reel_identity."""
 
 

@@ -59,7 +59,6 @@ from .application import (
 from .bsc_client import (
     DEFAULT_BSC_BASE_URL,
     BscConfig,
-    choose_key_moment_and_slop,
     explain_claim,
     extract_claims,
     judge_claim_with_catdecide,
@@ -110,10 +109,6 @@ from .domain import (
     NoEvidencePolicy,
     PipelineConfig,
     ResponseLanguage,
-    ScreenAction,
-    ScreenApp,
-    ScreenCandidate,
-    ScreenCheckResult,
     ScreenClassification,
     SourceKind,
     StorageError,
@@ -196,8 +191,6 @@ RSS_CACHE_TTL = timedelta(seconds=300)
 RSS_STALE_MAX_TTL = timedelta(minutes=30)
 RSS_CONTEXT_LIMIT = 4
 FACT_ENGINE_CONFIG_PATH = Path(__file__).with_name("fact_engine.toml")
-MIN_SCREEN_VISIBILITY = 0.25
-MIN_SCREEN_TEXT_CHARS = 20
 LIVE_KEEPALIVE_SECONDS = 2.0
 AUTH_USER_CACHE_TTL = timedelta(minutes=2)
 AUTH_USER_CACHE_MAX_ITEMS = 256
@@ -293,25 +286,6 @@ class AnalyticsDashboardResponse(BaseModel):
 
 class NewsResponse(BaseModel):
     articles: tuple[NewsArticle, ...]
-
-
-class ScreenCandidateRequest(BaseModel):
-    id: Annotated[str, Field(min_length=1, max_length=128)]
-    text: Annotated[str, Field(pattern=r"\S")]
-    visibility: Annotated[float, Field(ge=0.0, le=1.0)] = 1.0
-    has_audio: bool = False
-
-
-class ScreenCheckRequest(BaseModel):
-    app: ScreenApp = ScreenApp.OTHER
-    candidates: Annotated[tuple[ScreenCandidateRequest, ...], Field(min_length=1, max_length=8)]
-    seen_ids: tuple[str, ...] = ()
-    detect_slop: bool = True
-    engine: FactCheckEngine = "openai"
-    use_rss_context: bool = True
-    fast: bool = False
-    response_language: ResponseLanguage = "match"
-    include_triage: bool = True
 
 
 class Settings(BaseSettings):
@@ -1402,86 +1376,6 @@ def create_spoken_tauler_answer(
     return answer_spoken_question_upload(audio, settings, options, config, AnalyticsDataset.REAL)
 
 
-def filter_screen_candidates(
-    candidates: tuple[ScreenCandidateRequest, ...],
-    seen_ids: tuple[str, ...],
-) -> tuple[ScreenCandidate, ...]:
-    seen = set(seen_ids)
-    return tuple(
-        ScreenCandidate(
-            id=item.id,
-            text=item.text.strip(),
-            visibility=item.visibility,
-            has_audio=item.has_audio,
-        )
-        for item in candidates
-        if item.id not in seen
-        and item.visibility >= MIN_SCREEN_VISIBILITY
-        and len(item.text.strip()) >= MIN_SCREEN_TEXT_CHARS
-    )
-
-
-@app.post("/v1/screen/check")
-def create_screen_check(
-    request: ScreenCheckRequest,
-    context: Annotated[FactCheckContext, Depends(get_optional_fact_check_context)],
-) -> ScreenCheckResult:
-    eligible = filter_screen_candidates(request.candidates, request.seen_ids)
-    if eligible:
-        bsc_config = get_bsc_config(context.settings)
-        selected_id, chooser_confidence, slop = choose_key_moment_and_slop(
-            eligible,
-            detect_slop=request.detect_slop,
-            config=bsc_config,
-        )
-        chosen = next((item for item in eligible if item.id == selected_id), None)
-        if chosen is not None:
-            options = FactCheckOptions(
-                engine=request.engine,
-                use_rss_context=request.use_rss_context,
-                fast=request.fast,
-                response_language=request.response_language,
-                include_triage=request.include_triage,
-            )
-            persistence = build_persistence_policy(
-                config=context.supabase_config,
-                user_id=context.user_id,
-                fast=request.fast,
-                schedule_background=context.background_tasks.add_task,
-            )
-            fact_check = run_fact_check_through_channel(
-                context.settings,
-                FactCheckChannelRequest(
-                    channel=FactCheckChannelName.SCREEN,
-                    text=chosen.text,
-                    source_kind=SourceKind.TEXT,
-                    options=options,
-                    persistence=persistence,
-                ),
-            )
-            return ScreenCheckResult(
-                action=ScreenAction.CHECKED,
-                selected_id=selected_id,
-                chooser_confidence=chooser_confidence,
-                slop=slop,
-                fact_check=fact_check,
-            )
-        return ScreenCheckResult(
-            action=ScreenAction.SKIP,
-            selected_id="",
-            chooser_confidence=chooser_confidence,
-            slop=slop,
-            fact_check=FactCheck(claims=()),
-        )
-    return ScreenCheckResult(
-        action=ScreenAction.SKIP,
-        selected_id="",
-        chooser_confidence=0.0,
-        slop=(),
-        fact_check=FactCheck(claims=()),
-    )
-
-
 def build_screen_classifier(settings: Settings) -> Callable[[bytes], ScreenClassification]:
     gemini_key = settings.gemini_api_key.get_secret_value()
     openai_key = settings.openai_api_key.get_secret_value()
@@ -1505,9 +1399,6 @@ def build_screen_classifier(settings: Settings) -> Callable[[bytes], ScreenClass
         jpeg_bytes,
         stage="screen_classifier",
     )
-
-
-LIVE_CHECKER_VERSION = "live-openai-fast-ca-1"
 
 
 @dataclass(frozen=True)
@@ -1675,7 +1566,7 @@ async def live_capture_socket(websocket: WebSocket) -> None:
         await close_live_socket(websocket, WS_INTERNAL_ERROR_CODE, str(error))
         return
 
-    session = LiveSession(platform=platform, services=services, mode=hello.mode)
+    session = LiveSession(services=services, mode=hello.mode)
 
     async def keepalive_loop() -> None:
         while True:

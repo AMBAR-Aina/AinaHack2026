@@ -48,7 +48,6 @@ MILLISECONDS_PER_SECOND = 1000.0
 class FactCheckChannelName(StrEnum):
     TEXT = "text"
     AUDIO = "audio"
-    SCREEN = "screen"
     LIVE = "live"
 
 

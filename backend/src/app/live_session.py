@@ -2,10 +2,8 @@ import array
 import asyncio
 import io
 import logging
-import re
 import struct
 import sys
-import unicodedata
 import wave
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -38,58 +36,6 @@ from .domain import (
 )
 
 LOGGER = logging.getLogger(__name__)
-TOKEN_PATTERN = re.compile(r"[a-z0-9]{3,}")
-HANDLE_SEGMENT_PATTERN = re.compile(r"(@[A-Za-z0-9_.-]{1,64})\s*:")
-MIN_FUZZY_SHARED_TOKENS = 2
-CLAIM_SEGMENT_OVERLAP_THRESHOLD = 0.50
-COMMON_STOPWORDS = frozenset(
-    {
-        "the",
-        "and",
-        "for",
-        "that",
-        "this",
-        "with",
-        "from",
-        "are",
-        "was",
-        "were",
-        "have",
-        "has",
-        "not",
-        "but",
-        "you",
-        "your",
-        "que",
-        "los",
-        "las",
-        "una",
-        "uno",
-        "por",
-        "para",
-        "con",
-        "del",
-        "sobre",
-        "como",
-        "mas",
-        "pero",
-        "son",
-        "esta",
-        "este",
-        "esto",
-        "per",
-        "amb",
-        "els",
-        "les",
-        "uns",
-        "unes",
-        "com",
-        "mes",
-        "aixo",
-        "aquest",
-        "aquesta",
-    }
-)
 BINARY_HEADER_FORMAT = ">BQ"
 BINARY_HEADER_BYTES = 9
 MAX_AUDIO_CHUNK_BYTES = 512 * 1024
@@ -99,19 +45,6 @@ PCM_BYTES_PER_SECOND = PCM_SAMPLE_RATE_HZ * 2
 SILENCE_PEAK_THRESHOLD = 200
 SILENCE_MEAN_ABS_THRESHOLD = 40
 SILENCE_SAMPLE_STRIDE = 8
-CHECKABLE_SCREEN_KINDS = frozenset(
-    {
-        LiveScreenKind.REEL,
-        LiveScreenKind.STORY,
-        LiveScreenKind.FEED,
-    }
-)
-AUDIO_REQUIRED_SCREEN_KINDS = frozenset(
-    {
-        LiveScreenKind.REEL,
-        LiveScreenKind.STORY,
-    }
-)
 
 NO_CLAIM_DISPLAY = VerdictDisplay(
     verdict=Verdict.GREEN,
@@ -203,122 +136,11 @@ def is_audible_pcm(pcm_chunk: bytes) -> bool:
     return False
 
 
-def is_checkable_screen_kind(screen_kind: LiveScreenKind) -> bool:
-    return screen_kind in CHECKABLE_SCREEN_KINDS
-
-
-def requires_audio_for_screen_kind(screen_kind: LiveScreenKind) -> bool:
-    return screen_kind in AUDIO_REQUIRED_SCREEN_KINDS
-
-
-def fold_ascii(text: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", text.casefold())
-    return "".join(char for char in decomposed if not unicodedata.combining(char))
-
-
-def normalized_tokens(text: str) -> set[str]:
-    return set(TOKEN_PATTERN.findall(fold_ascii(text))) - COMMON_STOPWORDS
-
-
-def extract_identity_handle(reel_identity: str) -> str:
-    for part in reel_identity.strip().split(":"):
-        cleaned = part.strip()
-        if cleaned.startswith("@") and len(cleaned) > 1:
-            return cleaned
-    return ""
-
-
-def token_set_overlap(first_tokens: set[str], second_tokens: set[str]) -> float:
-    if first_tokens and second_tokens:
-        smaller = min(len(first_tokens), len(second_tokens))
-        return len(first_tokens & second_tokens) / smaller
-    return 0.0
-
-
-def resolve_surface_noun(
-    screen_kind: LiveScreenKind,
-    source_app: str,
-    reel_identity: str,
-) -> str:
-    app_folded = source_app.strip().casefold()
-    identity_folded = reel_identity.strip().casefold()
-    if "coment" in app_folded or "comment" in app_folded:
-        return "Comentari"
-    if screen_kind == LiveScreenKind.FEED and (
-        "twitter" in app_folded or app_folded.startswith("x") or identity_folded.startswith("x:")
-    ):
-        return "Tuit"
-    if screen_kind in {LiveScreenKind.REEL, LiveScreenKind.STORY}:
-        return "Vídeo"
-    return "Post"
-
-
-def extract_handle_for_claim(visible_text: str, claim: str) -> str:
-    cleaned_claim = " ".join(claim.split())
-    if visible_text and cleaned_claim:
-        matches = list(HANDLE_SEGMENT_PATTERN.finditer(visible_text))
-        if matches:
-            folded_claim = " ".join(fold_ascii(cleaned_claim).split())
-            claim_tokens = normalized_tokens(cleaned_claim)
-            best_handle = ""
-            best_score = 0.0
-            for index, match in enumerate(matches):
-                handle = match.group(1)
-                body_start = match.end()
-                body_end = (
-                    matches[index + 1].start() if index + 1 < len(matches) else len(visible_text)
-                )
-                segment_body = visible_text[body_start:body_end]
-                folded_segment = " ".join(fold_ascii(segment_body).split())
-                if folded_claim and folded_claim in folded_segment:
-                    return handle
-                segment_tokens = normalized_tokens(segment_body)
-                shared = len(claim_tokens & segment_tokens)
-                overlap = token_set_overlap(claim_tokens, segment_tokens)
-                min_shared = (
-                    1 if len(claim_tokens) <= MIN_FUZZY_SHARED_TOKENS else MIN_FUZZY_SHARED_TOKENS
-                )
-                if (
-                    shared >= min_shared
-                    and overlap >= CLAIM_SEGMENT_OVERLAP_THRESHOLD
-                    and overlap > best_score
-                ):
-                    best_score = overlap
-                    best_handle = handle
-            return best_handle
-    return ""
-
-
-def build_target_label(
-    *,
-    screen_kind: LiveScreenKind,
-    source_app: str,
-    reel_identity: str,
-    visible_text: str = "",
-    claim: str = "",
-) -> str:
-    cleaned_app = source_app.strip()
-    cleaned_identity = reel_identity.strip()
-    if is_checkable_screen_kind(screen_kind) or cleaned_app or cleaned_identity:
-        noun = resolve_surface_noun(screen_kind, cleaned_app, cleaned_identity)
-        target = (
-            extract_handle_for_claim(visible_text, claim)
-            or extract_identity_handle(cleaned_identity)
-            or cleaned_app
-        )
-        if target and target.casefold() != noun.casefold():
-            return f"{noun} · {target}"
-        return noun
-    return ""
-
-
 @dataclass(frozen=True)
 class LiveDisplayMeta:
     source_app: str = ""
     screen_kind: LiveScreenKind = LiveScreenKind.OTHER
     detected_text: str = ""
-    reel_identity: str = ""
-    target_label: str = ""
 
 
 DEFAULT_LIVE_DISPLAY_META = LiveDisplayMeta()
@@ -348,16 +170,6 @@ def display_to_payload(
     else:
         payload = {"type": "display", "state": display.state}
     if isinstance(display, (VerdictDisplay, ListeningDisplay)):
-        claim_text = display.claim if isinstance(display, VerdictDisplay) else ""
-        target_label = meta.target_label or build_target_label(
-            screen_kind=meta.screen_kind,
-            source_app=meta.source_app,
-            reel_identity=meta.reel_identity,
-            visible_text=meta.detected_text,
-            claim=claim_text,
-        )
-        if target_label:
-            payload["target_label"] = target_label
         if meta.source_app:
             payload["source_app"] = meta.source_app
         if meta.screen_kind != LiveScreenKind.OTHER:
@@ -407,7 +219,6 @@ def meta_from_classification(classification: ScreenClassification) -> LiveDispla
         source_app=classification.source_app,
         screen_kind=classification.screen_kind,
         detected_text=classification.visible_text,
-        reel_identity=classification.reel_identity,
     )
 
 
@@ -425,7 +236,6 @@ def is_same_reel(checked: ScreenClassification, seen: ScreenClassification) -> b
 
 @dataclass
 class LiveSession:
-    platform: LivePlatform
     services: LiveSessionServices
     mode: LiveMode
     timings: LiveTimings = LiveTimings()

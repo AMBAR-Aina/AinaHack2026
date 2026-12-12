@@ -22,7 +22,7 @@ On a Mac, run `brew install xcodegen`, then `cd ios && xcodegen generate`. Open 
 
 For a local demo, configure `.env` as above and run `UVICORN_HOST=0.0.0.0 make dev-api` from the repository root. Set the app target's `LIVE_URL` to `ws://<your-Mac-LAN-IP>:8000/v1/live` and put both devices on the same Wi-Fi. `localhost` on the phone is the phone itself. Allow Local Network access when prompted.
 
-In Falç, start verification and confirm full-display sharing in the system picker. Switch to an app playing audio. Falç streams app audio and one screenshot per second to the `/v1/live` endpoint ([docs/LIVE_PROTOCOL.md](docs/LIVE_PROTOCOL.md)); the verdict appears in the Dynamic Island or on the Lock Screen. Return to Falç and stop verification to end the capture.
+In Falç, start verification and confirm full-display sharing in the system picker. Switch to an app playing audio and tap Comprova in the Dynamic Island: Falç streams app audio and screenshots to `/v1/live` ([docs/LIVE_PROTOCOL.md](docs/LIVE_PROTOCOL.md)) and the verdict appears in the island or on the Lock Screen. The auto toggle on the Live tab checks each new reel without a tap. Return to Falç and stop verification to end the capture.
 
 ## Setup notes
 

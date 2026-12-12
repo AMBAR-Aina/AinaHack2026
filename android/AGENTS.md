@@ -7,8 +7,9 @@
   display messages, reconnect with backoff.
 - VerdictOverlayService.kt: accessibility service that only hosts ReelPopup
   (TYPE_ACCESSIBILITY_OVERLAY); reads no screen content.
-- ReelPopup.kt: the light (idle, thinking ring, verdict) and a tap-open card with the reason and
-  source. DisplayBridge.kt holds the live state for the popup and the Live tab.
+- ReelPopup.kt: the light (idle, listening ring, verdict); tapping idle starts a check, a verdict
+  tap opens the card with the reason and source. DisplayBridge.kt holds the live state for the
+  popup and the Live tab.
 - MainActivity.kt: Google sign-in with PKCE; GoogleRedirectActivity.kt takes fals://auth back.
   SessionStore.kt keeps the verifier and the token. Then Live, Studio and History tabs;
   asks for accessibility, mic and capture consent.
