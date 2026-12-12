@@ -1,0 +1,19 @@
+frontend/src/App.tsx
+  s_8c8b9b887c6461::t_50fb4a855029a5 89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e49bb7dc8b51dfe177a4fe5cfc0556f33a24c1e0",
+  "prompts": {},
+  "sessions": {
+    "s_8c8b9b887c6461": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "577c5cc4-1692-4a89-b863-379fab77c601",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Laia MP <laiamogasp@gmail.com>"
+    }
+  }
+}
