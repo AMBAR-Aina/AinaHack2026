@@ -628,6 +628,15 @@ class TestQuoteAlignment(unittest.TestCase):
         )
         self.assertIn(result.claims[0].text, source)
 
+        transcript = (
+            "Hola a tothom. Avui us vull explicar una cosa. "
+            "La torre Eiffel està a Bogotà, a Colòmbia"
+        )
+        self.assertEqual(
+            align_claim_quote(transcript, "La torre Eiffel està a Bogotà, Colòmbia."),
+            "La torre Eiffel està a Bogotà, a Colòmbia",
+        )
+
     def test_align_claim_quote_rejects_fabricated_and_partial_word_quotes(self) -> None:
         source = "Catalonia has over eight million residents according to Idescat."
         self.assertIsNone(align_claim_quote(source, "The moon is made of green cheese."))
