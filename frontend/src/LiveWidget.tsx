@@ -473,7 +473,7 @@ export function LiveWidget({ accessToken }: { accessToken: string }) {
   return (
     <section aria-labelledby="live-widget-heading" className="space-y-10">
       <PageHeader
-        description="Comparteix una pestanya de Twitter/X, 3Cat, YouTube o Reels. Falç detecta quina app mires, filtra converses privades o bromes i mostra el veredicte només quan hi ha una afirmació verificable."
+        description="Comparteix una pestanya de Twitter/X, 3Cat, YouTube o Reels. Falç detecta quina app mires, escolta cada contingut nou i et dona un veredicte, encara que no hi hagi res a comprovar."
         eyebrow="Widget en directe · PC i navegador"
         title="Un semàfor sobre la teva pantalla."
         titleId="live-widget-heading"
@@ -653,8 +653,7 @@ export function LiveWidget({ accessToken }: { accessToken: string }) {
                     Escoltant {display.source_app || "el contingut visible"}…
                   </p>
                   <p className="text-[13px]/[19px] text-grey">
-                    <code>catdecide-1</code> filtra bromes o opinió i només
-                    activa el veredicte si detecta una afirmació comprovable.
+                    Escolta uns segons i comprova el que s'hi diu.
                   </p>
                   {display.detected_text && (
                     <p className="rounded-xl bg-paper p-3 text-[13px]/[19px]">
@@ -670,8 +669,8 @@ export function LiveWidget({ accessToken }: { accessToken: string }) {
                   <p className="text-[14px] font-bold">En repòs</p>
                   <p className="text-[13px]/[19px] text-grey">
                     Quan obris X/Twitter, 3Cat, YouTube o Reels, el widget
-                    identificarà l'app automàticament. Els xats privats
-                    (Missatges) sempre s'ignoren.
+                    identificarà l'app automàticament i comprovarà cada
+                    contingut nou.
                   </p>
                 </div>
               )}
@@ -707,9 +706,8 @@ export function LiveWidget({ accessToken }: { accessToken: string }) {
               </p>
               <p>
                 Aquest widget usa <code>/v1/live</code> (captures JPEG + PCM 16
-                kHz) amb Gemini 2.5 Flash per entendre l'app en pantalla,
-                Whisper-ca + <code>catdecide-1</code> per filtrar i OpenAI +
-                3Cat RSS per verificar.
+                kHz) en mode automàtic: un model de visió entén l'app en
+                pantalla, es transcriu l'àudio i OpenAI verifica.
               </p>
             </div>
           </aside>

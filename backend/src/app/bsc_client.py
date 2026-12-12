@@ -13,8 +13,6 @@ from .domain import (
     EvidenceSnippet,
     Explanation,
     FactCheckError,
-    ScreenCandidate,
-    SlopAssessment,
     TextTriage,
     Verdict,
     build_explanation_instructions,
@@ -26,9 +24,6 @@ from .domain import (
 DEFAULT_BSC_BASE_URL = "https://hackathon-api.applied-intelligence.bsc.es/v1"
 CATDECIDE_MODEL = "catdecide-1"
 MINIMUM_VERIFIABLE_PROBABILITY = 0.45
-MINIMUM_SCREEN_VERIFIABLE_PROBABILITY = 0.50
-SLOP_PROBABILITY_THRESHOLD = 0.65
-MAXIMUM_SCREEN_CANDIDATES = 8
 MINIMUM_RELEVANCE_SCORE = 0.25
 PROBABILITY_PERCENTAGE_DIVISOR = 100.0
 TRIAGE_DECISION_COUNT = 3
@@ -224,10 +219,6 @@ def parse_all_decisions(content: str) -> tuple[DecisionResult, ...]:
     return tuple(results)
 
 
-def parse_decision(content: str) -> DecisionResult:
-    return parse_all_decisions(content)[0]
-
-
 def ask_catdecide_many(
     prompt: str, *, config: BscConfig, model: str = CATDECIDE_MODEL
 ) -> tuple[DecisionResult, ...]:
@@ -248,67 +239,6 @@ def yes_probability(decision: DecisionResult) -> float:
     if normalized.startswith(("sí", "si", "yes")):
         return decision.probability
     return max(0.0, min(1.0, 1.0 - decision.probability))
-
-
-def choose_key_moment_and_slop(
-    candidates: tuple[ScreenCandidate, ...],
-    *,
-    detect_slop: bool,
-    config: BscConfig,
-) -> tuple[str, float, tuple[SlopAssessment, ...]]:
-    limited = candidates[:MAXIMUM_SCREEN_CANDIDATES]
-    if not limited:
-        return "", 0.0, ()
-    lines = []
-    for index, item in enumerate(limited, start=1):
-        pct = round(item.visibility * 100)
-        audio_tag = ", àudio actiu" if item.has_audio else ""
-        snippet = " ".join(item.text.split())[:350]
-        lines.append(f"[{index}] ({pct}% pantalla{audio_tag}): {snippet}")
-    options_text = "; ".join([*(str(i) for i in range(1, len(limited) + 1)), "Cap"])
-    questions = [
-        (
-            "Pregunta: Algun dels continguts visibles conté una afirmació factual verificable "
-            "(notícies, dades, ciència, política o salut) que valgui la pena comprovar?"
-        ),
-        (
-            "Pregunta: Quin contingut és el moment clau més rellevant i verificable per "
-            "fact-checkejar ara (prioritzant afirmacions factuals, visibilitat i àudio actiu)?\n"
-            f"Opcions: {options_text}"
-        ),
-    ]
-    if detect_slop:
-        for index in range(1, len(limited) + 1):
-            questions.append(
-                f"Pregunta: El contingut [{index}] sembla contingut brossa generat per IA "
-                "(AI slop, llistes genèriques o clickbait automàtic)?"
-            )
-    prompt = "Text: " + " | ".join(lines) + "\n" + "\n".join(questions)
-    decisions = ask_catdecide_many(prompt, config=config)
-    expected_count = 2 + (len(limited) if detect_slop else 0)
-    if len(decisions) < expected_count:
-        raise FactCheckError(
-            f"Expected {expected_count} catdecide-1 answers, received {len(decisions)}."
-        )
-    has_claim = yes_probability(decisions[0]) >= MINIMUM_SCREEN_VERIFIABLE_PROBABILITY
-    choice = decisions[1]
-    selected_id = ""
-    if has_claim and choice.label.isdigit():
-        chosen_index = int(choice.label) - 1
-        if 0 <= chosen_index < len(limited):
-            selected_id = limited[chosen_index].id
-    slop_assessments: list[SlopAssessment] = []
-    if detect_slop:
-        for item, slop_decision in zip(limited, decisions[2 : 2 + len(limited)], strict=True):
-            slop_prob = round(yes_probability(slop_decision), 3)
-            slop_assessments.append(
-                SlopAssessment(
-                    candidate_id=item.id,
-                    is_slop=slop_prob >= SLOP_PROBABILITY_THRESHOLD,
-                    probability=slop_prob,
-                )
-            )
-    return selected_id, round(choice.probability, 3), tuple(slop_assessments)
 
 
 def verdict_from_label(label: str) -> Verdict:

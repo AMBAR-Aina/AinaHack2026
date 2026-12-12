@@ -1,6 +1,6 @@
 # Live protocol: phone ↔ server
 
-The only way iOS and Android talk to the server while someone scrolls. Phones are dumb: they capture, stream and render. The server decides everything. Replaces `POST /v1/screen/check`, on-device text extraction and on-device reel detection.
+The only way iOS and Android talk to the server while someone scrolls. Phones are dumb: they capture, stream and render. The server decides everything. Replaces on-device text extraction and on-device reel detection.
 
 ## Connection
 
@@ -42,11 +42,11 @@ Text, when what the phone should show changes, and every 2 s repeating the curre
 
 ```json
 {"type": "display", "state": "hidden"}
-{"type": "display", "state": "listening", "target_label": "Vídeo · @creator", "source_app": "TikTok", "screen_kind": "reel"}
-{"type": "display", "state": "verdict", "verdict": "red", "claim": "…", "reason": "…", "sources": [{"title": "…", "url": "https://…", "quote": "…"}], "target_label": "Tuit · @handle", "source_app": "X / Twitter", "screen_kind": "feed"}
+{"type": "display", "state": "listening"}
+{"type": "display", "state": "verdict", "verdict": "red", "claim": "…", "reason": "…", "sources": [{"title": "…", "url": "https://…", "quote": "…"}], "source_app": "X / Twitter", "screen_kind": "feed"}
 ```
 
-`verdict` is `"green"`, `"amber"` or `"red"`. `sources` is the evidence behind the verdict, most relevant first; it is an empty list when there is none. `quote` is a sentence copied from that page and confirmed on it, or `""`. Both `listening` and `verdict` messages may include optional `"target_label"` (Catalan attribution such as `"Tuit · @handle"`, `"Comentari · @handle"`, `"Vídeo · @creator"`, `"Post · 3Cat"`), `"source_app"`, and `"screen_kind"` on all platforms (`ios`, `android`, `web`) whenever non-empty. A `verdict` message may also include optional `"topic"`, `"danger_level"`, and `"danger_score"` (`0`–`100`) fields when `"include_triage"` is `true` (default) and a topic applies; these fields are non-mandatory, so clients that only use `verdict`, `claim`, and `reason` can ignore them. `claim` and `reason` are always in Catalan: a claim heard in Spanish or English is translated. The phone shows the last `display` message exactly. With no message for 5 s, or a closed socket, it shows `hidden`.
+`verdict` is `"green"`, `"amber"` or `"red"`. `sources` is the evidence behind the verdict, most relevant first; it is an empty list when there is none. `quote` is a sentence copied from that page and confirmed on it, or `""`. Once the screen is classified, `listening` heartbeats and `verdict` may include `"source_app"` and `"screen_kind"` when known; `web` always gets them plus `"detected_text"`. A `verdict` message may also include optional `"topic"`, `"danger_level"`, and `"danger_score"` (`0`–`100`) fields when `"include_triage"` is `true` (default) and a topic applies; these fields are non-mandatory, so clients that only use `verdict`, `claim`, and `reason` can ignore them. `claim` and `reason` are always in Catalan: a claim heard in Spanish or English is translated. The phone shows the last `display` message exactly. With no message for 5 s, or a closed socket, it shows `hidden`.
 
 ## Server rules
 
@@ -56,6 +56,6 @@ The server owns every state and timing; the phone only sends `check` and renders
 - The check classifies the first screenshot after the tap. A `feed` post (X/Twitter, comments, Reddit, Threads, news) is checked from its visible text with no audio. Anything else waits for 5 s of audible speech (digital silence is skipped), then checks the transcript together with the visible text.
 - Send `verdict` with the result, then `hidden` 4 s later.
 - No checkable claim, a failed check, or no verdict 15 s after the tap: send a green `verdict` with claim `"Cap afirmació a verificar"`, reason `"No hem sentit cap afirmació que es pugui comprovar."` and no sources, then `hidden` 4 s later. Every tap ends in a verdict.
-- The server never checks without a `check` and does not track whether the reel changed after the tap.
+- In `tap` mode the server never checks without a `check`. In `auto` mode it also skips a new screen whose creator matches the reel it just checked.
 - Screenshots and audio live only in memory and are dropped after the check. Never store, log or forward a frame to anything but the screen classifier.
 - Live verification uses single-call grounded fact-checking (`gpt-4.1` with automatic `gemini-3.5-flash-lite` failover) and answers in Catalan.
