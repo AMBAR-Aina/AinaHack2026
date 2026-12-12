@@ -13,20 +13,9 @@
     android:paddingBottom="14dp">
 
     <TextView
-        android:id="@+id/script_folder"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:letterSpacing="0.11"
-        android:textAllCaps="true"
-        android:textColor="@color/grey"
-        android:textSize="11sp"
-        android:textStyle="bold" />
-
-    <TextView
         android:id="@+id/script_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
         android:ellipsize="end"
         android:fontFamily="sans-serif-medium"
         android:singleLine="true"

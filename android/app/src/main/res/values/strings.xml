@@ -17,11 +17,9 @@
     <string name="studio_record">Grava</string>
     <string name="studio_stop">Atura</string>
     <string name="studio_check">Verifica</string>
-    <string name="studio_all">Tots</string>
     <string name="studio_new">Nou guió</string>
-    <string name="studio_new_folder">Nova carpeta</string>
-    <string name="studio_folder_name">Nom de la carpeta</string>
-    <string name="studio_folder_create">Crea</string>
+    <string name="studio_title">Títol</string>
+    <string name="studio_untitled">Sense títol</string>
     <string name="studio_back">Enrere</string>
     <string name="studio_clear">Esborra</string>
     <string name="studio_clear_title">Esborrar el guió?</string>

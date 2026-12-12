@@ -7,12 +7,10 @@ import android.content.res.ColorStateList
 import android.graphics.drawable.AnimationDrawable
 import android.transition.TransitionManager
 import android.util.Log
-import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.view.animation.OvershootInterpolator
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -48,12 +46,11 @@ class StudioPanel(
     private val showSessionState: () -> Unit,
 ) {
     private val libraryView = root.findViewById<View>(R.id.studio_library)
-    private val folderChips = root.findViewById<LinearLayout>(R.id.studio_folders)
     private val scriptCards = root.findViewById<LinearLayout>(R.id.studio_scripts)
     private val editor = root.findViewById<View>(R.id.studio_editor)
+    private val title = root.findViewById<EditText>(R.id.studio_title)
     private val script = root.findViewById<ScriptEditor>(R.id.studio_script)
     private val bar = root.findViewById<ViewGroup>(R.id.studio_bar)
-    private val waveCard = root.findViewById<View>(R.id.studio_wave_card)
     private val wave = root.findViewById<DotWaveform>(R.id.studio_wave)
     private val hearing = root.findViewById<TextView>(R.id.studio_hearing)
     private val record = root.findViewById<ImageButton>(R.id.studio_record)
@@ -65,7 +62,6 @@ class StudioPanel(
     private val tally = root.findViewById<View>(R.id.studio_tally)
     private val claimCards = root.findViewById<LinearLayout>(R.id.studio_claims)
     private val library = ScriptLibrary(activity)
-    private val density = activity.resources.displayMetrics.density
     private val requests =
         ThreadPoolExecutor(
             PARALLEL_REQUESTS,
@@ -85,11 +81,11 @@ class StudioPanel(
     private var shownPartialNumber = 0
     private var cursorSentence = ""
     private var screen: StudioScreen = StudioScreen.Library
-    private var selectedFolder = ALL_FOLDERS
 
     val isEditing: Boolean get() = screen is StudioScreen.Editor
 
     init {
+        title.onTextChanged(::scriptChanged)
         script.onTextChanged(::scriptChanged)
         script.onCursorSentence = { sentence ->
             cursorSentence = sentence
@@ -112,7 +108,7 @@ class StudioPanel(
         if (current is StudioScreen.Editor) {
             stopRecording()
             hideKeyboard()
-            if (library.script(current.scriptId).text.isBlank()) library.delete(current.scriptId)
+            if (library.script(current.scriptId).isBlank) library.delete(current.scriptId)
             showLibrary()
         }
     }
@@ -121,87 +117,27 @@ class StudioPanel(
         screen = StudioScreen.Library
         editor.visibility = View.GONE
         libraryView.visibility = View.VISIBLE
-        folderChips.removeAllViews()
-        for (folder in listOf(ALL_FOLDERS) + library.folders) {
-            val label = if (folder == ALL_FOLDERS) activity.getString(R.string.studio_all) else folder
-            folderChips.addView(
-                folderChip(label, folder == selectedFolder) {
-                    selectedFolder = folder
-                    showLibrary()
-                },
-            )
-        }
-        folderChips.addView(newFolderChip())
         scriptCards.removeAllViews()
-        val shownScripts = library.scripts.filter { selectedFolder == ALL_FOLDERS || it.folder == selectedFolder }
-        for (shown in shownScripts.sortedByDescending { it.updatedAtMillis }) {
+        for (shown in library.scripts.sortedByDescending { it.updatedAtMillis }) {
             val card = LayoutInflater.from(activity).inflate(R.layout.script_card, scriptCards, false)
-            card.findViewById<TextView>(R.id.script_folder).text = shown.folder
-            card.findViewById<TextView>(R.id.script_title).text = shown.title
-            card.findViewById<TextView>(R.id.script_preview).showMessage(shown.preview)
+            card.findViewById<TextView>(R.id.script_title).text = shown.title.ifBlank { activity.getString(R.string.studio_untitled) }
+            card.findViewById<TextView>(R.id.script_preview).showMessage(shown.text.trim())
             card.setOnClickListener { openScript(shown.id) }
             scriptCards.addView(card)
         }
     }
 
-    private fun folderChip(
-        label: String,
-        isSelected: Boolean,
-        onTap: () -> Unit,
-    ): View =
-        TextView(activity).apply {
-            text = label
-            textSize = CHIP_TEXT_SP
-            gravity = Gravity.CENTER
-            setTextColor(activity.getColor(if (isSelected) R.color.white else R.color.ink))
-            setBackgroundResource(R.drawable.chip_background)
-            this.isSelected = isSelected
-            setPadding((CHIP_PADDING_DP * density).toInt(), 0, (CHIP_PADDING_DP * density).toInt(), 0)
-            layoutParams = chipLayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT)
-            setOnClickListener { onTap() }
-        }
-
-    private fun newFolderChip(): View =
-        ImageView(activity).apply {
-            setImageResource(R.drawable.ic_folder_plus)
-            imageTintList = ColorStateList.valueOf(activity.getColor(R.color.ink))
-            setBackgroundResource(R.drawable.chip_background)
-            val padding = (CHIP_ICON_PADDING_DP * density).toInt()
-            setPadding(padding, padding, padding, padding)
-            contentDescription = activity.getString(R.string.studio_new_folder)
-            layoutParams = chipLayoutParams((CHIP_ICON_WIDTH_DP * density).toInt())
-            setOnClickListener { createFolder() }
-        }
-
-    private fun chipLayoutParams(width: Int) =
-        LinearLayout.LayoutParams(width, (CHIP_HEIGHT_DP * density).toInt()).apply { marginEnd = (CHIP_GAP_DP * density).toInt() }
-
-    private fun createFolder() {
-        val dialog = showDialog(activity, View.inflate(activity, R.layout.new_folder_dialog, null))
-        val name = dialog.findViewById<EditText>(R.id.new_folder_name)
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
-        name.requestFocus()
-        dialog.findViewById<View>(R.id.new_folder_create).setOnClickListener {
-            val folder = name.text.toString().trim()
-            if (folder.isNotEmpty()) {
-                library.addFolder(folder)
-                selectedFolder = folder
-                dialog.dismiss()
-                showLibrary()
-            }
-        }
-    }
-
     private fun createScript() {
-        val folder = if (selectedFolder == ALL_FOLDERS) library.folders.first() else selectedFolder
-        openScript(library.create(folder).id)
-        script.requestFocus()
-        activity.getSystemService(InputMethodManager::class.java).showSoftInput(script, 0)
+        openScript(library.create().id)
+        title.requestFocus()
+        activity.getSystemService(InputMethodManager::class.java).showSoftInput(title, 0)
     }
 
     private fun openScript(scriptId: String) {
         screen = StudioScreen.Editor(scriptId)
-        script.setText(library.script(scriptId).text)
+        val opened = library.script(scriptId)
+        title.setText(opened.title)
+        script.setText(opened.text)
         script.setSelection(script.text.length)
         message.showMessage("")
         libraryView.visibility = View.GONE
@@ -250,8 +186,10 @@ class StudioPanel(
 
     private fun scriptChanged() {
         val current = screen
-        if (current is StudioScreen.Editor && script.text.toString() != library.script(current.scriptId).text) {
-            library.update(current.scriptId, script.text.toString())
+        if (current is StudioScreen.Editor) {
+            val stored = library.script(current.scriptId)
+            val edited = stored.copy(title = title.text.toString(), text = script.text.toString())
+            if (edited != stored) library.update(edited)
         }
         render()
     }
@@ -402,7 +340,7 @@ class StudioPanel(
         val isChecking = pendingTranscriptions > 0 || SentenceCheck.Checking in shownChecks
         script.highlight(checks)
         showCursorClaims()
-        waveCard.visibility = visibleIf(isRecording)
+        wave.visibility = visibleIf(isRecording)
         hearing.visibility = visibleIf(isRecording && hearing.text.isNotEmpty())
         record.isEnabled = isRecording || pendingTranscriptions == 0
         record.setImageResource(if (isRecording) R.drawable.ic_stop else R.drawable.ic_mic)
@@ -411,7 +349,6 @@ class StudioPanel(
         record.backgroundTintList = if (isRecording) ColorStateList.valueOf(activity.getColor(R.color.verdict_red)) else null
         record.contentDescription = activity.getString(if (isRecording) R.string.studio_stop else R.string.studio_record)
         clear.visibility = visibleIf(!isRecording)
-        check.visibility = visibleIf(!isRecording)
         check.showEnabled(sentences.any { it.text !in checks }, isBusy = false)
         checking.visibility = visibleIf(isChecking)
         if (isChecking) pulse.start() else pulse.stop()
@@ -421,13 +358,6 @@ class StudioPanel(
 
     private companion object {
         const val TAG = "Studio"
-        const val ALL_FOLDERS = ""
-        const val CHIP_HEIGHT_DP = 38
-        const val CHIP_GAP_DP = 8
-        const val CHIP_PADDING_DP = 16
-        const val CHIP_ICON_WIDTH_DP = 52
-        const val CHIP_ICON_PADDING_DP = 8
-        const val CHIP_TEXT_SP = 15f
         const val PARALLEL_REQUESTS = 4
         const val IDLE_THREAD_SECONDS = 30L
         const val RISE_MILLISECONDS = 420L
