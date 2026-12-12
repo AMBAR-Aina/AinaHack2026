@@ -122,6 +122,7 @@ export function Dashboard({
     null,
   );
   const [selectedQuestionId, setSelectedQuestionId] = useState("");
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const queryClient = useQueryClient();
   const dashboardQuery = useQuery({
     queryKey: ["analytics-dashboard", root],
@@ -219,13 +220,15 @@ export function Dashboard({
       >
         <div className="min-h-0 flex-1 overflow-y-auto p-3 lg:p-4">
           <div className="flex min-h-full flex-col justify-end gap-4">
-            {selectedAnswer === null && !question.isPending && (
-              <img
-                alt=""
-                className="m-auto hidden h-16 w-auto opacity-25 lg:block"
-                src={dotWaveformUrl}
-              />
-            )}
+            {selectedAnswer === null &&
+              !question.isPending &&
+              !isHistoryOpen && (
+                <img
+                  alt=""
+                  className="m-auto hidden h-16 w-auto opacity-25 lg:block"
+                  src={dotWaveformUrl}
+                />
+              )}
             <div aria-live="polite" className="space-y-4">
               {recording.status === "recording" && (
                 <p className="flex items-center gap-2 text-sm font-medium">
@@ -282,6 +285,7 @@ export function Dashboard({
               {selectedAnswer !== null && (
                 <AnalyticsChart
                   height={320}
+                  isSqlShown
                   onClose={() => {
                     setSelectedAnswer(null);
                     setSelectedQuestionId("");
@@ -292,69 +296,80 @@ export function Dashboard({
               )}
             </div>
 
-            {history.length > 0 && (
-              <ul
-                aria-label="Historial"
-                className="flex gap-2 overflow-x-auto pb-1 lg:flex-wrap lg:overflow-visible"
-              >
-                {history.map(({ id, question: asked }) => (
-                  <li className="shrink-0 lg:shrink" key={id}>
+            {isHistoryOpen ? (
+              <ul aria-label="Historial" className="space-y-1">
+                {history.map(({ id, question: asked, asked_at: askedAt }) => (
+                  <li key={id}>
                     <button
                       aria-current={
                         id === selectedQuestionId ? "true" : undefined
                       }
-                      className="chip-button whitespace-nowrap lg:whitespace-normal"
+                      className="source-row gap-3 p-3 text-[14px] aria-[current=true]:bg-salvia aria-[current=true]:font-bold"
                       disabled={reopen.isPending}
                       onClick={() => {
                         setSelectedQuestionId(id);
+                        setIsHistoryOpen(false);
                         reopen.mutate(id);
                       }}
                       type="button"
                     >
-                      <History
-                        aria-hidden="true"
-                        className="size-3.5 shrink-0"
-                      />
-                      {asked}
+                      <span className="min-w-0 flex-1">{asked}</span>
+                      <time
+                        className="shrink-0 text-xs font-normal text-grey"
+                        dateTime={askedAt}
+                      >
+                        {new Date(askedAt).toLocaleString("ca", {
+                          day: "numeric",
+                          month: "short",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </time>
                     </button>
                   </li>
                 ))}
               </ul>
+            ) : (
+              selectedAnswer === null &&
+              !question.isPending &&
+              !reopen.isPending && (
+                <ul
+                  aria-label="Exemples"
+                  className="flex gap-2 overflow-x-auto pb-1 lg:flex-wrap lg:overflow-visible"
+                >
+                  {exampleQuestions
+                    .filter((example) =>
+                      history.every(({ question: asked }) => asked !== example),
+                    )
+                    .map((example) => (
+                      <li className="shrink-0 lg:shrink" key={example}>
+                        <button
+                          className="chip-button whitespace-nowrap lg:whitespace-normal"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setDraft(example);
+                            question.mutate({ text: example });
+                          }}
+                          type="button"
+                        >
+                          <Sparkles
+                            aria-hidden="true"
+                            className="size-3.5 shrink-0 text-fusta"
+                          />
+                          {example}
+                        </button>
+                      </li>
+                    ))}
+                </ul>
+              )
             )}
-            <ul
-              aria-label="Exemples"
-              className="flex gap-2 overflow-x-auto pb-1 lg:flex-wrap lg:overflow-visible"
-            >
-              {exampleQuestions
-                .filter((example) =>
-                  history.every(({ question: asked }) => asked !== example),
-                )
-                .map((example) => (
-                  <li className="shrink-0 lg:shrink" key={example}>
-                    <button
-                      className="chip-button whitespace-nowrap lg:whitespace-normal"
-                      disabled={isBusy}
-                      onClick={() => {
-                        setDraft(example);
-                        question.mutate({ text: example });
-                      }}
-                      type="button"
-                    >
-                      <Sparkles
-                        aria-hidden="true"
-                        className="size-3.5 shrink-0 text-fusta"
-                      />
-                      {example}
-                    </button>
-                  </li>
-                ))}
-            </ul>
           </div>
         </div>
         <form
           className="border-t border-line p-3"
           onSubmit={(event) => {
             event.preventDefault();
+            setIsHistoryOpen(false);
             if (draft.trim()) question.mutate({ text: draft.trim() });
           }}
         >
@@ -367,6 +382,22 @@ export function Dashboard({
               placeholder={exampleQuestions[0]}
               value={draft}
             />
+            <button
+              aria-label="Historial"
+              aria-pressed={isHistoryOpen}
+              className="relative flex size-10 shrink-0 items-center justify-center rounded-full text-ink transition-colors hover:bg-paper-2 aria-pressed:bg-salvia aria-pressed:text-ampolla"
+              disabled={history.length === 0}
+              onClick={() => setIsHistoryOpen(!isHistoryOpen)}
+              title="Historial"
+              type="button"
+            >
+              <History aria-hidden="true" className="size-5" />
+              {history.length > 0 && (
+                <span className="absolute top-0.5 right-0.5 min-w-4 rounded-full bg-ampolla px-1 text-center text-[10px]/4 font-bold text-white tabular-nums">
+                  {history.length}
+                </span>
+              )}
+            </button>
             {recording.status === "recording" ? (
               <button
                 aria-label="Atura i pregunta"

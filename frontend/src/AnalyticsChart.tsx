@@ -1,8 +1,8 @@
 import {
   CircleAlert,
+  Code2,
   type LucideIcon,
   ScanSearch,
-  Table2,
   Users,
   X,
 } from "lucide-react";
@@ -357,11 +357,13 @@ export function AnalyticsChart({
   panel,
   title,
   height = 260,
+  isSqlShown = false,
   onClose,
 }: {
   panel: AnalyticsPanel;
   title?: string;
   height?: number;
+  isSqlShown?: boolean;
   onClose?: () => void;
 }) {
   const [isDataShown, setIsDataShown] = useState(false);
@@ -372,7 +374,7 @@ export function AnalyticsChart({
           {title ?? panel.query.title}
         </h3>
         <IconButton
-          icon={Table2}
+          icon={Code2}
           isPressed={isDataShown}
           label="Dades i SQL"
           onClick={() => setIsDataShown(!isDataShown)}
@@ -380,6 +382,11 @@ export function AnalyticsChart({
         {onClose && <IconButton icon={X} label="Tanca" onClick={onClose} />}
       </div>
       <PanelPlot height={height} panel={panel} />
+      {isSqlShown && !isDataShown && (
+        <pre className="overflow-x-auto rounded-lg bg-paper-2 p-3 font-mono text-xs text-grey">
+          {panel.sql}
+        </pre>
+      )}
       {isDataShown && <PanelData panel={panel} />}
     </article>
   );
