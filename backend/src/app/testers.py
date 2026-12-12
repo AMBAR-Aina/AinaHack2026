@@ -33,11 +33,11 @@ class TesterSettings(BaseSettings):
 
 
 def approve_pending_requests(supabase: SupabaseConfig, apple: AppStoreConnectConfig) -> None:
-    now = datetime.now(UTC)
     for request in list_pending_tester_requests(supabase):
-        answer = input(f"{request.email}  {request.requested_at:%d %b %H:%M}  approve? [y/n] ")
+        prompt = f"{request.email}  {request.requested_at:%d %b %H:%M}  approve? [y/n] "
+        answer = input(prompt).strip().lower()
         if answer == "y":
-            invite_to_team(apple, now, request.email)
+            invite_to_team(apple, datetime.now(UTC), request.email)
             set_tester_request_status(
                 supabase, email=request.email, status=TesterRequestStatus.INVITED
             )
@@ -45,7 +45,7 @@ def approve_pending_requests(supabase: SupabaseConfig, apple: AppStoreConnectCon
             set_tester_request_status(
                 supabase, email=request.email, status=TesterRequestStatus.REJECTED
             )
-    add_team_members_to_internal_group(apple, now)
+    add_team_members_to_internal_group(apple, datetime.now(UTC))
 
 
 def main() -> None:
@@ -68,4 +68,5 @@ def main() -> None:
         approve_pending_requests(supabase, apple)
 
 
-main()
+if __name__ == "__main__":
+    main()

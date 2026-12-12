@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 
 import httpx
 import jwt
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from .domain import StorageError
 
@@ -27,6 +27,7 @@ class AppStoreConnectConfig:
 
 class UserAttributes(BaseModel):
     username: str
+    last_name: str = Field(alias="lastName")
     roles: list[str]
 
 
@@ -41,6 +42,7 @@ class UsersBody(BaseModel):
 
 class InvitationAttributes(BaseModel):
     email: str
+    last_name: str = Field(alias="lastName")
     roles: list[str]
 
 
@@ -113,8 +115,20 @@ def invitations(config: AppStoreConnectConfig, now: datetime) -> list[Invitation
         raise StorageError("App Store Connect returned invalid invitations.") from error
 
 
+def is_invited_tester(attributes: UserAttributes | InvitationAttributes) -> bool:
+    return attributes.roles == [TESTER_ROLE] and attributes.last_name == TESTER_LAST_NAME
+
+
 def team_member_emails(config: AppStoreConnectConfig, now: datetime) -> frozenset[str]:
     return frozenset(user.attributes.username.lower() for user in team_members(config, now))
+
+
+def tester_emails(config: AppStoreConnectConfig, now: datetime) -> frozenset[str]:
+    return frozenset(
+        user.attributes.username.lower()
+        for user in team_members(config, now)
+        if is_invited_tester(user.attributes)
+    )
 
 
 def invited_emails(config: AppStoreConnectConfig, now: datetime) -> frozenset[str]:
@@ -167,7 +181,7 @@ def invite_to_team(config: AppStoreConnectConfig, now: datetime, email: str) -> 
 
 
 def add_team_members_to_internal_group(config: AppStoreConnectConfig, now: datetime) -> None:
-    for email in sorted(team_member_emails(config, now) - internal_tester_emails(config, now)):
+    for email in sorted(tester_emails(config, now) - internal_tester_emails(config, now)):
         send(
             config,
             now,
@@ -188,12 +202,11 @@ def add_team_members_to_internal_group(config: AppStoreConnectConfig, now: datet
 
 
 def remove_testers(config: AppStoreConnectConfig, now: datetime) -> int:
-    tester_roles = [TESTER_ROLE]
-    users = [user for user in team_members(config, now) if user.attributes.roles == tester_roles]
+    users = [user for user in team_members(config, now) if is_invited_tester(user.attributes)]
     pending = [
         invitation
         for invitation in invitations(config, now)
-        if invitation.attributes.roles == tester_roles
+        if is_invited_tester(invitation.attributes)
     ]
     for user in users:
         send(config, now, "DELETE", f"/v1/users/{user.id}")
