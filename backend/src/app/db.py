@@ -56,6 +56,7 @@ class SupabaseConfig:
 class StoredSourceRow(BaseModel, extra="forbid"):
     title: str
     url: str
+    quote: str = ""
 
 
 class ClaimRow(BaseModel):
@@ -81,7 +82,7 @@ class FactCheckRow(BaseModel):
 
 
 def source_rows_to_links(rows: tuple[StoredSourceRow, ...]) -> tuple[EvidenceLink, ...]:
-    return tuple(EvidenceLink(title=row.title, url=row.url) for row in rows)
+    return tuple(EvidenceLink(title=row.title, url=row.url, quote=row.quote) for row in rows)
 
 
 INSERTED_ROWS_ADAPTER = TypeAdapter(list[InsertedFactCheckRow])

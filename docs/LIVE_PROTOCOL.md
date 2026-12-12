@@ -35,10 +35,10 @@ Text, when what the phone should show changes, and every 2 s repeating the curre
 ```json
 {"type": "display", "state": "hidden"}
 {"type": "display", "state": "listening", "target_label": "Vídeo · @creator", "source_app": "TikTok", "screen_kind": "reel"}
-{"type": "display", "state": "verdict", "verdict": "red", "claim": "…", "reason": "…", "sources": [{"title": "…", "url": "https://…"}], "target_label": "Tuit · @handle", "source_app": "X / Twitter", "screen_kind": "feed"}
+{"type": "display", "state": "verdict", "verdict": "red", "claim": "…", "reason": "…", "sources": [{"title": "…", "url": "https://…", "quote": "…"}], "target_label": "Tuit · @handle", "source_app": "X / Twitter", "screen_kind": "feed"}
 ```
 
-`verdict` is `"green"`, `"amber"` or `"red"`. `sources` is the evidence behind the verdict, most relevant first; it is an empty list when there is none. Both `listening` and `verdict` messages may include optional `"target_label"` (Catalan attribution such as `"Tuit · @handle"`, `"Comentari · @handle"`, `"Vídeo · @creator"`, `"Post · 3Cat"`), `"source_app"`, and `"screen_kind"` on all platforms (`ios`, `android`, `web`) whenever non-empty. A `verdict` message may also include optional `"topic"`, `"danger_level"`, and `"danger_score"` (`0`–`100`) fields when `"include_triage"` is `true` (default) and a topic applies; these fields are non-mandatory, so clients that only use `verdict`, `claim`, and `reason` can ignore them. The phone shows the last `display` message exactly. With no message for 5 s, or a closed socket, it shows `hidden`.
+`verdict` is `"green"`, `"amber"` or `"red"`. `sources` is the evidence behind the verdict, most relevant first; it is an empty list when there is none. `quote` is a sentence copied from that page and confirmed on it, or `""`. Both `listening` and `verdict` messages may include optional `"target_label"` (Catalan attribution such as `"Tuit · @handle"`, `"Comentari · @handle"`, `"Vídeo · @creator"`, `"Post · 3Cat"`), `"source_app"`, and `"screen_kind"` on all platforms (`ios`, `android`, `web`) whenever non-empty. A `verdict` message may also include optional `"topic"`, `"danger_level"`, and `"danger_score"` (`0`–`100`) fields when `"include_triage"` is `true` (default) and a topic applies; these fields are non-mandatory, so clients that only use `verdict`, `claim`, and `reason` can ignore them. The phone shows the last `display` message exactly. With no message for 5 s, or a closed socket, it shows `hidden`.
 
 ## Server rules
 
