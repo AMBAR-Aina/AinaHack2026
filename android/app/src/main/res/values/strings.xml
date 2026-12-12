@@ -40,6 +40,7 @@
     <string name="summary_checked">Verificades</string>
     <string name="summary_false_share">Falses</string>
     <string name="summary_percent">%d%%</string>
+    <string name="history_empty">Sense registres a l\'historial</string>
     <string name="summary_empty">Cap afirmació verificable en aquesta sessió.</string>
     <string name="summary_back">Tornar</string>
     <string name="overlay_setup_title">Activa Falç sobre els reels</string>
