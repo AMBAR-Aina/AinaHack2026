@@ -304,22 +304,20 @@ def display_to_payload(
     return payload
 
 
-def pick_verdict_display(fact_check: FactCheck) -> LiveDisplay:
-    if fact_check.claims:
-        primary: Claim = max(
-            fact_check.claims,
-            key=lambda item: VERDICT_SEVERITY[item.verdict],
-        )
-        return VerdictDisplay(
-            verdict=primary.verdict,
-            claim=primary.text,
-            reason=primary.reason,
-            topic=fact_check.topic,
-            danger_level=fact_check.danger_level,
-            danger_score=fact_check.danger_score,
-            sources=primary.sources,
-        )
-    return ListeningDisplay()
+def pick_verdict_display(fact_check: FactCheck) -> VerdictDisplay:
+    primary: Claim = max(
+        fact_check.claims,
+        key=lambda item: VERDICT_SEVERITY[item.verdict],
+    )
+    return VerdictDisplay(
+        verdict=primary.verdict,
+        claim=primary.text,
+        reason=primary.reason,
+        topic=fact_check.topic,
+        danger_level=fact_check.danger_level,
+        danger_score=fact_check.danger_score,
+        sources=primary.sources,
+    )
 
 
 @dataclass(frozen=True)
@@ -574,7 +572,7 @@ class LiveSession:
         if local_cached is not None:
             await self.emit_display(local_cached)
         else:
-            await self.emit_display(ListeningDisplay())
+            await self.emit_display(HiddenDisplay())
             ready_pcm = self.take_ready_audio_snapshot()
             if ready_pcm or len(self.current_visible_text) >= MIN_VISIBLE_TEXT_CHARS:
                 self.schedule_check(
@@ -672,6 +670,8 @@ class LiveSession:
         combined_text = "\n".join(parts)
         is_heard = bool(stripped_transcript) or self.platform == LivePlatform.WEB
         if is_heard and combined_text and reel_id not in self.verdict_cache:
+            if self.current_reel_id == reel_id:
+                await self.emit_display(ListeningDisplay())
             gate_started = time.perf_counter()
             triage = await asyncio.to_thread(
                 self.services.triage_claim,
@@ -702,20 +702,15 @@ class LiveSession:
                         danger_score=triage.danger_score,
                     )
                     display = pick_verdict_display(triaged_result)
-                    if isinstance(display, VerdictDisplay):
-                        await self.record_and_emit_verdict(reel_id, visible_text, display)
-                        self.spawn_task(
-                            self.persist_results(
-                                combined_text,
-                                triaged_result,
-                                source_kind,
-                            )
+                    await self.record_and_emit_verdict(reel_id, visible_text, display)
+                    self.spawn_task(
+                        self.persist_results(
+                            combined_text,
+                            triaged_result,
+                            source_kind,
                         )
-                elif self.current_reel_id == reel_id:
-                    await self.emit_display(HiddenDisplay())
+                    )
             else:
-                if not triage.is_verifiable and self.current_reel_id == reel_id:
-                    await self.emit_display(HiddenDisplay())
                 total_ms = (time.perf_counter() - started_at) * MILLISECONDS_PER_SECOND
                 LOGGER.info(
                     "live_gate_skip platform=%s reel=%s source=%s stt_ms=%.1f gate_ms=%.1f total_ms=%.1f",
@@ -737,6 +732,8 @@ class LiveSession:
             if reel_id not in self.verdict_cache:
                 await self.evaluate_reel_claim(reel_id, visible_text, pcm_snapshot)
         finally:
+            if self.current_reel_id == reel_id and reel_id not in self.verdict_cache:
+                await self.emit_display(HiddenDisplay())
             if self.in_flight_reel_id == reel_id:
                 self.in_flight_reel_id = ""
                 if self.current_reel_id == reel_id and reel_id not in self.verdict_cache:
