@@ -1,64 +1,69 @@
 # Falç
 
-Catalan fact-checking in real time. Falç listens to the videos you scroll and tells you whether
-what they say is true, misleading or false, with the source. Creators run their script through
-the Estudi before publishing. Try it at [fals.cat](https://fals.cat).
+Verificació de fets en català, en temps real. Falç escolta els vídeos que mires mentre fas scroll
+i et diu si el que s'hi diu és cert, enganyós o fals, amb la font. Els creadors poden passar el
+guió per l'Estudi abans de publicar. Prova-ho a [fals.cat](https://fals.cat).
 
-[![Falç demo](https://img.youtube.com/vi/-Sb3vQkUm6E/maxresdefault.jpg)](https://youtu.be/-Sb3vQkUm6E)
+[![Demo de Falç](https://img.youtube.com/vi/-Sb3vQkUm6E/maxresdefault.jpg)](https://youtu.be/-Sb3vQkUm6E)
 
-## Architecture
+## Arquitectura
 
 ```
 iOS · Android · Chrome · Estudi
-        │  WebSocket /v1/live (audio + screenshots) · REST /v1/fact-checks
+        │  WebSocket /v1/live (àudio + captures) · REST /v1/fact-checks
         ▼
-FastAPI ── Supabase (auth, Postgres)
+FastAPI ── Supabase (autenticació, Postgres)
         │
-        ├─ speech-to-text
-        ├─ triage: checkable? which topic?
-        ├─ claim extraction
-        ├─ evidence: Catalan news feeds + web search
-        ├─ verdict + reason (+ rewrite in the Estudi)
-        └─ quote confirmed on the source page
+        ├─ transcripció de la veu
+        ├─ triatge: es pot verificar? de quin tema?
+        ├─ extracció d'afirmacions
+        ├─ proves: diaris en català + cerca web
+        ├─ veredicte + motiu (+ proposta de reescriptura a l'Estudi)
+        └─ comprovació que la cita és a la pàgina font
 ```
 
-- **Clients:** an iOS app (screen broadcast, verdict in the Dynamic Island), an Android app that
-  runs beside Instagram, a Chrome extension for X, and the React site with the Estudi.
-- **Live:** phones stream app audio and one screenshot per second over
-  [the live protocol](docs/LIVE_PROTOCOL.md). The server spots reels, skips ones it has already
-  checked by audio fingerprint, and decides what the phone shows. Frames stay in memory.
-- **Fact engine:** a staged pipeline with swappable providers per step, set in
-  `backend/src/app/fact_engine.toml`. Claims without evidence are dropped, not guessed.
-- **Backend layers** point inward: `domain.py` (pure types and rules) ← one adapter per external
-  service ← `application.py` (use cases) ← `api.py` (routes). `lint-imports` enforces it.
-- **Deploy:** one Vercel project serves the API and the built site; `main` deploys to production.
+- **Clients:** una app d'iOS (emissió de pantalla, veredicte a la Dynamic Island), una app
+  d'Android que funciona al costat d'Instagram, una extensió de Chrome per a X i el web amb
+  l'Estudi, en React.
+- **En directe:** els mòbils envien l'àudio de l'app i una captura de pantalla per segon amb
+  [el protocol en directe](docs/LIVE_PROTOCOL.md). El servidor detecta els vídeos, se salta els
+  que ja ha verificat gràcies a l'empremta d'àudio i decideix què mostra el mòbil. Les captures
+  només es guarden en memòria.
+- **Motor de verificació:** un procés per etapes amb proveïdors intercanviables a cada pas,
+  definit a `backend/src/app/fact_engine.toml`. Les afirmacions sense proves es descarten: no
+  s'endevinen.
+- **Capes del backend:** les dependències apunten cap a dins: `domain.py` (tipus i regles purs) ←
+  un adaptador per a cada servei extern ← `application.py` (casos d'ús) ← `api.py` (rutes).
+  `lint-imports` ho fa complir.
+- **Desplegament:** un sol projecte de Vercel serveix l'API i el web; `main` es desplega a
+  producció.
 
-## Run
+## Com executar-ho
 
 ```
-make setup     # install everything, enable the pre-commit hook
-make dev-api   # API on :8000
-make dev-web   # site on http://localhost:5173, proxies /v1 to the API
-make check     # format, lint, typecheck, build: what CI runs
+make setup     # ho instal·la tot i activa el hook de pre-commit
+make dev-api   # API al port 8000
+make dev-web   # web a http://localhost:5173, redirigeix /v1 a l'API
+make check     # format, lint, tipus i build: el mateix que la CI
 ```
 
-Needs uv, pnpm and make. Copy `.env.example` to `.env` and fill in the keys first.
+Cal tenir uv, pnpm i make. Abans, copia `.env.example` a `.env` i omple-hi les claus.
 
-**iOS:** `brew install xcodegen`, then `cd ios && xcodegen generate` and run `Fals` on an iPhone
-with iOS 27, or install it from [TestFlight](https://testflight.apple.com/join/x5Rkqh9f). For a
-local backend, run `UVICORN_HOST=0.0.0.0 make dev-api` and set `LIVE_URL` to
-`ws://<your-Mac-LAN-IP>:8000/v1/live`.
+**iOS:** `brew install xcodegen`, després `cd ios && xcodegen generate`, i executa `Fals` en un
+iPhone amb iOS 27, o instal·la l'app des de [TestFlight](https://testflight.apple.com/join/x5Rkqh9f).
+Per fer servir un backend local, executa `UVICORN_HOST=0.0.0.0 make dev-api` i posa `LIVE_URL` a
+`ws://<IP-del-Mac-a-la-xarxa-local>:8000/v1/live`.
 
 **Android:** `cd android && ./gradlew assembleDebug`.
 
-## Layout
+## Estructura
 
-| Path | What |
+| Ruta | Què hi ha |
 | --- | --- |
-| `backend/` | FastAPI app and the fact engine |
-| `frontend/` | React site and the Estudi; `src/api.ts` is the typed `/v1` client |
-| `ios/`, `android/` | Phone apps |
-| `extension/` | Chrome extension for X |
-| `supabase/migrations/` | SQL migrations, applied on push to main |
+| `backend/` | App de FastAPI i motor de verificació |
+| `frontend/` | Web en React i l'Estudi; `src/api.ts` és el client tipat de `/v1` |
+| `ios/`, `android/` | Apps de mòbil |
+| `extension/` | Extensió de Chrome per a X |
+| `supabase/migrations/` | Migracions SQL, aplicades en fer push a `main` |
 
-Rules live in each directory's `AGENTS.md`; the PR workflow is in [CONTRIBUTING.md](CONTRIBUTING.md).
+Les normes són a l'`AGENTS.md` de cada carpeta; el flux de PR, a [CONTRIBUTING.md](CONTRIBUTING.md).
