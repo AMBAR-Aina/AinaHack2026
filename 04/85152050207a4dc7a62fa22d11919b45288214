@@ -1,0 +1,43 @@
+.env.example
+  s_c72ba98a437e1f::t_9494e59d469835 7
+Makefile
+  s_c72ba98a437e1f::t_dc9b957629849b 1,51-54
+backend/benchmark/bsc_vs_live.py
+  s_c72ba98a437e1f::t_358f1232e8daa6 1-448
+backend/benchmark/claims.json
+  s_c72ba98a437e1f::t_885e686034564a 1-22
+backend/src/app/api.py
+  s_c72ba98a437e1f::t_dfefc4d5aee0ae 9,16,31,48,52,55,62-65,67,86-88,90,92-94,97-98,100-101,106-107,118-119,134-139,152-158,178,310-311,317-386,538-544,713-730,732-733,735-749,751-871,874-875,877-881,884-907,920-931,933-939,1030
+backend/src/app/application.py
+  s_c72ba98a437e1f::t_261c685944173a 20,22-24,27-28,32-33,35-36,295-387
+backend/src/app/bsc_client.py
+  s_c72ba98a437e1f::t_178bf27192cc5d 9,11,13-14,20-23,103-107,231-233,235,242-243,368-369,377,435,444,463,468,471-472,475,480,501,504,506,509-510,512-519,523,527-528,534,536,550,554-555
+backend/src/app/domain.py
+  s_c72ba98a437e1f::t_ba68fd5250fa22 1-2,104-105,128-305
+backend/src/app/fact_engine.toml
+  s_c72ba98a437e1f::t_1049bdc8d509a7 1-26
+backend/src/app/openai_fact_checker.py
+  s_c72ba98a437e1f::t_644f98f763a146 7,11,15-16,20,25,27,37-38,50,69-80,86,106,110-116,124-143,204,234,255,271,292-293,295,297-301,313-314,320,322-333,348,356-434,452,456,461,468,477-519
+backend/src/app/typesafe_jev.py
+  s_c72ba98a437e1f::t_d6bd3211083edc 1-248
+backend/tests/test_fast_reliable_harness.py
+  s_c72ba98a437e1f::t_38fd77fa75ab48 572
+pyproject.toml
+  s_c72ba98a437e1f::t_6b249325b83a35 59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0485152050207a4dc7a62fa22d11919b45288214",
+  "prompts": {},
+  "sessions": {
+    "s_c72ba98a437e1f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "57e7e253-76e9-4112-aaf0-cb037002a6d2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Laia MP <laiamogasp@gmail.com>"
+    }
+  }
+}
