@@ -8,9 +8,11 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.OvershootInterpolator
 import android.widget.ImageView
 import android.widget.TextView
 
@@ -39,13 +41,19 @@ class ReelPopup(
     private val sourceHost = view.findViewById<TextView>(R.id.card_source_host)
     private val handler = Handler(Looper.getMainLooper())
     private val collapseCard = Runnable { showCard(false) }
+    private val hideStatus =
+        Runnable {
+            isStatusShown = false
+            showTag()
+            if (isOnScreen) windowManager.updateViewLayout(view, layoutParams)
+        }
     private val layoutParams =
         WindowManager
             .LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT,
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
@@ -54,9 +62,10 @@ class ReelPopup(
             }
     private var isOnScreen = false
     private var shownDisplay: Display = Display.Hidden
+    private var isStatusShown = false
 
     init {
-        tag.setOnClickListener { if (shownDisplay is Display.Checked) showCard(card.visibility != View.VISIBLE) }
+        tag.setOnClickListener { tagTapped() }
         view.findViewById<View>(R.id.card_open).setOnClickListener { openApp() }
         view.findViewById<View>(R.id.card_share).setOnClickListener { share() }
         showTag()
@@ -65,12 +74,6 @@ class ReelPopup(
     fun render(state: LiveState) {
         if (state.display != shownDisplay) {
             shownDisplay = state.display
-            layoutParams.flags =
-                if (state.display is Display.Checked) {
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                } else {
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                }
             val display = state.display
             if (display is Display.Checked) {
                 showVerdictCard(display)
@@ -83,7 +86,28 @@ class ReelPopup(
 
     fun release() {
         handler.removeCallbacks(collapseCard)
+        handler.removeCallbacks(hideStatus)
         setOnScreen(false)
+    }
+
+    private fun tagTapped() {
+        tag.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        tag.scaleX = PRESSED_SCALE
+        tag.scaleY = PRESSED_SCALE
+        tag
+            .animate()
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(BOUNCE_MILLISECONDS)
+            .setInterpolator(OvershootInterpolator())
+        if (shownDisplay is Display.Checked) {
+            showCard(card.visibility != View.VISIBLE)
+        } else {
+            handler.removeCallbacks(hideStatus)
+            isStatusShown = true
+            showCard(false)
+            handler.postDelayed(hideStatus, STATUS_VISIBLE_MILLISECONDS)
+        }
     }
 
     private fun showVerdictCard(display: Display.Checked) {
@@ -124,7 +148,11 @@ class ReelPopup(
         val isOpen = card.visibility == View.VISIBLE
         idleLight.visibility = visibleIf(display == Display.Hidden)
         listeningRing.visibility = visibleIf(display == Display.Listening)
-        verdictLabel.visibility = visibleIf(display is Display.Checked && isOpen)
+        if (display !is Display.Checked) {
+            verdictLabel.setText(if (display == Display.Listening) R.string.indicator_listening else R.string.indicator_idle)
+            verdictLabel.setTextColor(service.getColor(R.color.white))
+        }
+        verdictLabel.visibility = visibleIf(if (display is Display.Checked) isOpen else isStatusShown)
         for ((verdict, light) in verdictLights) {
             val isLit = display is Display.Checked && display.verdict == verdict
             light.visibility = visibleIf(isLit || (display is Display.Checked && isOpen))
@@ -166,5 +194,8 @@ class ReelPopup(
         const val SIDE_OFFSET_DP = 12
         const val TOP_OFFSET_DP = 98
         const val CARD_VISIBLE_MILLISECONDS = 3_500L
+        const val STATUS_VISIBLE_MILLISECONDS = 2_000L
+        const val BOUNCE_MILLISECONDS = 320L
+        const val PRESSED_SCALE = 0.9f
     }
 }
