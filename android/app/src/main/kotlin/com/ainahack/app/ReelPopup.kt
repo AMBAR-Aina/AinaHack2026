@@ -12,11 +12,14 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.animation.OvershootInterpolator
 import android.widget.ImageView
 import android.widget.TextView
+import kotlin.math.hypot
 
 class ReelPopup(
     private val service: AccessibilityService,
@@ -63,6 +66,14 @@ class ReelPopup(
                 x = ((SIDE_OFFSET_DP - SHAKE_ROOM_DP) * density).toInt()
                 y = (TOP_OFFSET_DP * density).toInt()
             }
+    private val homeX = layoutParams.x
+    private var tagX = homeX
+    private val touchSlopPixels = ViewConfiguration.get(service).scaledTouchSlop
+    private var dragStartRawX = 0f
+    private var dragStartRawY = 0f
+    private var dragStartTagX = 0
+    private var dragStartTagY = 0
+    private var isDragging = false
     private var isOnScreen = false
     private var shownDisplay: Display = Display.Hidden
     private var dismissedDisplay: Display.Checked? = null
@@ -72,6 +83,7 @@ class ReelPopup(
         val shakeRoomPixels = (SHAKE_ROOM_DP * density).toInt()
         view.setPadding(shakeRoomPixels, 0, shakeRoomPixels, 0)
         tag.setOnClickListener { tagTapped() }
+        tag.setOnTouchListener { _, event -> dragTag(event) }
         view.findViewById<View>(R.id.card_close).setOnClickListener { dismiss() }
         view.findViewById<View>(R.id.card_open).setOnClickListener { openApp() }
         view.findViewById<View>(R.id.card_share).setOnClickListener { share() }
@@ -102,6 +114,41 @@ class ReelPopup(
         dismissedDisplay = shownDisplay as? Display.Checked
         shownDisplay = Display.Listening
         showCard(false)
+    }
+
+    private fun dragTag(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                dragStartRawX = event.rawX
+                dragStartRawY = event.rawY
+                dragStartTagX = tagX
+                dragStartTagY = layoutParams.y
+                isDragging = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val deltaX = event.rawX - dragStartRawX
+                val deltaY = event.rawY - dragStartRawY
+                if (!isDragging && hypot(deltaX, deltaY) > touchSlopPixels) {
+                    isDragging = true
+                    showCard(false)
+                }
+                if (isDragging) moveTag(dragStartTagX + deltaX.toInt(), dragStartTagY + deltaY.toInt())
+            }
+            MotionEvent.ACTION_UP -> if (!isDragging) tag.performClick()
+        }
+        return true
+    }
+
+    private fun moveTag(
+        x: Int,
+        y: Int,
+    ) {
+        val metrics = service.resources.displayMetrics
+        val tagWindowWidth = tag.width + view.paddingLeft + view.paddingRight
+        tagX = x.coerceIn(0, maxOf(0, metrics.widthPixels - tagWindowWidth))
+        layoutParams.x = tagX
+        layoutParams.y = y.coerceIn(0, maxOf(0, metrics.heightPixels - tag.height))
+        if (isOnScreen) windowManager.updateViewLayout(view, layoutParams)
     }
 
     private fun tagTapped() {
@@ -192,9 +239,11 @@ class ReelPopup(
         handler.removeCallbacks(collapseCard)
         card.visibility = visibleIf(isOpen)
         showTag()
+        layoutParams.x = if (isOpen) homeX else tagX
+        tag.translationX = if (isOpen) (tagX - homeX).toFloat() else 0f
         layoutParams.width =
             if (isOpen) {
-                service.resources.displayMetrics.widthPixels - 2 * layoutParams.x
+                service.resources.displayMetrics.widthPixels - 2 * homeX
             } else {
                 WindowManager.LayoutParams.WRAP_CONTENT
             }
