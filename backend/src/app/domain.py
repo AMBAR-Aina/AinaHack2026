@@ -365,6 +365,26 @@ class AuthenticationError(Exception):
     pass
 
 
+@dataclass(frozen=True)
+class HourlyCount:
+    hour: datetime
+    count: int
+
+
+@dataclass(frozen=True)
+class AdminMetrics:
+    users: int
+    fact_checks: int
+    anonymous_fact_checks: int
+    audio_fact_checks: int
+    green_claims: int
+    amber_claims: int
+    red_claims: int
+    shared_verdicts: int
+    pending_tester_requests: int
+    hourly_fact_checks: tuple[HourlyCount, ...]
+
+
 class LivePlatform(StrEnum):
     IOS = "ios"
     ANDROID = "android"

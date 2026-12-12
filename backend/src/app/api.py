@@ -68,6 +68,7 @@ from .bsc_client import (
 )
 from .db import (
     SupabaseConfig,
+    fetch_admin_metrics,
     find_shared_verdicts,
     insert_shared_verdict,
     is_admin,
@@ -79,6 +80,7 @@ from .db import (
 )
 from .domain import (
     SHARED_VERDICT_LIFETIME,
+    AdminMetrics,
     AnalyticsAnswer,
     AnalyticsPanel,
     AnalyticsQuery,
@@ -1144,6 +1146,16 @@ def get_me(
         email=signed_in.user.email,
         is_admin=is_admin(config, access_token=signed_in.access_token),
     )
+
+
+@app.get("/v1/admin/metrics")
+def get_admin_metrics(
+    signed_in: Annotated[SignedInUser, Depends(get_signed_in_user)],
+    config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
+) -> AdminMetrics:
+    if is_admin(config, access_token=signed_in.access_token):
+        return fetch_admin_metrics(config)
+    raise HTTPException(status_code=403, detail="Only admins can read the metrics.")
 
 
 @app.get("/v1/fact-checks")

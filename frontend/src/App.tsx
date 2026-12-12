@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, BarChart3, Radio, ScanSearch } from "lucide-react";
+import { ArrowLeft, BarChart3, Gauge, Radio, ScanSearch } from "lucide-react";
 import { lazy, type MouseEvent, Suspense, useEffect, useState } from "react";
 import dotWaveformUrl from "../../Brand/graphics/svg/falc-dot-waveform.svg";
 import wordmarkUrl from "../../Brand/logo/wordmark/svg/falc-wordmark-on-light.svg";
@@ -9,11 +9,15 @@ import { SignIn } from "./SignIn";
 import { Studio } from "./Studio";
 import { useSession } from "./session";
 
-const screenOrder = ["studio", "live", "dashboard"] as const;
+const screenOrder = ["studio", "live", "dashboard", "admin"] as const;
 type Screen = (typeof screenOrder)[number];
 
 const Dashboard = lazy(() =>
   import("./Dashboard").then((module) => ({ default: module.Dashboard })),
+);
+
+const Admin = lazy(() =>
+  import("./Admin").then((module) => ({ default: module.Admin })),
 );
 
 const screenConfig = {
@@ -35,9 +39,18 @@ const screenConfig = {
     title: "Tauler · Falç",
     Icon: BarChart3,
   },
+  admin: {
+    href: "/admin",
+    label: "Admin",
+    title: "Admin · Falç",
+    Icon: Gauge,
+  },
 } as const;
 
 function readScreenFromLocation(): Screen {
+  if (window.location.pathname.startsWith("/admin")) {
+    return "admin";
+  }
   const tab = new URLSearchParams(window.location.search).get("tab");
   if (tab === "live") {
     return "live";
@@ -82,25 +95,27 @@ function AppHeader({ signedIn }: { signedIn?: SignedInHeaderProps }) {
             aria-label="Eines"
             className="segmented order-last w-full md:order-none md:w-auto"
           >
-            {screenOrder.map((id) => {
-              const { href, label, Icon } = screenConfig[id];
-              return (
-                <a
-                  aria-current={signedIn.screen === id ? "page" : undefined}
-                  href={href}
-                  key={id}
-                  onClick={(event) => {
-                    if (isPlainNavigationClick(event)) {
-                      event.preventDefault();
-                      signedIn.onSelectScreen(id);
-                    }
-                  }}
-                >
-                  <Icon aria-hidden="true" className="size-4 shrink-0" />
-                  {label}
-                </a>
-              );
-            })}
+            {screenOrder
+              .filter((id) => id !== "admin" || signedIn.isAdmin)
+              .map((id) => {
+                const { href, label, Icon } = screenConfig[id];
+                return (
+                  <a
+                    aria-current={signedIn.screen === id ? "page" : undefined}
+                    href={href}
+                    key={id}
+                    onClick={(event) => {
+                      if (isPlainNavigationClick(event)) {
+                        event.preventDefault();
+                        signedIn.onSelectScreen(id);
+                      }
+                    }}
+                  >
+                    <Icon aria-hidden="true" className="size-4 shrink-0" />
+                    {label}
+                  </a>
+                );
+              })}
           </nav>
         )}
         <div className="flex items-center gap-3 text-sm text-grey">
@@ -186,6 +201,11 @@ function SignedInApp({
         {screen === "dashboard" && (
           <Suspense fallback={<p className="text-sm text-grey">Carregant…</p>}>
             <Dashboard accessToken={session.access_token} />
+          </Suspense>
+        )}
+        {screen === "admin" && (
+          <Suspense fallback={<p className="text-sm text-grey">Carregant…</p>}>
+            <Admin accessToken={session.access_token} />
           </Suspense>
         )}
       </main>

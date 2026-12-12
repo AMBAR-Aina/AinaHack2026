@@ -9,6 +9,7 @@ export default defineConfig({
       input: {
         landing: "index.html",
         studio: "studio/index.html",
+        admin: "admin/index.html",
         privacy: "privacitat/index.html",
       },
     },

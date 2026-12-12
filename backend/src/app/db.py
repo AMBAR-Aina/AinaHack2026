@@ -5,6 +5,7 @@ import httpx
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from .domain import (
+    AdminMetrics,
     AnalyticsMetric,
     AnalyticsPoint,
     AnalyticsQuery,
@@ -86,6 +87,7 @@ def source_rows_to_links(rows: tuple[StoredSourceRow, ...]) -> tuple[EvidenceLin
 INSERTED_ROWS_ADAPTER = TypeAdapter(list[InsertedFactCheckRow])
 FACT_CHECK_ROWS_ADAPTER = TypeAdapter(list[FactCheckRow])
 IS_ADMIN_ADAPTER = TypeAdapter(bool)
+ADMIN_METRICS_ADAPTER = TypeAdapter(AdminMetrics)
 
 
 class AnalyticsRow(BaseModel, extra="forbid"):
@@ -313,6 +315,22 @@ def is_admin(config: SupabaseConfig, *, access_token: str) -> bool:
         raise StorageError("Failed to check the admin role in Supabase.") from error
     except ValidationError as error:
         raise StorageError("Supabase returned an invalid admin role.") from error
+
+
+def fetch_admin_metrics(config: SupabaseConfig) -> AdminMetrics:
+    try:
+        response = HTTP_CLIENT.post(
+            f"{config.url.rstrip('/')}/rest/v1/rpc/admin_metrics",
+            headers=supabase_headers(config),
+            json={},
+            timeout=TIMEOUT,
+        )
+        response.raise_for_status()
+        return ADMIN_METRICS_ADAPTER.validate_json(response.content)
+    except httpx.HTTPError as error:
+        raise StorageError("Failed to read the admin metrics from Supabase.") from error
+    except ValidationError as error:
+        raise StorageError("Supabase returned invalid admin metrics.") from error
 
 
 def sql_text_literal(value: str) -> str:

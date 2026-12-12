@@ -117,6 +117,21 @@ const analyticsAnswerResponse = z.object({
   panel: analyticsPanelSchema,
 });
 
+const adminMetricsSchema = z.object({
+  users: z.number(),
+  fact_checks: z.number(),
+  anonymous_fact_checks: z.number(),
+  audio_fact_checks: z.number(),
+  green_claims: z.number(),
+  amber_claims: z.number(),
+  red_claims: z.number(),
+  shared_verdicts: z.number(),
+  pending_tester_requests: z.number(),
+  hourly_fact_checks: z.array(
+    z.object({ hour: z.iso.datetime({ offset: true }), count: z.number() }),
+  ),
+});
+
 export type FactCheck = z.infer<typeof factCheckResponse>;
 export type StoredFactCheck = z.infer<typeof storedFactCheckSchema>;
 export type NewsArticle = z.infer<typeof newsArticleSchema>;
@@ -126,6 +141,7 @@ export type Me = z.infer<typeof meSchema>;
 export type AnalyticsDimension = z.infer<typeof analyticsDimensionSchema>;
 export type AnalyticsPanel = z.infer<typeof analyticsPanelSchema>;
 export type AnalyticsAnswer = z.infer<typeof analyticsAnswerResponse>;
+export type AdminMetrics = z.infer<typeof adminMetricsSchema>;
 
 function bearer(accessToken: string): { Authorization: string } {
   return { Authorization: `Bearer ${accessToken}` };
@@ -257,6 +273,18 @@ export async function fetchRecentFactChecks(
     throw new Error(`GET /v1/fact-checks answered ${response.status}`);
   }
   return factCheckHistoryResponse.parse(await response.json()).checks;
+}
+
+export async function fetchAdminMetrics(
+  accessToken: string,
+): Promise<AdminMetrics> {
+  const response = await fetch("/v1/admin/metrics", {
+    headers: bearer(accessToken),
+  });
+  if (!response.ok) {
+    throw new Error(await failureMessage(response, "GET /v1/admin/metrics"));
+  }
+  return adminMetricsSchema.parse(await response.json());
 }
 
 export async function fetchAnalyticsDashboard(
