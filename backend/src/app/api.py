@@ -585,10 +585,9 @@ def get_signed_in_user(
     credentials: Annotated[HTTPAuthorizationCredentials, Depends(HTTPBearer())],
     config: Annotated[SupabaseAuthConfig, Depends(get_supabase_auth_config)],
 ) -> SignedInUser:
-    return SignedInUser(
-        user=get_verified_user(config, access_token=credentials.credentials, now=datetime.now(UTC)),
-        access_token=credentials.credentials,
-    )
+    user = get_verified_user(config, access_token=credentials.credentials, now=datetime.now(UTC))
+    LOGGER.info("user=%s", user.id)
+    return SignedInUser(user=user, access_token=credentials.credentials)
 
 
 def get_optional_user_id(
@@ -599,11 +598,14 @@ def get_optional_user_id(
 ) -> str | None:
     if credentials:
         config = get_supabase_auth_config(settings)
-        return get_verified_user(
+        user_id = get_verified_user(
             config,
             access_token=credentials.credentials,
             now=datetime.now(UTC),
         ).id
+        LOGGER.info("user=%s", user_id)
+        return user_id
+    LOGGER.info("user=anonymous")
     return None
 
 
@@ -1602,7 +1604,6 @@ async def live_capture_socket(websocket: WebSocket) -> None:
     try:
         hello = parse_hello(await receive_live_hello(websocket))
         platform = hello.platform
-        LIVE_SESSION_TAG.set(f"live {platform.value} {secrets.token_hex(3)}")
         user_id = (
             (
                 await asyncio.to_thread(
@@ -1614,6 +1615,9 @@ async def live_capture_socket(websocket: WebSocket) -> None:
             ).id
             if hello.access_token
             else None
+        )
+        LIVE_SESSION_TAG.set(
+            f"live {platform.value} {secrets.token_hex(3)} user={user_id or 'anonymous'}"
         )
         services = build_live_services(
             settings,
