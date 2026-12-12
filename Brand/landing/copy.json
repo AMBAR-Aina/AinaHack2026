@@ -53,22 +53,32 @@
   },
   "factBase": {
     "eyebrow": "EL MOTOR",
-    "title": "Una base de fets i un cercador. Junts.",
+    "title": "Primer, la base de fets. Si no hi és, el cercador.",
+    "claim": { "label": "Afirmació", "text": "«La crema solar no protegeix de res»" },
     "base": {
       "title": "Base de fets",
-      "text": "Les últimes notícies de 14 mitjans i verificadors: Verificat, 3CatInfo, VilaWeb, Ara, EFE Verifica, Maldita.es i més.",
+      "text": "Les últimes notícies de 14 mitjans i verificadors.",
       "sources": [
         { "title": "Verificat", "meta": "Verificador de fets" },
         { "title": "3CatInfo", "meta": "Notícies" },
         { "title": "EFE Verifica", "meta": "Verificador de fets" }
-      ]
+      ],
+      "status": "No hi és"
     },
     "search": {
       "title": "Cercador de fets",
-      "text": "Quan la dada no hi és, Falç busca a mitjans i verificadors fiables, i et mostra d'on ve cada resposta.",
-      "placeholder": "«La crema solar no protegeix de res»",
-      "button": "Verifica",
-      "result": { "verdict": "fals", "meta": "3 fonts", "text": "La crema solar redueix el risc de cremades i de càncer de pell. Ho confirmen l'OMS i l'Associació Espanyola contra el Càncer." }
+      "text": "Busca en directe a fonts fiables.",
+      "sources": [
+        { "title": "OMS", "meta": "Organització Mundial de la Salut" },
+        { "title": "AECC", "meta": "Associació Espanyola contra el Càncer" }
+      ],
+      "status": "Trobat"
+    },
+    "result": {
+      "label": "Veredicte",
+      "verdict": "fals",
+      "meta": "2 fonts",
+      "text": "La crema solar redueix el risc de cremades i de càncer de pell."
     }
   },
   "faq": {
