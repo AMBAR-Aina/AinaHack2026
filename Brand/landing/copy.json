@@ -4,6 +4,7 @@
     "cta": "Descarrega"
   },
   "stores": ["iPhone", "Android"],
+  "testflight": "TestFlight",
   "hero": {
     "headline": "És fals",
     "headlineEndsWith": "falç question mark (logo/question-mark/falc-question-mark-bold.svg)",

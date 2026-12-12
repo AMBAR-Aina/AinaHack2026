@@ -29,6 +29,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from starlette.responses import Response
 from starlette.websockets import WebSocketDisconnect
 
+from .app_store_connect import (
+    AppStoreConnectConfig,
+    add_team_members_to_internal_group,
+    invite_to_team,
+)
 from .application import (
     BackgroundPersistence,
     FactCheckChannel,
@@ -133,6 +138,8 @@ MILLISECONDS_PER_SECOND = 1000.0
 WS_POLICY_VIOLATION_CODE = 1008
 WS_INTERNAL_ERROR_CODE = 1011
 WS_MAX_REASON_CHARS = 120
+FALS_APP_ID = "6846203537"
+INTERNAL_TESTER_GROUP_ID = "1beacd5d-15f4-4a77-9a77-13a125b156ab"
 
 type SttKind = Literal["auto", "openai", "elevenlabs", "bsc-ca", "bsc"]
 
@@ -174,6 +181,10 @@ class TranscriptionResponse(BaseModel):
 class SignInRequest(BaseModel):
     email: Annotated[str, Field(pattern=r"^[^@\s]+@[^@\s]+$", max_length=320)]
     password: Annotated[SecretStr, Field(min_length=1)]
+
+
+class TesterInviteRequest(BaseModel):
+    email: Annotated[str, Field(pattern=r"^[^@\s]+@[^@\s]+$", max_length=320)]
 
 
 class SignUpRequest(SignInRequest):
@@ -246,6 +257,9 @@ class Settings(BaseSettings):
     supabase_url: str = ""
     supabase_service_role_key: SecretStr = SecretStr("")
     supabase_anon_key: str = ""
+    app_store_connect_key_id: str = ""
+    app_store_connect_issuer_id: str = ""
+    app_store_connect_private_key: SecretStr = SecretStr("")
 
 
 @dataclass
@@ -425,6 +439,24 @@ def get_supabase_auth_config(
     if not settings.supabase_url or not settings.supabase_anon_key:
         raise HTTPException(status_code=503, detail="Sign-in is not configured.")
     return SupabaseAuthConfig(url=settings.supabase_url, anon_key=settings.supabase_anon_key)
+
+
+def get_app_store_connect_config(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AppStoreConnectConfig:
+    if (
+        not settings.app_store_connect_key_id
+        or not settings.app_store_connect_issuer_id
+        or not settings.app_store_connect_private_key.get_secret_value()
+    ):
+        raise HTTPException(status_code=503, detail="Tester invites are not configured.")
+    return AppStoreConnectConfig(
+        key_id=settings.app_store_connect_key_id,
+        issuer_id=settings.app_store_connect_issuer_id,
+        private_key=settings.app_store_connect_private_key.get_secret_value(),
+        app_id=FALS_APP_ID,
+        internal_group_id=INTERNAL_TESTER_GROUP_ID,
+    )
 
 
 def get_signed_in_user(
@@ -792,6 +824,21 @@ def get_health() -> HealthResponse:
 @app.get("/v1/news")
 def get_news() -> NewsResponse:
     return NewsResponse(articles=get_cached_news_articles(datetime.now(UTC)))
+
+
+@app.post("/v1/testers", status_code=204)
+def create_tester_invite(
+    request: TesterInviteRequest,
+    config: Annotated[AppStoreConnectConfig, Depends(get_app_store_connect_config)],
+) -> None:
+    invite_to_team(config, datetime.now(UTC), request.email)
+
+
+@app.post("/v1/testers/sync", status_code=204)
+def sync_internal_testers(
+    config: Annotated[AppStoreConnectConfig, Depends(get_app_store_connect_config)],
+) -> None:
+    add_team_members_to_internal_group(config, datetime.now(UTC))
 
 
 @app.post("/v1/auth/sign-up", status_code=204)

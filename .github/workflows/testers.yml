@@ -1,0 +1,14 @@
+name: Testers
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl --fail-with-body -sS -X POST https://fals.cat/v1/testers/sync

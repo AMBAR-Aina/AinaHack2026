@@ -10,6 +10,7 @@ export type Source = z.infer<typeof sourceSchema>;
 const landingCopySchema = z.object({
   nav: z.object({ links: z.array(z.string()).length(4), cta: z.string() }),
   stores: z.tuple([z.string(), z.string()]),
+  testflight: z.string(),
   hero: z.object({
     headline: z.string(),
     slogan: z.string(),

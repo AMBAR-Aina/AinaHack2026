@@ -26,8 +26,8 @@ import wordmarkOnDark from "../../Brand/logo/wordmark/svg/falc-wordmark-on-dark.
 import wordmarkOnLight from "../../Brand/logo/wordmark/svg/falc-wordmark-on-light.svg";
 import {
   AndroidLogo,
-  AppleLogo,
   ButtonLink,
+  type ButtonTone,
   ClaimCard,
   delayStyle,
   pageGutter,
@@ -38,8 +38,8 @@ import {
   VerdictChip,
 } from "./LandingParts";
 import { copy, type Verdict } from "./landingCopy";
+import { TesterInvite } from "./TesterInvite";
 
-const iphoneUrl = "https://testflight.apple.com/join/x5Rkqh9f";
 const androidUrl =
   "https://github.com/AMBAR-Aina/AinaHack2026/releases/download/android/Fals.apk";
 const navTargets = ["#com-funciona", "#base-de-fets", "#escriptori", "#peu"];
@@ -167,13 +167,11 @@ function Nav() {
   );
 }
 
-function DownloadButtons({ tone }: { tone: "primary" | "ink" }) {
+function DownloadButtons({ tone }: { tone: ButtonTone }) {
   const [iphone, android] = copy.stores;
   return (
     <>
-      <ButtonLink href={iphoneUrl} icon={AppleLogo} tone={tone}>
-        {iphone}
-      </ButtonLink>
+      <TesterInvite label={iphone} tone={tone} />
       <ButtonLink href={androidUrl} icon={AndroidLogo} tone={tone}>
         {android}
       </ButtonLink>
