@@ -77,7 +77,14 @@ function PanelPlot({ panel }: { panel: AnalyticsPanel }) {
       <ResponsiveContainer height={260} width="100%">
         <LineChart data={rows} margin={{ left: -8, right: 12, top: 8 }}>
           <CartesianGrid stroke="var(--falc-line)" vertical={false} />
-          <XAxis dataKey="label" tick={axisTick} tickLine={false} />
+          <XAxis
+            dataKey="label"
+            tick={axisTick}
+            tickFormatter={(label: string) =>
+              label.length > 10 ? label.slice(11) : label
+            }
+            tickLine={false}
+          />
           <YAxis
             axisLine={false}
             tick={axisTick}

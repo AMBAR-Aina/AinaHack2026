@@ -373,26 +373,6 @@ class AuthenticationError(Exception):
     pass
 
 
-@dataclass(frozen=True)
-class HourlyCount:
-    hour: datetime
-    count: int
-
-
-@dataclass(frozen=True)
-class AdminMetrics:
-    users: int
-    fact_checks: int
-    anonymous_fact_checks: int
-    audio_fact_checks: int
-    green_claims: int
-    amber_claims: int
-    red_claims: int
-    shared_verdicts: int
-    pending_tester_requests: int
-    hourly_fact_checks: tuple[HourlyCount, ...]
-
-
 class LivePlatform(StrEnum):
     IOS = "ios"
     ANDROID = "android"
@@ -699,10 +679,17 @@ class AnalyticsMetric(StrEnum):
     DETECTIONS = "detections"
     VIEWS = "views"
     FALSE_SHARE = "false_share"
+    USERS = "users"
+
+
+class AnalyticsDataset(StrEnum):
+    SYNTHETIC = "synthetic"
+    REAL = "real"
 
 
 class TimeBucket(StrEnum):
     NONE = "none"
+    HOUR = "hour"
     DAY = "day"
     WEEK = "week"
     MONTH = "month"
@@ -719,15 +706,19 @@ class ChartKind(StrEnum):
 ANALYTICS_FILTER_VALUES: dict[AnalyticsDimension, tuple[str, ...]] = {
     AnalyticsDimension.PLATFORM: ("instagram", "tiktok", "twitter", "youtube", "web"),
     AnalyticsDimension.CLIENT: ("extension", "android", "ios", "studio"),
-    AnalyticsDimension.SOURCE_KIND: ("text", "audio"),
+    AnalyticsDimension.SOURCE_KIND: ("text", "audio", "rss"),
     AnalyticsDimension.TOPIC: (
         "politics",
         "health",
+        "nutrition",
         "climate",
         "economy",
         "immigration",
+        "society",
         "technology",
         "sports",
+        "other",
+        "none",
     ),
     AnalyticsDimension.LANGUAGE: ("ca", "es", "en"),
     AnalyticsDimension.VERDICT: ("green", "amber", "red"),
@@ -850,6 +841,57 @@ DASHBOARD_QUERIES: tuple[AnalyticsQuery, ...] = (
     AnalyticsQuery(
         title="Afirmacions falses més vistes",
         metric=AnalyticsMetric.VIEWS,
+        group_by=AnalyticsDimension.CLAIM,
+        filters=ONLY_FALSE,
+    ),
+)
+
+CLASSIFIED_TOPICS = (
+    AnalyticsFilter(
+        dimension=AnalyticsDimension.TOPIC,
+        values=tuple(
+            topic for topic in ANALYTICS_FILTER_VALUES[AnalyticsDimension.TOPIC] if topic != "none"
+        ),
+    ),
+)
+
+REAL_DASHBOARD_QUERIES: tuple[AnalyticsQuery, ...] = (
+    AnalyticsQuery(
+        title="Afirmacions verificades (30 dies)", metric=AnalyticsMetric.DETECTIONS, days_back=30
+    ),
+    AnalyticsQuery(
+        title="% d'afirmacions falses (30 dies)", metric=AnalyticsMetric.FALSE_SHARE, days_back=30
+    ),
+    AnalyticsQuery(title="Usuaris actius (30 dies)", metric=AnalyticsMetric.USERS, days_back=30),
+    AnalyticsQuery(
+        title="Afirmacions per hora i veredicte (48 h)",
+        metric=AnalyticsMetric.DETECTIONS,
+        group_by=AnalyticsDimension.VERDICT,
+        time_bucket=TimeBucket.HOUR,
+        days_back=2,
+    ),
+    AnalyticsQuery(
+        title="Afirmacions per tema",
+        metric=AnalyticsMetric.DETECTIONS,
+        group_by=AnalyticsDimension.TOPIC,
+        filters=CLASSIFIED_TOPICS,
+        shows_parts_of_whole=True,
+    ),
+    AnalyticsQuery(
+        title="% d'afirmacions falses per tema",
+        metric=AnalyticsMetric.FALSE_SHARE,
+        group_by=AnalyticsDimension.TOPIC,
+        filters=CLASSIFIED_TOPICS,
+    ),
+    AnalyticsQuery(
+        title="Afirmacions per tipus d'entrada",
+        metric=AnalyticsMetric.DETECTIONS,
+        group_by=AnalyticsDimension.SOURCE_KIND,
+        shows_parts_of_whole=True,
+    ),
+    AnalyticsQuery(
+        title="Afirmacions falses més repetides",
+        metric=AnalyticsMetric.DETECTIONS,
         group_by=AnalyticsDimension.CLAIM,
         filters=ONLY_FALSE,
     ),

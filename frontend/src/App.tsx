@@ -16,10 +16,6 @@ const Dashboard = lazy(() =>
   import("./Dashboard").then((module) => ({ default: module.Dashboard })),
 );
 
-const Admin = lazy(() =>
-  import("./Admin").then((module) => ({ default: module.Admin })),
-);
-
 const screenConfig = {
   studio: {
     href: "/studio",
@@ -200,12 +196,12 @@ function SignedInApp({
         {screen === "live" && <LiveWidget accessToken={session.access_token} />}
         {screen === "dashboard" && (
           <Suspense fallback={<p className="text-sm text-grey">Carregant…</p>}>
-            <Dashboard accessToken={session.access_token} />
+            <Dashboard accessToken={session.access_token} dataset="synthetic" />
           </Suspense>
         )}
         {screen === "admin" && (
           <Suspense fallback={<p className="text-sm text-grey">Carregant…</p>}>
-            <Admin accessToken={session.access_token} />
+            <Dashboard accessToken={session.access_token} dataset="real" />
           </Suspense>
         )}
       </main>

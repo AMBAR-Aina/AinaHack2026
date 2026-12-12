@@ -17,6 +17,7 @@ const valueLabels: Record<string, string> = {
   studio: "Studio",
   text: "Text",
   audio: "Àudio",
+  rss: "RSS",
   politics: "Política",
   health: "Salut",
   climate: "Clima",
@@ -24,6 +25,10 @@ const valueLabels: Record<string, string> = {
   immigration: "Immigració",
   technology: "Tecnologia",
   sports: "Esports",
+  nutrition: "Nutrició",
+  society: "Societat",
+  other: "Altres",
+  none: "Sense tema",
   ca: "Català",
   es: "Castellà",
   en: "Anglès",
@@ -33,6 +38,7 @@ const valueLabels: Record<string, string> = {
   detections: "Deteccions",
   views: "Visualitzacions",
   false_share: "% falses",
+  users: "Usuaris",
   total: "Total",
 };
 
@@ -50,12 +56,15 @@ const categoricalColors = [
   "#E9A866",
   "#8C4D17",
   "#6B6A66",
+  "#A3B18A",
+  "#3E5C76",
+  "#B5838D",
 ];
 
 const dimensionValues = [
   ["instagram", "tiktok", "twitter", "youtube", "web"],
   ["extension", "android", "ios", "studio"],
-  ["text", "audio"],
+  ["text", "audio", "rss"],
   [
     "politics",
     "health",
@@ -64,6 +73,9 @@ const dimensionValues = [
     "immigration",
     "technology",
     "sports",
+    "nutrition",
+    "society",
+    "other",
   ],
   ["ca", "es", "en"],
 ];

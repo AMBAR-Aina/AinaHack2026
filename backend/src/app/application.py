@@ -11,7 +11,6 @@ from enum import StrEnum
 from typing import Literal
 
 from .domain import (
-    DASHBOARD_QUERIES,
     AnalyticsAnswer,
     AnalyticsPanel,
     AnalyticsQuery,
@@ -679,15 +678,12 @@ def build_analytics_panel(
     )
 
 
-def build_analytics_dashboard(run: AnalyticsRunner) -> tuple[AnalyticsPanel, ...]:
+def build_analytics_dashboard(
+    queries: tuple[AnalyticsQuery, ...], run: AnalyticsRunner
+) -> tuple[AnalyticsPanel, ...]:
     now = datetime.now(UTC)
-    with ThreadPoolExecutor(max_workers=len(DASHBOARD_QUERIES)) as executor:
-        return tuple(
-            executor.map(
-                lambda query: build_analytics_panel(query, run, now),
-                DASHBOARD_QUERIES,
-            )
-        )
+    with ThreadPoolExecutor(max_workers=len(queries)) as executor:
+        return tuple(executor.map(lambda query: build_analytics_panel(query, run, now), queries))
 
 
 def answer_analytics_question(

@@ -69,7 +69,6 @@ from .bsc_client import (
 )
 from .db import (
     SupabaseConfig,
-    fetch_admin_metrics,
     is_admin,
     list_fact_checks,
     run_analytics_query,
@@ -77,8 +76,10 @@ from .db import (
     save_tester_request,
 )
 from .domain import (
-    AdminMetrics,
+    DASHBOARD_QUERIES,
+    REAL_DASHBOARD_QUERIES,
     AnalyticsAnswer,
+    AnalyticsDataset,
     AnalyticsPanel,
     AnalyticsQuery,
     AnalyticsResult,
@@ -1172,16 +1173,6 @@ def get_me(
     )
 
 
-@app.get("/v1/admin/metrics")
-def get_admin_metrics(
-    signed_in: Annotated[SignedInUser, Depends(get_signed_in_user)],
-    config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
-) -> AdminMetrics:
-    if is_admin(config, access_token=signed_in.access_token):
-        return fetch_admin_metrics(config)
-    raise HTTPException(status_code=403, detail="Only admins can read the metrics.")
-
-
 @app.get("/v1/fact-checks")
 def get_fact_checks(
     signed_in: Annotated[SignedInUser, Depends(get_signed_in_user)],
@@ -1294,14 +1285,40 @@ def create_audio_fact_check(
 
 
 def build_analytics_runner(
-    config: SupabaseConfig,
+    config: SupabaseConfig, dataset: AnalyticsDataset
 ) -> Callable[[AnalyticsQuery, datetime], AnalyticsResult]:
-    return lambda query, now: run_analytics_query(config, query=query, now=now)
+    return lambda query, now: run_analytics_query(config, query=query, dataset=dataset, now=now)
 
 
-def build_analytics_planner(settings: Settings) -> Callable[[str], AnalyticsQuery]:
+def build_analytics_planner(
+    settings: Settings, dataset: AnalyticsDataset
+) -> Callable[[str], AnalyticsQuery]:
     api_key = settings.openai_api_key.get_secret_value()
-    return lambda question: plan_analytics_query(question, api_key=api_key)
+    return lambda question: plan_analytics_query(question, dataset, api_key=api_key)
+
+
+def get_admin_user(
+    signed_in: Annotated[SignedInUser, Depends(get_signed_in_user)],
+    config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
+) -> SignedInUser:
+    if is_admin(config, access_token=signed_in.access_token):
+        return signed_in
+    raise HTTPException(status_code=403, detail="Only admins can read the Tauler.")
+
+
+def answer_spoken_question_upload(
+    audio: UploadFile,
+    settings: Settings,
+    options: TranscriptionOptions,
+    config: SupabaseConfig,
+    dataset: AnalyticsDataset,
+) -> AnalyticsAnswer:
+    return answer_spoken_analytics_question(
+        read_media(audio),
+        build_transcriber(settings, stt=options.stt, language_code=options.language_code),
+        build_analytics_planner(settings, dataset),
+        build_analytics_runner(config, dataset),
+    )
 
 
 @app.get("/v1/analytics/dashboard")
@@ -1310,7 +1327,9 @@ def get_analytics_dashboard(
     config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
 ) -> AnalyticsDashboardResponse:
     return AnalyticsDashboardResponse(
-        panels=build_analytics_dashboard(build_analytics_runner(config))
+        panels=build_analytics_dashboard(
+            DASHBOARD_QUERIES, build_analytics_runner(config, AnalyticsDataset.SYNTHETIC)
+        )
     )
 
 
@@ -1323,8 +1342,8 @@ def create_analytics_answer(
 ) -> AnalyticsAnswer:
     return answer_analytics_question(
         request.question.strip(),
-        build_analytics_planner(settings),
-        build_analytics_runner(config),
+        build_analytics_planner(settings, AnalyticsDataset.SYNTHETIC),
+        build_analytics_runner(config, AnalyticsDataset.SYNTHETIC),
     )
 
 
@@ -1336,13 +1355,46 @@ def create_spoken_analytics_answer(
     _signed_in: Annotated[SignedInUser, Depends(get_signed_in_user)],
     config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
 ) -> AnalyticsAnswer:
-    recording = read_media(audio)
-    return answer_spoken_analytics_question(
-        recording,
-        build_transcriber(settings, stt=options.stt, language_code=options.language_code),
-        build_analytics_planner(settings),
-        build_analytics_runner(config),
+    return answer_spoken_question_upload(
+        audio, settings, options, config, AnalyticsDataset.SYNTHETIC
     )
+
+
+@app.get("/v1/tauler/dashboard")
+def get_tauler_dashboard(
+    _admin: Annotated[SignedInUser, Depends(get_admin_user)],
+    config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
+) -> AnalyticsDashboardResponse:
+    return AnalyticsDashboardResponse(
+        panels=build_analytics_dashboard(
+            REAL_DASHBOARD_QUERIES, build_analytics_runner(config, AnalyticsDataset.REAL)
+        )
+    )
+
+
+@app.post("/v1/tauler/questions")
+def create_tauler_answer(
+    request: AnalyticsQuestionRequest,
+    settings: Annotated[Settings, Depends(get_settings)],
+    _admin: Annotated[SignedInUser, Depends(get_admin_user)],
+    config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
+) -> AnalyticsAnswer:
+    return answer_analytics_question(
+        request.question.strip(),
+        build_analytics_planner(settings, AnalyticsDataset.REAL),
+        build_analytics_runner(config, AnalyticsDataset.REAL),
+    )
+
+
+@app.post("/v1/tauler/questions/audio")
+def create_spoken_tauler_answer(
+    audio: UploadFile,
+    settings: Annotated[Settings, Depends(get_settings)],
+    options: Annotated[TranscriptionOptions, Depends()],
+    _admin: Annotated[SignedInUser, Depends(get_admin_user)],
+    config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
+) -> AnalyticsAnswer:
+    return answer_spoken_question_upload(audio, settings, options, config, AnalyticsDataset.REAL)
 
 
 def filter_screen_candidates(
