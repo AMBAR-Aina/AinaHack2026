@@ -68,13 +68,17 @@ from .bsc_client import (
 )
 from .db import (
     SupabaseConfig,
+    find_shared_verdicts,
+    insert_shared_verdict,
     is_admin,
     list_fact_checks,
     run_analytics_query,
     save_fact_check,
     save_tester_request,
+    update_shared_verdict,
 )
 from .domain import (
+    SHARED_VERDICT_LIFETIME,
     AnalyticsAnswer,
     AnalyticsPanel,
     AnalyticsQuery,
@@ -122,9 +126,11 @@ from .elevenlabs_realtime_transcription import open_elevenlabs_speech_stream
 from .elevenlabs_transcription import transcribe_with_elevenlabs
 from .gemini_fact_checker import check_with_gemini
 from .live_session import (
+    NO_SHARED_VERDICTS,
     LiveDisplayMeta,
     LiveSession,
     LiveSessionServices,
+    SharedVerdictStore,
     SpeechStream,
     display_to_payload,
     parse_binary_frame,
@@ -1408,6 +1414,34 @@ def build_screen_classifier(settings: Settings) -> Callable[[bytes], ScreenClass
     )
 
 
+LIVE_CHECKER_VERSION = "live-openai-fast-ca-1"
+
+
+def build_shared_verdict_store(config: SupabaseConfig | None) -> SharedVerdictStore:
+    if config is not None:
+        return SharedVerdictStore(
+            find=lambda author_handle: find_shared_verdicts(
+                config,
+                author_handle=author_handle,
+                checker_version=LIVE_CHECKER_VERSION,
+                now=datetime.now(UTC),
+            ),
+            insert=lambda reel, display: insert_shared_verdict(
+                config,
+                reel=reel,
+                display=display,
+                checker_version=LIVE_CHECKER_VERSION,
+                expires_at=datetime.now(UTC) + SHARED_VERDICT_LIFETIME,
+            ),
+            update=lambda shared: update_shared_verdict(
+                config,
+                shared=shared,
+                expires_at=datetime.now(UTC) + SHARED_VERDICT_LIFETIME,
+            ),
+        )
+    return NO_SHARED_VERDICTS
+
+
 @dataclass(frozen=True)
 class LiveServiceContext:
     platform: LivePlatform
@@ -1429,8 +1463,9 @@ def build_live_services(
         response_language="ca",
         include_triage=context.include_triage,
     )
+    supabase_config = get_optional_supabase_config(settings)
     persistence = build_persistence_policy(
-        config=get_optional_supabase_config(settings),
+        config=supabase_config,
         user_id=context.user_id,
         fast=True,
         schedule_background=context.schedule_background,
@@ -1470,6 +1505,7 @@ def build_live_services(
         check_text=check_live_text,
         send_display=send_display,
         open_speech_stream=build_speech_stream_opener(settings),
+        shared_verdicts=build_shared_verdict_store(supabase_config),
     )
 
 

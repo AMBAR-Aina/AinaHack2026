@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from typing import Literal
 from unittest.mock import patch
 
+import numpy as np
 from app.api import Settings, build_transcriber
 from app.application import (
     BackgroundPersistence,
@@ -37,7 +38,9 @@ from app.domain import (
     LiveDisplay,
     LivePlatform,
     LiveScreenKind,
+    ReelObservation,
     ScreenClassification,
+    SharedVerdict,
     SourceKind,
     StoredFactCheck,
     Verdict,
@@ -59,6 +62,7 @@ from app.live_session import (
     LiveDisplayMeta,
     LiveSession,
     LiveSessionServices,
+    SharedVerdictStore,
     build_target_label,
     display_to_payload,
 )
@@ -957,6 +961,88 @@ class TestCentralizedFactCheckChannel(unittest.TestCase):
 
         self.assertEqual(transcript, "Bon dia Catalunya")
         self.assertEqual(calls, ["elevenlabs:eleven-key:ca", "bsc:whisper-large-v3-ca"])
+
+
+def make_voice_track(seconds: float, *, seed: int) -> bytes:
+    rng = np.random.default_rng(seed)
+    times = np.arange(int(seconds * 16000)) / 16000
+    signal = 0.3 * rng.standard_normal(times.size)
+    for frequency in rng.uniform(200, 2500, 12):
+        envelope = np.clip(
+            np.sin(2 * np.pi * rng.uniform(2, 6) * times + rng.uniform(0, 6)), 0, None
+        )
+        signal += envelope * np.sin(2 * np.pi * frequency * times)
+    return (signal / np.abs(signal).max() * 12000).astype("<i2").tobytes()
+
+
+class InMemorySharedVerdicts:
+    def __init__(self) -> None:
+        self.rows: list[SharedVerdict] = []
+
+    def find(self, author_handle: str) -> tuple[SharedVerdict, ...]:
+        return tuple(row for row in self.rows if row.reel.author_handle == author_handle)
+
+    def insert(self, reel: ReelObservation, display: VerdictDisplay) -> None:
+        self.rows.append(
+            SharedVerdict(id=str(len(self.rows)), reel=reel, display=display, agreeing_checks=1)
+        )
+
+    def update(self, shared: SharedVerdict) -> None:
+        self.rows = [shared if row.id == shared.id else row for row in self.rows]
+
+    def store(self) -> SharedVerdictStore:
+        return SharedVerdictStore(find=self.find, insert=self.insert, update=self.update)
+
+
+class TestSharedVerdicts(unittest.IsolatedAsyncioTestCase):
+    async def watch_reel(self, shared: InMemorySharedVerdicts, audio: bytes) -> int:
+        checks = 0
+
+        def fake_check(_text: str, _source_kind: SourceKind) -> FactCheck:
+            nonlocal checks
+            checks += 1
+            return FactCheck(claims=(make_claim("La lleixiu cura la grip."),))
+
+        async def ignore_display(_display: LiveDisplay, _meta: LiveDisplayMeta) -> None:
+            return None
+
+        reel = ScreenClassification(
+            screen_kind=LiveScreenKind.REEL,
+            reel_identity="tiktok:@guru:flu-cure",
+            visible_text="",
+            source_app="TikTok",
+            author_handle="@guru",
+            caption="La cura secreta de la grip que els metges amaguen",
+        )
+        session = LiveSession(
+            platform=LivePlatform.IOS,
+            services=LiveSessionServices(
+                classify_screen=lambda _jpeg: reel,
+                transcribe_audio=lambda _audio: "La lleixiu cura la grip.",
+                check_text=fake_check,
+                send_display=ignore_display,
+                shared_verdicts=shared.store(),
+            ),
+        )
+        await session.apply_classification(reel)
+        await session.handle_audio(audio[:FIRST_AUDIO_CHECK_BYTES])
+        await drain_tasks(session)
+        self.assertIsInstance(session.last_sent_display, VerdictDisplay)
+        await session.close()
+        return checks
+
+    async def test_reel_verdict_is_reused_only_once_confirmed_and_only_for_the_same_audio(
+        self,
+    ) -> None:
+        shared = InMemorySharedVerdicts()
+        voice = make_voice_track(6, seed=1)
+        late_start = PCM_BYTES_PER_SECOND // 2
+
+        self.assertEqual(await self.watch_reel(shared, voice), 1)
+        self.assertEqual(await self.watch_reel(shared, voice), 1)
+        self.assertEqual(await self.watch_reel(shared, voice[late_start:]), 0)
+        self.assertEqual(await self.watch_reel(shared, make_voice_track(6, seed=2)), 1)
+        self.assertEqual([row.agreeing_checks for row in shared.rows], [2, 1])
 
 
 if __name__ == "__main__":

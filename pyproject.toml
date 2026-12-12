@@ -57,5 +57,5 @@ layers = [
   "app.api : app.testers",
   "app.application",
   "app.app_store_connect : app.bsc_client : app.db : app.elevenlabs_realtime_transcription : app.elevenlabs_transcription : app.gemini_fact_checker : app.live_session : app.openai_fact_checker : app.openai_transcription : app.rss_news : app.screen_classifier : app.supabase_auth : app.typesafe_jev",
-  "app.domain",
+  "app.audio_fingerprint : app.domain",
 ]

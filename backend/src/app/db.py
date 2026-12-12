@@ -10,8 +10,12 @@ from .domain import (
     AnalyticsQuery,
     AnalyticsResult,
     Claim,
+    ClaimTopic,
+    DangerLevel,
     EvidenceLink,
     FactCheck,
+    ReelObservation,
+    SharedVerdict,
     SourceKind,
     StorageError,
     StoredFactCheck,
@@ -19,10 +23,17 @@ from .domain import (
     TesterRequestStatus,
     TimeBucket,
     Verdict,
+    VerdictDisplay,
     links_to_json,
 )
 
 TIMEOUT = httpx.Timeout(10.0, connect=5.0)
+SHARED_VERDICT_LOOKUP_TIMEOUT = httpx.Timeout(3.0, connect=2.0)
+MAX_SHARED_VERDICT_CANDIDATES = 20
+SHARED_VERDICT_COLUMNS = (
+    "id,author_handle,caption,audio_fingerprint,verdict,claim,reason,sources,"
+    "topic,danger_level,danger_score,agreeing_checks"
+)
 KEEPALIVE_EXPIRY_SECONDS = 60.0
 HTTP_CLIENT = httpx.Client(
     timeout=TIMEOUT,
@@ -370,3 +381,142 @@ def run_analytics_query(
             AnalyticsPoint(label=row.label, series=row.series, value=row.value) for row in rows
         ),
     )
+
+
+class SharedVerdictRow(BaseModel, extra="forbid"):
+    id: str
+    author_handle: str
+    caption: str
+    audio_fingerprint: tuple[int, ...]
+    verdict: Verdict
+    claim: str
+    reason: str
+    sources: tuple[StoredSourceRow, ...]
+    topic: ClaimTopic
+    danger_level: DangerLevel
+    danger_score: int
+    agreeing_checks: int
+
+
+SHARED_VERDICT_ROWS_ADAPTER = TypeAdapter(list[SharedVerdictRow])
+
+
+def row_to_shared_verdict(row: SharedVerdictRow) -> SharedVerdict:
+    return SharedVerdict(
+        id=row.id,
+        reel=ReelObservation(
+            author_handle=row.author_handle,
+            caption=row.caption,
+            audio_fingerprint=row.audio_fingerprint,
+        ),
+        display=VerdictDisplay(
+            verdict=row.verdict,
+            claim=row.claim,
+            reason=row.reason,
+            topic=row.topic,
+            danger_level=row.danger_level,
+            danger_score=row.danger_score,
+            sources=source_rows_to_links(row.sources),
+        ),
+        agreeing_checks=row.agreeing_checks,
+    )
+
+
+def shared_verdict_to_row(
+    reel: ReelObservation,
+    display: VerdictDisplay,
+    *,
+    agreeing_checks: int,
+    expires_at: datetime,
+) -> dict[str, object]:
+    return {
+        "author_handle": reel.author_handle,
+        "caption": reel.caption,
+        "audio_fingerprint": list(reel.audio_fingerprint),
+        "verdict": display.verdict.value,
+        "claim": display.claim,
+        "reason": display.reason,
+        "sources": links_to_json(display.sources),
+        "topic": display.topic.value,
+        "danger_level": display.danger_level.value,
+        "danger_score": display.danger_score,
+        "agreeing_checks": agreeing_checks,
+        "expires_at": expires_at.isoformat(),
+    }
+
+
+def find_shared_verdicts(
+    config: SupabaseConfig,
+    *,
+    author_handle: str,
+    checker_version: str,
+    now: datetime,
+) -> tuple[SharedVerdict, ...]:
+    try:
+        response = HTTP_CLIENT.get(
+            f"{config.url.rstrip('/')}/rest/v1/shared_verdicts",
+            params={
+                "select": SHARED_VERDICT_COLUMNS,
+                "author_handle": f"eq.{author_handle}",
+                "checker_version": f"eq.{checker_version}",
+                "expires_at": f"gt.{now.isoformat()}",
+                "order": "expires_at.desc",
+                "limit": str(MAX_SHARED_VERDICT_CANDIDATES),
+            },
+            headers=supabase_headers(config),
+            timeout=SHARED_VERDICT_LOOKUP_TIMEOUT,
+        )
+        response.raise_for_status()
+        rows = SHARED_VERDICT_ROWS_ADAPTER.validate_json(response.content)
+    except httpx.HTTPError as error:
+        raise StorageError("Failed to look up shared verdicts in Supabase.") from error
+    except ValidationError as error:
+        raise StorageError("Supabase returned an invalid shared verdict row.") from error
+    return tuple(row_to_shared_verdict(row) for row in rows)
+
+
+def insert_shared_verdict(
+    config: SupabaseConfig,
+    *,
+    reel: ReelObservation,
+    display: VerdictDisplay,
+    checker_version: str,
+    expires_at: datetime,
+) -> None:
+    try:
+        response = HTTP_CLIENT.post(
+            f"{config.url.rstrip('/')}/rest/v1/shared_verdicts",
+            headers=supabase_headers(config),
+            json={
+                **shared_verdict_to_row(reel, display, agreeing_checks=1, expires_at=expires_at),
+                "checker_version": checker_version,
+            },
+            timeout=TIMEOUT,
+        )
+        response.raise_for_status()
+    except httpx.HTTPError as error:
+        raise StorageError("Failed to save the shared verdict to Supabase.") from error
+
+
+def update_shared_verdict(
+    config: SupabaseConfig,
+    *,
+    shared: SharedVerdict,
+    expires_at: datetime,
+) -> None:
+    try:
+        response = HTTP_CLIENT.patch(
+            f"{config.url.rstrip('/')}/rest/v1/shared_verdicts",
+            params={"id": f"eq.{shared.id}"},
+            headers=supabase_headers(config),
+            json=shared_verdict_to_row(
+                shared.reel,
+                shared.display,
+                agreeing_checks=shared.agreeing_checks,
+                expires_at=expires_at,
+            ),
+            timeout=TIMEOUT,
+        )
+        response.raise_for_status()
+    except httpx.HTTPError as error:
+        raise StorageError("Failed to update the shared verdict in Supabase.") from error

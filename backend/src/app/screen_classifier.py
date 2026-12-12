@@ -35,8 +35,17 @@ GEMINI_RESPONSE_SCHEMA: dict[str, object] = {
         "source_app": {"type": "STRING"},
         "reel_identity": {"type": "STRING"},
         "visible_text": {"type": "STRING"},
+        "author_handle": {"type": "STRING"},
+        "caption": {"type": "STRING"},
     },
-    "required": ["screen_kind", "source_app", "reel_identity", "visible_text"],
+    "required": [
+        "screen_kind",
+        "source_app",
+        "reel_identity",
+        "visible_text",
+        "author_handle",
+        "caption",
+    ],
 }
 
 CLASSIFIER_PROMPT = """Classify this phone or desktop browser screenshot.
@@ -68,6 +77,11 @@ Return strict JSON with:
   embedded meme or image headline, link-card headline, and visible top replies), putting factual
   statements first and ignoring UI chrome (like/repost/comment/view counts, timestamps, Follow buttons,
   navigation tabs, clock/battery); otherwise "".
+- author_handle: if screen_kind is "reel", "story", or "feed", the exact visible @handle of the author
+  of the main item, lowercase, with the leading "@" and without any truncation "…"; otherwise "".
+- caption: if screen_kind is "reel" or "story", the author's own caption or description text as
+  written under or next to the handle, verbatim (up to 300 chars), without "…more"/"… més", and
+  never burned-in subtitles, overlays or other text drawn on the video; otherwise "".
 - IMPORTANT: COMPLETELY IGNORE any Falç app overlay, top iOS notification banner, Dynamic Island pill,
   or floating Picture-in-Picture card containing "Falç", "Verificant", "Escoltant", "Fals", "Cert",
   "Enganyós", "Tuit ·", "Vídeo ·", or "Comentari ·". Never include text or handles from Falç's own
@@ -79,6 +93,8 @@ class ClassifiedScreenPayload(BaseModel, extra="forbid"):
     source_app: str
     reel_identity: str
     visible_text: str
+    author_handle: str
+    caption: str
 
 
 class VisionChoiceMessage(BaseModel):
@@ -130,6 +146,13 @@ def has_screen_changed(previous_fingerprint: int, current_fingerprint: int) -> b
     return different_bits >= SCREEN_CHANGE_MIN_DIFFERENT_BITS
 
 
+def normalize_author_handle(raw_handle: str) -> str:
+    name = "".join(raw_handle.split()).lower().lstrip("@").rstrip(".…")
+    if name:
+        return f"@{name}"
+    return ""
+
+
 def to_screen_classification(classified: ClassifiedScreenPayload) -> ScreenClassification:
     is_content = classified.screen_kind in {
         LiveScreenKind.REEL,
@@ -143,6 +166,8 @@ def to_screen_classification(classified: ClassifiedScreenPayload) -> ScreenClass
         reel_identity=identity,
         visible_text=visible_text,
         source_app=classified.source_app.strip(),
+        author_handle=normalize_author_handle(classified.author_handle) if is_content else "",
+        caption=" ".join(classified.caption.split()) if is_content else "",
     )
 
 
