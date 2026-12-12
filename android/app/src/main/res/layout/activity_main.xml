@@ -104,18 +104,29 @@
             android:orientation="horizontal">
 
             <ImageButton
-                android:id="@+id/tab_live"
-                style="@style/Tab"
-                android:layout_height="60dp"
-                android:contentDescription="@string/tab_live"
-                android:src="@drawable/ic_live" />
-
-            <ImageButton
                 android:id="@+id/tab_studio"
                 style="@style/Tab"
                 android:layout_height="60dp"
                 android:contentDescription="@string/tab_studio"
                 android:src="@drawable/ic_mic" />
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="60dp"
+                android:layout_weight="1">
+
+                <ImageButton
+                    android:id="@+id/tab_live"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/oval"
+                    android:backgroundTint="@color/ampolla"
+                    android:contentDescription="@string/tab_live"
+                    android:padding="12dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_live" />
+            </FrameLayout>
 
             <ImageButton
                 android:id="@+id/tab_history"
