@@ -1,10 +1,4 @@
-import {
-  ArrowUpRight,
-  ChevronRight,
-  Database,
-  type LucideIcon,
-  Share2,
-} from "lucide-react";
+import { ChevronRight, type LucideIcon } from "lucide-react";
 import {
   type ComponentType,
   type CSSProperties,
@@ -16,7 +10,7 @@ import {
 } from "react";
 import { siAndroid, siApple } from "simple-icons";
 import symbolOnDarkNoDot from "../../Brand/logo/symbol/svg/falc-symbol-on-dark-nodot.svg";
-import type { ReelSource, Source, Verdict } from "./landingCopy";
+import type { Source, Verdict } from "./landingCopy";
 
 type VerdictTone = {
   onLight: string;
@@ -245,72 +239,6 @@ export function ReelTag({
         {label}
       </span>
     </span>
-  );
-}
-
-export function ReelCard({
-  verdict,
-  title,
-  claim,
-  dataLabel,
-  reason,
-  source,
-  openLabel,
-  shareLabel,
-}: {
-  verdict: Verdict;
-  title: string;
-  claim: string;
-  dataLabel: string;
-  reason: string;
-  source: ReelSource;
-  openLabel: string;
-  shareLabel: string;
-}) {
-  return (
-    <article className="flex flex-col rounded-[24px] bg-paper p-5 text-ink shadow-float">
-      <p
-        className={`text-xs font-bold tracking-[0.1em] uppercase ${verdictTones[verdict].title}`}
-      >
-        {title}
-      </p>
-      <p className="mt-2 text-2xl font-bold">{claim}</p>
-      <div className="mt-4 flex gap-3">
-        <span aria-hidden="true" className="w-[3px] shrink-0 bg-ampolla" />
-        <div className="flex flex-col gap-0.5">
-          <p className="text-[11px] font-bold tracking-[0.1em] text-ampolla uppercase">
-            {dataLabel}
-          </p>
-          <p className="text-[15px]">{reason}</p>
-        </div>
-      </div>
-      <div className="mt-4 flex items-center gap-3.5 rounded-[14px] bg-white p-3.5">
-        <Database
-          aria-hidden="true"
-          className="shrink-0 text-ampolla"
-          size={22}
-        />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <p className="truncate text-[15px]">{source.title}</p>
-          <p className="truncate text-[13px] text-grey">{source.host}</p>
-        </div>
-        <ChevronRight
-          aria-hidden="true"
-          className="shrink-0 text-grey"
-          size={18}
-        />
-      </div>
-      <div className="mt-3 grid h-12 grid-cols-2 gap-2.5 text-[15px]">
-        <span className="flex items-center justify-center gap-2.5 rounded-[10px] bg-ampolla text-white">
-          <ArrowUpRight aria-hidden="true" size={18} />
-          {openLabel}
-        </span>
-        <span className="flex items-center justify-center gap-2.5 rounded-[10px] border border-line bg-white">
-          <Share2 aria-hidden="true" size={18} />
-          {shareLabel}
-        </span>
-      </div>
-    </article>
   );
 }
 

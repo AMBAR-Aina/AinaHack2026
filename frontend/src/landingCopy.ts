@@ -7,9 +7,6 @@ export type Verdict = z.infer<typeof verdictSchema>;
 const sourceSchema = z.object({ title: z.string(), meta: z.string() });
 export type Source = z.infer<typeof sourceSchema>;
 
-const reelSourceSchema = z.object({ title: z.string(), host: z.string() });
-export type ReelSource = z.infer<typeof reelSourceSchema>;
-
 const verdictTextSchema = z.object({
   fals: z.string(),
   enganyos: z.string(),
@@ -27,9 +24,6 @@ const landingCopySchema = z.object({
     name: z.string(),
     labels: verdictTextSchema,
     titles: verdictTextSchema,
-    dataLabel: z.string(),
-    open: z.string(),
-    share: z.string(),
   }),
   hero: z.object({
     headline: z.string(),
@@ -68,12 +62,15 @@ const landingCopySchema = z.object({
     eyebrow: z.string(),
     title: z.string(),
     text: z.string(),
-    card: z.object({
-      verdict: verdictSchema,
-      claim: z.string(),
-      reason: z.string(),
-      source: reelSourceSchema,
-    }),
+    items: z.array(
+      z.object({
+        verdict: verdictSchema,
+        meaning: z.string(),
+        claim: z.string(),
+        reason: z.string(),
+        source: z.string(),
+      }),
+    ),
   }),
   factBase: z.object({
     eyebrow: z.string(),
