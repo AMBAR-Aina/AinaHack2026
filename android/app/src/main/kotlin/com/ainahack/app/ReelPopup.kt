@@ -60,7 +60,7 @@ class ReelPopup(
                 PixelFormat.TRANSLUCENT,
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
-                x = (SIDE_OFFSET_DP * density).toInt()
+                x = ((SIDE_OFFSET_DP - SHAKE_ROOM_DP) * density).toInt()
                 y = (TOP_OFFSET_DP * density).toInt()
             }
     private var isOnScreen = false
@@ -68,6 +68,8 @@ class ReelPopup(
     private var isStatusShown = false
 
     init {
+        val shakeRoomPixels = (SHAKE_ROOM_DP * density).toInt()
+        view.setPadding(shakeRoomPixels, 0, shakeRoomPixels, 0)
         tag.setOnClickListener { tagTapped() }
         view.findViewById<View>(R.id.card_open).setOnClickListener { openApp() }
         view.findViewById<View>(R.id.card_share).setOnClickListener { share() }
@@ -157,6 +159,22 @@ class ReelPopup(
                 duration = ALARM_PULSE_MILLISECONDS
                 repeatCount = ALARM_REPEATS
             }.start()
+        val shakePixels = SHAKE_DP * density
+        ObjectAnimator
+            .ofFloat(
+                card,
+                View.TRANSLATION_X,
+                0f,
+                shakePixels,
+                -shakePixels,
+                shakePixels * 0.6f,
+                -shakePixels * 0.6f,
+                shakePixels * 0.3f,
+                0f,
+            ).apply {
+                duration = SHAKE_MILLISECONDS
+                startDelay = CARD_IN_MILLISECONDS
+            }.start()
     }
 
     private fun showCard(isOpen: Boolean) {
@@ -221,6 +239,9 @@ class ReelPopup(
 
     private companion object {
         const val SIDE_OFFSET_DP = 12
+        const val SHAKE_ROOM_DP = 8
+        const val SHAKE_DP = 7f
+        const val SHAKE_MILLISECONDS = 420L
         const val TOP_OFFSET_DP = 98
         const val CARD_VISIBLE_MILLISECONDS = 3_500L
         const val STATUS_VISIBLE_MILLISECONDS = 2_000L
