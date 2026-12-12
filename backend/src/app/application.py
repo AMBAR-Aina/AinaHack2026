@@ -180,6 +180,8 @@ SENTENCE_PATTERN = re.compile(r"[^.!?\n]+[.!?]*")
 WORD_PATTERN = re.compile(r"\w+")
 MIN_PARAPHRASE_WORDS = 3
 MIN_PARAPHRASE_WORD_SHARE = 0.75
+MIN_PAGE_QUOTE_WORD_SHARE = 0.6
+MAX_PAGE_QUOTE_CHARS = 280
 SURROUNDING_QUOTE_CHARS = "\"'\u00ab\u00bb\u201c\u201d\u2018\u2019"
 
 
@@ -273,7 +275,13 @@ def folded_words(text: str) -> set[str]:
     return set(WORD_PATTERN.findall(folded))
 
 
-def find_paraphrased_sentence(source_text: str, claim_text: str) -> str | None:
+def find_paraphrased_sentence(
+    source_text: str,
+    claim_text: str,
+    *,
+    min_word_share: float = MIN_PARAPHRASE_WORD_SHARE,
+    max_sentence_chars: int | None = None,
+) -> str | None:
     claim_words = folded_words(claim_text)
     if len(claim_words) >= MIN_PARAPHRASE_WORDS:
         sentences: list[str] = SENTENCE_PATTERN.findall(source_text)
@@ -281,10 +289,11 @@ def find_paraphrased_sentence(source_text: str, claim_text: str) -> str | None:
             (len(claim_words & folded_words(sentence)) / len(claim_words), sentence.strip())
             for sentence in sentences
             if sentence.strip()
+            and (max_sentence_chars is None or len(sentence.strip()) <= max_sentence_chars)
         ]
         if scored_sentences:
             word_share, sentence = max(scored_sentences)
-            if word_share >= MIN_PARAPHRASE_WORD_SHARE:
+            if word_share >= min_word_share:
                 return sentence
     return None
 
@@ -406,10 +415,18 @@ def run_staged_fact_check(
     return FactCheck(claims=())
 
 
-def find_page_quote(page_text: str, quote: str) -> str | None:
+def find_page_quote(page_text: str, quote: str) -> str:
     folded_page, page_index_map = fold_with_index_map(page_text, alnum_only=False)
     folded_quote, _quote_index_map = fold_with_index_map(quote.strip(), alnum_only=False)
-    return find_boundary_aligned_span(page_text, folded_page, page_index_map, folded_quote)
+    page_quote = find_boundary_aligned_span(
+        page_text, folded_page, page_index_map, folded_quote
+    ) or find_paraphrased_sentence(
+        page_text,
+        quote,
+        min_word_share=MIN_PAGE_QUOTE_WORD_SHARE,
+        max_sentence_chars=MAX_PAGE_QUOTE_CHARS,
+    )
+    return " ".join((page_quote or "").split())
 
 
 def confirm_source_quote(source: EvidenceLink, read_page: Callable[[str], str]) -> EvidenceLink:
@@ -420,7 +437,7 @@ def confirm_source_quote(source: EvidenceLink, read_page: Callable[[str], str]) 
         except SourcePageError as error:
             LOGGER.info("source_quote unconfirmed: %s", error)
         else:
-            page_quote = find_page_quote(page_text, source.quote) or ""
+            page_quote = find_page_quote(page_text, source.quote)
     return replace(source, quote=page_quote)
 
 

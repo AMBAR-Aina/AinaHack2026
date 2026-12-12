@@ -674,6 +674,10 @@ class TestQuoteAlignment(unittest.TestCase):
         pages = {
             "https://toureiffel.paris/ca": "La Torre Eiffel\n es troba a París, a França.",
             "https://example.org/other": "Una altra cosa.",
+            "https://canalsalut.gencat.cat/grip": (
+                "Inici.\nNo hi ha cap medicament que curi la grip però alguns ajuden a "
+                "alleujar algunes molèsties.\nContacte."
+            ),
         }
 
         def read_page(url: str) -> str:
@@ -687,6 +691,11 @@ class TestQuoteAlignment(unittest.TestCase):
             ),
             EvidenceLink("Altra", "https://example.org/other", "La torre és a Bogotà."),
             EvidenceLink("Caiguda", "https://example.org/down", "Text de la pàgina."),
+            EvidenceLink(
+                "Canal Salut",
+                "https://canalsalut.gencat.cat/grip",
+                "Cap medicament cura la grip, però alguns alleugen molèsties.",
+            ),
         )
         claim = make_claim("La torre Eiffel està a Bogotà.")
         fact_check = FactCheck(
@@ -699,7 +708,13 @@ class TestQuoteAlignment(unittest.TestCase):
 
         self.assertEqual(
             [source.quote for source in confirmed.claims[0].sources],
-            ["La Torre Eiffel\n es troba a París", "", ""],
+            [
+                "La Torre Eiffel es troba a París",
+                "",
+                "",
+                "No hi ha cap medicament que curi la grip però alguns ajuden a alleujar "
+                "algunes molèsties.",
+            ],
         )
 
 
