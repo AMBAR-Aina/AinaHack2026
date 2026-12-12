@@ -9,11 +9,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -26,3 +26,16 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v5
       - run: make check-android
+      - env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/android-signing.p12"
+          make android-apk ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/android-signing.p12"
+      - if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view android > /dev/null 2>&1 || gh release create android --latest=false --target "$GITHUB_SHA" \
+            --title Android --notes "Latest Android build of main."
+          gh release upload android android/Fals.apk --clobber

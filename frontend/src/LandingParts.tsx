@@ -1,5 +1,6 @@
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import {
+  type ComponentType,
   type CSSProperties,
   type ReactNode,
   type RefObject,
@@ -7,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { siAndroid, siApple } from "simple-icons";
 import symbolOnDarkNoDot from "../../Brand/logo/symbol/svg/falc-symbol-on-dark-nodot.svg";
 import type { Source, Verdict } from "./landingCopy";
 
@@ -132,6 +134,31 @@ export function SectionHeader({
   );
 }
 
+type ButtonIconProps = {
+  "aria-hidden": "true";
+  size: number;
+  strokeWidth: number;
+};
+
+function brandLogo(path: string): ComponentType<ButtonIconProps> {
+  return function BrandLogo({ size }: ButtonIconProps) {
+    return (
+      <svg
+        aria-hidden="true"
+        fill="currentColor"
+        height={size}
+        viewBox="0 0 24 24"
+        width={size}
+      >
+        <path d={path} />
+      </svg>
+    );
+  };
+}
+
+export const AppleLogo = brandLogo(siApple.path);
+export const AndroidLogo = brandLogo(siAndroid.path);
+
 export function ButtonLink({
   href,
   icon: Icon,
@@ -139,7 +166,7 @@ export function ButtonLink({
   children,
 }: {
   href: string;
-  icon: LucideIcon;
+  icon: ComponentType<ButtonIconProps>;
   tone: "primary" | "secondary" | "ink";
   children: ReactNode;
 }) {

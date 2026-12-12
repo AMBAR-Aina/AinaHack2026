@@ -1,9 +1,8 @@
 # AinaHack2026 monorepo (Android, backend, frontend, iOS, Supabase).
 
 ## Layout
-- Read product context and ownership in docs/PRODUCT.md, the AGENTS.md of every directory you
-  touch, the parallel-work rules in CONTRIBUTING.md, and docs/MESSAGES.md for your area.
-- Full rationale, only if a rule is unclear: docs/CODING_RULES.md.
+- Read docs/PRODUCT.md, the AGENTS.md of every directory you touch, CONTRIBUTING.md and
+  docs/MESSAGES.md for your area; docs/CODING_RULES.md only if a rule is unclear.
 
 ## Rules
 - Validate untrusted input once, at the boundary, into typed domain values. Interior code trusts
@@ -20,8 +19,9 @@
   predicates. No abbreviations except id, url, db.
 - Brand Falç in user-facing text; `fals` in code, files and identifiers (domain fals.cat).
 - No AI slop: smallest diff that solves the task. No unrequested files, abstractions, fallbacks,
-  docs, summaries or emoji.
-- No comments: the why goes in the commit message.
+  docs, summaries, emoji or comments: the why goes in the commit message.
+- UI (web, iOS, Android) must be minimalistic and explain itself through design, not text.
+  Self-explanatory icons first; never add text or UI elements unless asked.
 - Agent files: ≤ 30 lines of ≤ 100 bytes; a `#` title, then `##` Layout, Rules, Workflow only.
 - Tests: as few as possible; keep one only if a plausible bug turns it red and a user would notice.
 

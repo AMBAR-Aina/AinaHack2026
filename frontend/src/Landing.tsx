@@ -1,6 +1,4 @@
 import {
-  Apple,
-  BarChart3,
   Bell,
   Database,
   Download,
@@ -8,11 +6,9 @@ import {
   House,
   Link,
   Minus,
-  Monitor,
   Music2,
   Play,
   Plus,
-  Radio,
   ScanSearch,
   Search,
   Settings,
@@ -29,6 +25,8 @@ import symbolOnLight from "../../Brand/logo/symbol/svg/falc-symbol-on-light.svg"
 import wordmarkOnDark from "../../Brand/logo/wordmark/svg/falc-wordmark-on-dark.svg";
 import wordmarkOnLight from "../../Brand/logo/wordmark/svg/falc-wordmark-on-light.svg";
 import {
+  AndroidLogo,
+  AppleLogo,
   ButtonLink,
   ClaimCard,
   delayStyle,
@@ -41,20 +39,18 @@ import {
 } from "./LandingParts";
 import { copy, type Verdict } from "./landingCopy";
 
-const studioPath = "/studio";
-const livePath = "/studio?tab=live";
-const dashboardPath = "/studio?tab=tauler";
+const iphoneUrl = "https://testflight.apple.com/join/x5Rkqh9f";
+const androidUrl =
+  "https://github.com/AMBAR-Aina/AinaHack2026/releases/download/android/Fals.apk";
 const navTargets = ["#com-funciona", "#base-de-fets", "#escriptori", "#peu"];
 const heroCardPositions = [
   { left: "6.3%", top: "610px" },
   { left: "36.8%", top: "700px" },
   { left: "63.2%", top: "585px" },
 ];
-const storeIcons = [Apple, Play, Monitor];
-const storeTargets = ["#descarrega", "#descarrega", livePath];
 const footerLinkTargets: Record<string, string> = {
   App: "#descarrega",
-  Escriptori: livePath,
+  Escriptori: "#escriptori",
   "Base de fets": "#base-de-fets",
   "Com verifiquem": "#com-funciona",
   Contacte: "mailto:hola@falc.cat",
@@ -163,14 +159,25 @@ function Nav() {
         </ul>
       </nav>
       <div className="ml-auto flex items-center gap-2.5 md:ml-0">
-        <ButtonLink href={studioPath} icon={ScanSearch} tone="secondary">
-          Studio
-        </ButtonLink>
         <ButtonLink href="#descarrega" icon={Download} tone="primary">
           {copy.nav.cta}
         </ButtonLink>
       </div>
     </header>
+  );
+}
+
+function DownloadButtons({ tone }: { tone: "primary" | "ink" }) {
+  const [iphone, android] = copy.stores;
+  return (
+    <>
+      <ButtonLink href={iphoneUrl} icon={AppleLogo} tone={tone}>
+        {iphone}
+      </ButtonLink>
+      <ButtonLink href={androidUrl} icon={AndroidLogo} tone={tone}>
+        {android}
+      </ButtonLink>
+    </>
   );
 }
 
@@ -206,9 +213,7 @@ function Hero() {
           {hero.sub}
         </p>
         <div className="relative mt-6 flex flex-wrap justify-center gap-3">
-          <ButtonLink href={studioPath} icon={ScanSearch} tone="primary">
-            {hero.primaryCta}
-          </ButtonLink>
+          <DownloadButtons tone="primary" />
           <ButtonLink href="#com-funciona" icon={Play} tone="secondary">
             {hero.secondaryCta}
           </ButtonLink>
@@ -522,9 +527,10 @@ function FactBase() {
             <p className="min-w-0 flex-1 truncate text-[14px] text-grey">
               {search.placeholder}
             </p>
-            <ButtonLink href={studioPath} icon={ScanSearch} tone="primary">
+            <span className="button-primary">
+              <ScanSearch aria-hidden="true" size={16} strokeWidth={2} />
               {search.button}
-            </ButtonLink>
+            </span>
           </div>
           <div className="flex flex-col gap-3 rounded-xl bg-white/8 p-5">
             <div className="flex items-center gap-3">
@@ -704,21 +710,11 @@ function Desktop() {
   return (
     <section aria-labelledby="escriptori" className="bg-paper-2">
       <div className={`${pageGutter} flex flex-col gap-12 py-20 md:py-[120px]`}>
-        <div className="flex flex-wrap items-end justify-between gap-6">
-          <SectionHeader
-            eyebrow={copy.desktop.eyebrow}
-            id="escriptori"
-            title={copy.desktop.title}
-          />
-          <div className="flex flex-wrap gap-3">
-            <ButtonLink href={livePath} icon={Radio} tone="primary">
-              Obre en directe
-            </ButtonLink>
-            <ButtonLink href={dashboardPath} icon={BarChart3} tone="secondary">
-              Explora el tauler
-            </ButtonLink>
-          </div>
-        </div>
+        <SectionHeader
+          eyebrow={copy.desktop.eyebrow}
+          id="escriptori"
+          title={copy.desktop.title}
+        />
         <DesktopWindow />
       </div>
     </section>
@@ -795,19 +791,7 @@ function FinalCta() {
           {finalCta.title}
         </h2>
         <div className="flex flex-wrap justify-center gap-3">
-          <ButtonLink href={studioPath} icon={ScanSearch} tone="primary">
-            Obre Falç Studio
-          </ButtonLink>
-          {finalCta.stores.map((store, index) => (
-            <ButtonLink
-              href={storeTargets[index] ?? "#descarrega"}
-              icon={storeIcons[index] ?? Download}
-              key={store}
-              tone="ink"
-            >
-              {store}
-            </ButtonLink>
-          ))}
+          <DownloadButtons tone="ink" />
         </div>
       </div>
     </section>

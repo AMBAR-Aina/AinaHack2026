@@ -1,4 +1,4 @@
-.PHONY: setup check check-agent-files check-workflows check-no-escape-hatches check-backend check-frontend check-android check-ios fix dev-api dev-web ios-ipa ios-testflight repo-bootstrap
+.PHONY: setup check check-agent-files check-workflows check-no-escape-hatches check-backend check-frontend check-android check-ios fix dev-api dev-web android-apk ios-ipa ios-testflight repo-bootstrap
 
 setup:
 	uv sync --all-packages
@@ -28,6 +28,13 @@ check-frontend:
 
 check-android:
 	cd android && ./gradlew ktlintCheck lintDebug
+
+android-apk:
+	cd android && ./gradlew assembleRelease -Pandroid.injected.signing.key.alias=fals \
+		-Pandroid.injected.signing.store.file=$(ANDROID_KEYSTORE_PATH) \
+		-Pandroid.injected.signing.store.password=$(ANDROID_KEYSTORE_PASSWORD) \
+		-Pandroid.injected.signing.key.password=$(ANDROID_KEYSTORE_PASSWORD) \
+		&& cp app/build/outputs/apk/release/app-release.apk Fals.apk
 
 check-ios:
 	xcrun swift-format lint --strict -r ios/App ios/Widget ios/Shared

@@ -3,12 +3,12 @@
     "links": ["Com funciona", "Base de fets", "Escriptori", "Premsa"],
     "cta": "Descarrega"
   },
+  "stores": ["iPhone", "Android"],
   "hero": {
     "headline": "És fals",
     "headlineEndsWith": "falç question mark (logo/question-mark/falc-question-mark-bold.svg)",
     "slogan": "Abans de creure-t'ho, passa-ho per la falç.",
     "sub": "Falç escolta els reels i els vídeos mentre els mires i et diu, al moment i de forma contrastada, si el que diuen és cert.",
-    "primaryCta": "Prova Falç gratis",
     "secondaryCta": "Com funciona",
     "claimCards": [
       { "verdict": "fals", "label": "FALS", "before": "«El", "flagged": "40%", "after": "dels catalans no parla català»", "rotationDeg": 2 },
@@ -79,8 +79,7 @@
     ]
   },
   "finalCta": {
-    "title": "Dubta. Després, passa-ho per la falç.",
-    "stores": ["App Store", "Google Play", "Mac i Windows"]
+    "title": "Dubta. Després, passa-ho per la falç."
   },
   "footer": {
     "tagline": "El verificador de reels en català.",
