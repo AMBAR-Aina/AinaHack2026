@@ -13,7 +13,7 @@ const verdictTextSchema = z.object({
   cert: z.string(),
 });
 
-const footerLinkSchema = z.enum(["App", "Base de fets", "Com verifiquem"]);
+const footerLinkSchema = z.enum(["App", "Fonts", "Com verifiquem"]);
 export type FooterLink = z.infer<typeof footerLinkSchema>;
 
 const landingCopySchema = z.object({
@@ -72,28 +72,10 @@ const landingCopySchema = z.object({
       }),
     ),
   }),
-  factBase: z.object({
+  sources: z.object({
     eyebrow: z.string(),
     title: z.string(),
-    claim: z.object({ label: z.string(), text: z.string() }),
-    base: z.object({
-      title: z.string(),
-      text: z.string(),
-      sources: z.array(sourceSchema),
-      status: z.string(),
-    }),
-    search: z.object({
-      title: z.string(),
-      text: z.string(),
-      sources: z.array(sourceSchema),
-      status: z.string(),
-    }),
-    result: z.object({
-      label: z.string(),
-      verdict: verdictSchema,
-      meta: z.string(),
-      text: z.string(),
-    }),
+    outlets: z.array(z.string()),
   }),
   faq: z.object({
     eyebrow: z.string(),

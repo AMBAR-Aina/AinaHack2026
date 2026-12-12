@@ -27,6 +27,33 @@
 }
 
 @layer components {
+  .marquee {
+    overflow: hidden;
+    mask-image: linear-gradient(
+      90deg,
+      transparent,
+      #000 12%,
+      #000 88%,
+      transparent
+    );
+  }
+
+  .marquee-track {
+    display: flex;
+    width: max-content;
+    animation: marquee 36s linear infinite;
+  }
+
+  .marquee-track[data-reversed="true"] {
+    animation-direction: reverse;
+  }
+
+  @keyframes marquee {
+    to {
+      transform: translateX(-50%);
+    }
+  }
+
   [data-verdict="red"] {
     --verdict: var(--color-fals);
     --verdict-video: var(--color-fals);
@@ -202,7 +229,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pixel-pulse {
+  .pixel-pulse,
+  .marquee-track {
     animation: none;
   }
 }
