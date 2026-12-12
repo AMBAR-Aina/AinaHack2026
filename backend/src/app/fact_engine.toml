@@ -24,3 +24,7 @@ decision = "catdecide"          # "catdecide" or "jev"
 evidence = "rss+tavily"
 llm = "deepseek-v4-flash"
 llm_fast = "deepseek-v4-flash"
+
+[analytics]
+planner = "anthropic"           # "anthropic" (Claude, needs ANTHROPIC_API_KEY) or "openai"
+model = "claude-opus-5-5"       # the model that turns Tauler and Demo questions into SQL plans

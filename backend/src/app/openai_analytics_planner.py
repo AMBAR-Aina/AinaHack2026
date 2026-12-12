@@ -51,7 +51,6 @@ limit is how many groups to keep, from 1 to {MAX_ANALYTICS_GROUPS}; use 10 unles
 shows_parts_of_whole is true when the question asks for a split or share of a total.
 title is a short chart title strictly in the same language as the question (Catalan for Catalan)."""
 
-MODEL = "gpt-6-luna"
 KEEPALIVE_EXPIRY_SECONDS = 60.0
 HTTP_CLIENT = httpx.Client(
     timeout=httpx.Timeout(30.0, connect=5.0),
@@ -204,10 +203,10 @@ def parse_planned_query(response: OpenAIResponse, dataset: AnalyticsDataset) -> 
     return to_analytics_query(PlannedQuery.model_validate_json(text))
 
 
-def build_request_body(question: str, dataset: AnalyticsDataset) -> dict[str, object]:
+def build_request_body(question: str, dataset: AnalyticsDataset, model: str) -> dict[str, object]:
     instructions, planned_model = PLANNER_SETUPS[dataset]
     return {
-        "model": MODEL,
+        "model": model,
         "instructions": instructions,
         "input": question,
         "reasoning": {"effort": "low"},
@@ -231,13 +230,13 @@ PLANNER_SETUPS: dict[AnalyticsDataset, tuple[str, type[PlannedQuery] | type[Real
 
 
 def plan_analytics_query(
-    question: str, dataset: AnalyticsDataset, *, api_key: str
+    question: str, dataset: AnalyticsDataset, *, model: str, api_key: str
 ) -> AnalyticsQuery:
     try:
         response = HTTP_CLIENT.post(
             "https://api.openai.com/v1/responses",
             headers={"Authorization": f"Bearer {api_key}"},
-            json=build_request_body(question, dataset),
+            json=build_request_body(question, dataset, model),
         )
         response.raise_for_status()
         return parse_planned_query(OpenAIResponse.model_validate_json(response.content), dataset)
