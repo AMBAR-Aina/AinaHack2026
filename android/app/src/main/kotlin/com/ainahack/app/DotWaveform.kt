@@ -83,11 +83,11 @@ class DotWaveform(
     private fun maxHalfDots(): Int = ((height / step).toInt() - 1) / 2
 
     private companion object {
-        const val DOT_DIAMETER_DP = 3.2f
-        const val DOT_STEP_DP = 5.5f
+        const val DOT_DIAMETER_DP = 2.2f
+        const val DOT_STEP_DP = 3.2f
         const val PLAYHEAD_WIDTH_DP = 2f
         const val AHEAD_COLUMNS = 5
-        const val AHEAD_HALF_DOTS = 1.4
+        const val AHEAD_HALF_DOTS = 2.4
         const val FADE_FRACTION = 0.25f
         const val OPAQUE = 255
 
