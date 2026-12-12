@@ -169,7 +169,7 @@ The reel itself (side buttons, account, caption) stays native.
 
 ## 10. Motion
 
-- **Pixel light:** while listening, the light in the tag pulses in white (5 frames, 120 ms apart). When a verdict lands, it changes colour and pulses once.
+- **Pixel light:** while listening, a white ring spins steadily in the tag. When a verdict lands, the light changes colour and pulses once.
 - **The slash (false claims only):** at 0 ms the claim is heard and the light turns red. At 180 ms the falç swings in from the top right, leaving a trail of dots. At 320 ms it cuts across the subtitle. At 600 ms the cut subtitle stays dimmed and a paper card shows the real fact and its source.
 - **Tap the tag:** at rest it starts a check; on a verdict it opens into the traffic light, and a paper card shows the verdict, the data, the source, and the "Veure-ho tot" and "Comparteix" buttons.
 
