@@ -1,10 +1,13 @@
 package com.ainahack.app
 
 import android.accessibilityservice.AccessibilityService
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.PixelFormat
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -127,7 +130,33 @@ class ReelPopup(
         }
         val isInterrupting = display.verdict != Verdict.GREEN
         showCard(isInterrupting)
-        if (isInterrupting) handler.postDelayed(collapseCard, CARD_VISIBLE_MILLISECONDS)
+        if (isInterrupting) {
+            handler.postDelayed(collapseCard, CARD_VISIBLE_MILLISECONDS)
+            card.alpha = 0f
+            card.translationY = -CARD_DROP_DP * density
+            card
+                .animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(CARD_IN_MILLISECONDS)
+                .setInterpolator(OvershootInterpolator())
+        }
+        if (display.verdict == Verdict.RED) soundAlarm()
+    }
+
+    private fun soundAlarm() {
+        tag.performHapticFeedback(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS,
+        )
+        ObjectAnimator
+            .ofPropertyValuesHolder(
+                verdictLights.getValue(Verdict.RED),
+                PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, ALARM_SCALE, 1f),
+                PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, ALARM_SCALE, 1f),
+            ).apply {
+                duration = ALARM_PULSE_MILLISECONDS
+                repeatCount = ALARM_REPEATS
+            }.start()
     }
 
     private fun showCard(isOpen: Boolean) {
@@ -197,5 +226,10 @@ class ReelPopup(
         const val STATUS_VISIBLE_MILLISECONDS = 2_000L
         const val BOUNCE_MILLISECONDS = 320L
         const val PRESSED_SCALE = 0.9f
+        const val CARD_DROP_DP = 16
+        const val CARD_IN_MILLISECONDS = 380L
+        const val ALARM_SCALE = 1.6f
+        const val ALARM_PULSE_MILLISECONDS = 260L
+        const val ALARM_REPEATS = 2
     }
 }
