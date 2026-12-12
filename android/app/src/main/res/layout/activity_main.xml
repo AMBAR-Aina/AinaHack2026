@@ -118,7 +118,7 @@
                 android:id="@+id/tab_studio"
                 style="@style/Tab"
                 android:contentDescription="@string/tab_studio"
-                android:src="@drawable/ic_mic" />
+                android:src="@drawable/ic_script" />
 
             <FrameLayout
                 android:layout_width="0dp"
