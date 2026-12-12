@@ -754,6 +754,18 @@ class EmptyQuestionError(Exception):
     pass
 
 
+class QuestionNotFoundError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class AskedQuestion:
+    id: str
+    question: str
+    query: AnalyticsQuery
+    asked_at: datetime
+
+
 def chart_kind(query: AnalyticsQuery) -> ChartKind:
     if query.time_bucket != TimeBucket.NONE:
         return ChartKind.LINE

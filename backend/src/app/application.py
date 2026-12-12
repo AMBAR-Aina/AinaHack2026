@@ -15,6 +15,7 @@ from .domain import (
     AnalyticsPanel,
     AnalyticsQuery,
     AnalyticsResult,
+    AskedQuestion,
     AudioRecording,
     Claim,
     ClaimToExplain,
@@ -57,6 +58,7 @@ type BackgroundFactCheckSaver = Callable[[str, SourceKind, FactCheck, datetime],
 type FactCheckProvider = tuple[str, Callable[[str], FactCheck]]
 type FactCheckProviderFactory = Callable[[str], tuple[FactCheckProvider, ...]]
 type AnalyticsRunner = Callable[[AnalyticsQuery, datetime], AnalyticsResult]
+type QuestionRecorder = Callable[[str, AnalyticsQuery, datetime], None]
 
 
 @dataclass(frozen=True)
@@ -689,12 +691,13 @@ def answer_analytics_question(
     question: str,
     plan: Callable[[str], AnalyticsQuery],
     run: AnalyticsRunner,
+    record: QuestionRecorder,
 ) -> AnalyticsAnswer:
     now = datetime.now(UTC)
-    return AnalyticsAnswer(
-        question=question,
-        panel=build_analytics_panel(plan(question), run, now),
-    )
+    query = plan(question)
+    answer = AnalyticsAnswer(question=question, panel=build_analytics_panel(query, run, now))
+    record(question, query, now)
+    return answer
 
 
 def answer_spoken_analytics_question(
@@ -702,8 +705,16 @@ def answer_spoken_analytics_question(
     transcribe: Callable[[AudioRecording], str],
     plan: Callable[[str], AnalyticsQuery],
     run: AnalyticsRunner,
+    record: QuestionRecorder,
 ) -> AnalyticsAnswer:
     question = transcribe(audio).strip()
     if question:
-        return answer_analytics_question(question, plan, run)
+        return answer_analytics_question(question, plan, run, record)
     raise EmptyQuestionError("No question was heard in the recording.")
+
+
+def reopen_analytics_question(asked: AskedQuestion, run: AnalyticsRunner) -> AnalyticsAnswer:
+    now = datetime.now(UTC)
+    return AnalyticsAnswer(
+        question=asked.question, panel=build_analytics_panel(asked.query, run, now)
+    )

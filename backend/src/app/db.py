@@ -10,9 +10,11 @@ from .domain import (
     AnalyticsPoint,
     AnalyticsQuery,
     AnalyticsResult,
+    AskedQuestion,
     Claim,
     EvidenceLink,
     FactCheck,
+    QuestionNotFoundError,
     SourceKind,
     StorageError,
     StoredFactCheck,
@@ -389,3 +391,83 @@ def run_analytics_query(
             AnalyticsPoint(label=row.label, series=row.series, value=row.value) for row in rows
         ),
     )
+
+
+ANALYTICS_QUERY_ADAPTER = TypeAdapter(AnalyticsQuery)
+ASKED_QUESTION_ROWS_ADAPTER = TypeAdapter(list[AskedQuestion])
+ASKED_QUESTION_COLUMNS = "id,question,query,asked_at"
+
+
+def save_analytics_question(  # noqa: PLR0913
+    config: SupabaseConfig,
+    *,
+    user_id: str,
+    dataset: AnalyticsDataset,
+    question: str,
+    query: AnalyticsQuery,
+    now: datetime,
+) -> None:
+    try:
+        response = HTTP_CLIENT.post(
+            f"{config.url.rstrip('/')}/rest/v1/analytics_questions",
+            headers=supabase_headers(config),
+            json={
+                "user_id": user_id,
+                "dataset": dataset.value,
+                "question": question,
+                "query": ANALYTICS_QUERY_ADAPTER.dump_python(query, mode="json"),
+                "asked_at": now.isoformat(),
+            },
+            timeout=TIMEOUT,
+        )
+        response.raise_for_status()
+    except httpx.HTTPError as error:
+        raise StorageError("Failed to save the question to Supabase.") from error
+
+
+def select_analytics_questions(
+    config: SupabaseConfig, params: dict[str, str]
+) -> tuple[AskedQuestion, ...]:
+    try:
+        response = HTTP_CLIENT.get(
+            f"{config.url.rstrip('/')}/rest/v1/analytics_questions",
+            headers=supabase_headers(config),
+            params={"select": ASKED_QUESTION_COLUMNS, **params},
+            timeout=TIMEOUT,
+        )
+        response.raise_for_status()
+        return tuple(ASKED_QUESTION_ROWS_ADAPTER.validate_json(response.content))
+    except httpx.HTTPError as error:
+        raise StorageError("Failed to read questions from Supabase.") from error
+    except ValidationError as error:
+        raise StorageError("Supabase returned an invalid question row.") from error
+
+
+def list_analytics_questions(
+    config: SupabaseConfig, *, user_id: str, dataset: AnalyticsDataset, limit: int
+) -> tuple[AskedQuestion, ...]:
+    return select_analytics_questions(
+        config,
+        {
+            "user_id": f"eq.{user_id}",
+            "dataset": f"eq.{dataset.value}",
+            "order": "asked_at.desc",
+            "limit": str(limit),
+        },
+    )
+
+
+def find_analytics_question(
+    config: SupabaseConfig, *, user_id: str, dataset: AnalyticsDataset, question_id: str
+) -> AskedQuestion:
+    questions = select_analytics_questions(
+        config,
+        {
+            "id": f"eq.{question_id}",
+            "user_id": f"eq.{user_id}",
+            "dataset": f"eq.{dataset.value}",
+        },
+    )
+    if len(questions) == 1:
+        return questions[0]
+    raise QuestionNotFoundError(f"No question {question_id} in your history.")
