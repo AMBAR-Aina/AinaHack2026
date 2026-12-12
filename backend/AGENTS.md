@@ -19,3 +19,6 @@
 
 ## Workflow
 - `make check` passes before commit; ruff and mypy config live in the root pyproject.toml.
+- Logs: Vercel team `falc-ad0822b7`, project `ainahack2026`, kept about a day. Each request logs
+  `user=<supabase id>` or `user=anonymous`; Live lines start `[live <platform> <id> user=<id>]`.
+  `vercel logs -p ainahack2026 --scope falc-ad0822b7 --since 1h --query "user=<id>" --expand`.
