@@ -6,7 +6,6 @@ from pydantic import BaseModel, Field, ValidationError
 from .domain import FactCheckError, LiveScreenKind, ScreenClassification
 
 CLASSIFIER_MODEL = "gpt-4.1-mini"
-GEMINI_CLASSIFIER_MODEL = "gemini-2.5-flash"
 CLASSIFIER_MAX_OUTPUT_TOKENS = 650
 CLASSIFIER_TIMEOUT = httpx.Timeout(8.0, connect=3.0)
 KEEPALIVE_EXPIRY_SECONDS = 60.0
@@ -21,20 +20,6 @@ HTTP_CLIENT = httpx.Client(
 FRAME_SIZE_CHANGE_RATIO = 0.04
 FRAME_SAMPLE_STRIDE = 64
 FRAME_DIFF_THRESHOLD = 0.08
-GEMINI_MEDIA_RESOLUTION = "MEDIA_RESOLUTION_MEDIUM"
-GEMINI_RESPONSE_SCHEMA: dict[str, object] = {
-    "type": "OBJECT",
-    "properties": {
-        "screen_kind": {
-            "type": "STRING",
-            "enum": [kind.value for kind in LiveScreenKind],
-        },
-        "source_app": {"type": "STRING"},
-        "reel_identity": {"type": "STRING"},
-        "visible_text": {"type": "STRING"},
-    },
-    "required": ["screen_kind", "source_app", "reel_identity", "visible_text"],
-}
 
 CLASSIFIER_PROMPT = """Classify this phone or desktop browser screenshot.
 Return strict JSON with:
@@ -90,22 +75,6 @@ class VisionResponse(BaseModel):
     choices: tuple[VisionChoice, ...] = Field(min_length=1)
 
 
-class GeminiPart(BaseModel):
-    text: str
-
-
-class GeminiContent(BaseModel):
-    parts: tuple[GeminiPart, ...] = Field(min_length=1)
-
-
-class GeminiCandidate(BaseModel):
-    content: GeminiContent
-
-
-class GeminiResponse(BaseModel):
-    candidates: tuple[GeminiCandidate, ...] = Field(min_length=1)
-
-
 def has_frame_changed(previous_jpeg: bytes, current_jpeg: bytes) -> bool:
     if previous_jpeg:
         if previous_jpeg == current_jpeg:
@@ -141,50 +110,6 @@ def to_screen_classification(classified: ClassifiedScreenPayload) -> ScreenClass
         visible_text=visible_text,
         source_app=classified.source_app.strip(),
     )
-
-
-def classify_screen_with_gemini(
-    jpeg_bytes: bytes,
-    *,
-    api_key: str,
-    model: str = GEMINI_CLASSIFIER_MODEL,
-) -> ScreenClassification:
-    encoded_image = base64.b64encode(jpeg_bytes).decode("ascii")
-    try:
-        response = HTTP_CLIENT.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-            headers={"x-goog-api-key": api_key},
-            json={
-                "contents": [
-                    {
-                        "parts": [
-                            {"text": CLASSIFIER_PROMPT},
-                            {"inline_data": {"mime_type": "image/jpeg", "data": encoded_image}},
-                        ]
-                    }
-                ],
-                "generationConfig": {
-                    "temperature": 0.0,
-                    "maxOutputTokens": CLASSIFIER_MAX_OUTPUT_TOKENS,
-                    "mediaResolution": GEMINI_MEDIA_RESOLUTION,
-                    "responseMimeType": "application/json",
-                    "responseSchema": GEMINI_RESPONSE_SCHEMA,
-                    "thinkingConfig": {"thinkingBudget": 0},
-                },
-            },
-            timeout=CLASSIFIER_TIMEOUT,
-        )
-        response.raise_for_status()
-        parsed_response = GeminiResponse.model_validate_json(response.content)
-        raw_text = parsed_response.candidates[0].content.parts[0].text
-        classified = ClassifiedScreenPayload.model_validate_json(raw_text)
-    except httpx.HTTPError as error:
-        raise FactCheckError("The Gemini screen classification request failed.") from error
-    except ValidationError as error:
-        raise FactCheckError(
-            "Gemini returned an invalid screen classification response."
-        ) from error
-    return to_screen_classification(classified)
 
 
 def classify_screen_with_openai(jpeg_bytes: bytes, *, api_key: str) -> ScreenClassification:

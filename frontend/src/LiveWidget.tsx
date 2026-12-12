@@ -706,9 +706,9 @@ export function LiveWidget({ accessToken }: { accessToken: string }) {
               </p>
               <p>
                 Aquest widget usa <code>/v1/live</code> (captures JPEG + PCM 16
-                kHz) amb Gemini 2.5 Flash per entendre l'app en pantalla,
-                Whisper-ca + <code>catdecide-1</code> per filtrar i OpenAI +
-                3Cat RSS per verificar.
+                kHz) amb OpenAI per entendre l'app en pantalla, Whisper-ca +{" "}
+                <code>catdecide-1</code> per filtrar i OpenAI + 3Cat RSS per
+                verificar.
               </p>
             </div>
           </aside>

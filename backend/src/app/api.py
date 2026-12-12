@@ -110,7 +110,7 @@ from .openai_analytics_planner import plan_analytics_query
 from .openai_fact_checker import check_with_openai
 from .openai_transcription import transcribe_with_openai
 from .rss_news import NewsArticle, fetch_news_articles, select_relevant_articles_by_keywords
-from .screen_classifier import classify_screen_with_gemini, classify_screen_with_openai
+from .screen_classifier import classify_screen_with_openai
 from .supabase_auth import (
     SupabaseAuthConfig,
     exchange_code,
@@ -1127,28 +1127,8 @@ def create_screen_check(
 
 
 def build_screen_classifier(settings: Settings) -> Callable[[bytes], ScreenClassification]:
-    gemini_key = settings.gemini_api_key.get_secret_value()
     openai_key = settings.openai_api_key.get_secret_value()
-    providers: list[tuple[str, Callable[[bytes], ScreenClassification]]] = []
-    if gemini_key:
-        providers.append(
-            (
-                "gemini",
-                lambda jpeg_bytes: classify_screen_with_gemini(jpeg_bytes, api_key=gemini_key),
-            )
-        )
-    if openai_key:
-        providers.append(
-            (
-                "openai",
-                lambda jpeg_bytes: classify_screen_with_openai(jpeg_bytes, api_key=openai_key),
-            )
-        )
-    return lambda jpeg_bytes: run_with_failover(
-        tuple(providers),
-        jpeg_bytes,
-        stage="screen_classifier",
-    )
+    return lambda jpeg_bytes: classify_screen_with_openai(jpeg_bytes, api_key=openai_key)
 
 
 @dataclass(frozen=True)

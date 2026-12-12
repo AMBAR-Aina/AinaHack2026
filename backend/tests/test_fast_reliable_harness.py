@@ -8,7 +8,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from unittest.mock import patch
 
-from app.api import Settings, build_transcriber
+from app.api import Settings, build_screen_classifier, build_transcriber
 from app.application import (
     BackgroundPersistence,
     FactCheckChannel,
@@ -67,7 +67,7 @@ from app.openai_fact_checker import (
     build_request_body,
     parse_fact_check,
 )
-from app.screen_classifier import CLASSIFIER_MODEL, GEMINI_CLASSIFIER_MODEL
+from app.screen_classifier import CLASSIFIER_MODEL
 from pydantic import SecretStr
 
 
@@ -490,7 +490,6 @@ class TestGroundedModelsAndFailover(unittest.TestCase):
         self.assertEqual(FAST_MODEL, "gpt-4.1-mini")
         self.assertEqual(STANDARD_MODEL, "gpt-6.2-sol")
         self.assertEqual(GEMINI_FACT_CHECK_MODEL, "gemini-3.5-flash-lite")
-        self.assertEqual(GEMINI_CLASSIFIER_MODEL, "gemini-2.5-flash")
         self.assertEqual(CLASSIFIER_MODEL, "gpt-4.1-mini")
 
         fast_body = build_request_body(
@@ -885,6 +884,31 @@ class TestCentralizedFactCheckChannel(unittest.TestCase):
 
         self.assertEqual(transcript, "Bon dia Catalunya")
         self.assertEqual(calls, ["elevenlabs:eleven-key:ca", "bsc:whisper-large-v3-ca"])
+
+    def test_screen_classifier_uses_openai_even_when_gemini_key_is_set(self) -> None:
+        settings = Settings(
+            openai_api_key=SecretStr("openai-key"),
+            gemini_api_key=SecretStr("gemini-key"),
+        )
+        expected = ScreenClassification(
+            screen_kind=LiveScreenKind.FEED,
+            reel_identity="x:@handle:claim",
+            visible_text="@handle: Claim",
+            source_app="X / Twitter",
+        )
+        seen_keys: list[str] = []
+
+        def fake_openai(jpeg_bytes: bytes, *, api_key: str) -> ScreenClassification:
+            _ = jpeg_bytes
+            seen_keys.append(api_key)
+            return expected
+
+        with patch("app.api.classify_screen_with_openai", side_effect=fake_openai):
+            classify = build_screen_classifier(settings)
+            result = classify(b"jpeg")
+
+        self.assertEqual(result, expected)
+        self.assertEqual(seen_keys, ["openai-key"])
 
 
 if __name__ == "__main__":
