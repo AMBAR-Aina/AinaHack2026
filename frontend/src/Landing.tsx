@@ -1,11 +1,13 @@
 import {
+  ArrowRight,
+  CircleCheck,
+  CircleX,
   Database,
   Download,
-  Link,
   Minus,
   Play,
   Plus,
-  ScanSearch,
+  Quote,
   Search,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -413,9 +415,20 @@ function Verdicts() {
   );
 }
 
+function FlowArrow() {
+  return (
+    <ArrowRight
+      aria-hidden="true"
+      className="mx-auto shrink-0 rotate-90 self-center text-grey md:rotate-0"
+      size={22}
+    />
+  );
+}
+
 function FactBase() {
   const { factBase } = copy;
-  const { base, search } = factBase;
+  const { claim, base, search, result } = factBase;
+  const { ref, isShown } = useRevealOnScroll<HTMLOListElement>();
   return (
     <section
       aria-labelledby="base-de-fets"
@@ -426,14 +439,36 @@ function FactBase() {
         id="base-de-fets"
         title={factBase.title}
       />
-      <div className="grid gap-5 md:grid-cols-2">
-        <article className="flex flex-col gap-5 rounded-panel border border-line bg-white p-8">
-          <Database aria-hidden="true" className="text-ampolla" size={28} />
-          <h3 className="font-display text-[19px] font-bold tracking-[-0.4px]">
-            {base.title}
-          </h3>
-          <p className="text-[14px] leading-[20px] text-grey">{base.text}</p>
-          <ul className="flex flex-col gap-2.5">
+      <ol
+        className="flex flex-col gap-3 md:flex-row md:items-stretch"
+        data-shown={isShown}
+        ref={ref}
+      >
+        <li
+          className="reveal-item flex flex-col justify-center gap-4 rounded-panel border border-line bg-white p-6 md:w-[22%]"
+          style={delayStyle(0)}
+        >
+          <Quote aria-hidden="true" className="text-fusta" size={24} />
+          <p className="text-[13px] font-bold tracking-[1.5px] text-grey uppercase">
+            {claim.label}
+          </p>
+          <p className="font-display text-[22px] leading-[1.15] font-bold tracking-[-0.5px]">
+            {claim.text}
+          </p>
+        </li>
+        <FlowArrow />
+        <li
+          className="reveal-item flex flex-1 flex-col gap-4 rounded-panel border border-line bg-white p-6"
+          style={delayStyle(160)}
+        >
+          <Database aria-hidden="true" className="text-ampolla" size={24} />
+          <div className="flex flex-col gap-1">
+            <h3 className="font-display text-[19px] font-bold tracking-[-0.4px]">
+              {base.title}
+            </h3>
+            <p className="text-[14px] leading-[20px] text-grey">{base.text}</p>
+          </div>
+          <ul className="flex flex-col gap-2 opacity-50">
             {base.sources.map((source) => (
               <SourceRow
                 icon={Database}
@@ -443,38 +478,58 @@ function FactBase() {
               />
             ))}
           </ul>
-        </article>
-        <article className="flex flex-col gap-5 rounded-panel bg-ampolla p-8 text-white">
-          <Search aria-hidden="true" className="text-fusta-light" size={28} />
-          <h3 className="font-display text-[19px] font-bold tracking-[-0.4px]">
-            {search.title}
-          </h3>
-          <p className="text-[14px] leading-[20px] text-white/75">
-            {search.text}
+          <p className="mt-auto flex items-center gap-2 text-[14px] font-medium text-grey">
+            <CircleX aria-hidden="true" size={18} />
+            {base.status}
           </p>
-          <div className="flex items-center gap-3 rounded-xl bg-white p-2 pl-4 text-ink">
-            <Link aria-hidden="true" className="shrink-0 text-grey" size={18} />
-            <p className="min-w-0 flex-1 truncate text-[14px] text-grey">
-              {search.placeholder}
+        </li>
+        <FlowArrow />
+        <li
+          className="reveal-item flex flex-1 flex-col gap-4 rounded-panel bg-ampolla p-6 text-white"
+          style={delayStyle(320)}
+        >
+          <Search aria-hidden="true" className="text-fusta-light" size={24} />
+          <div className="flex flex-col gap-1">
+            <h3 className="font-display text-[19px] font-bold tracking-[-0.4px]">
+              {search.title}
+            </h3>
+            <p className="text-[14px] leading-[20px] text-white/75">
+              {search.text}
             </p>
-            <span className="button-primary">
-              <ScanSearch aria-hidden="true" size={16} strokeWidth={2} />
-              {search.button}
-            </span>
           </div>
-          <div className="flex flex-col gap-3 rounded-xl bg-white/8 p-5">
-            <div className="flex items-center gap-3">
-              <VerdictChip
-                label={copy.reel.labels[search.result.verdict]}
-                onVideo
-                verdict={search.result.verdict}
+          <ul className="flex flex-col gap-2 text-ink">
+            {search.sources.map((source) => (
+              <SourceRow
+                icon={Search}
+                key={source.title}
+                source={source}
+                surface="white"
               />
-              <p className="text-[13px] text-white/60">{search.result.meta}</p>
-            </div>
-            <p className="text-[14px] leading-[20px]">{search.result.text}</p>
+            ))}
+          </ul>
+          <p className="mt-auto flex items-center gap-2 text-[14px] font-medium text-fusta-light">
+            <CircleCheck aria-hidden="true" size={18} />
+            {search.status}
+          </p>
+        </li>
+        <FlowArrow />
+        <li
+          className="reveal-item flex flex-col justify-center gap-4 rounded-panel border-2 border-fals bg-white p-6 md:w-[22%]"
+          style={delayStyle(480)}
+        >
+          <p className="text-[13px] font-bold tracking-[1.5px] text-grey uppercase">
+            {result.label}
+          </p>
+          <div className="flex items-center gap-3">
+            <VerdictChip
+              label={copy.reel.labels[result.verdict]}
+              verdict={result.verdict}
+            />
+            <p className="text-[13px] text-grey">{result.meta}</p>
           </div>
-        </article>
-      </div>
+          <p className="text-[15px] leading-[22px]">{result.text}</p>
+        </li>
+      </ol>
     </section>
   );
 }

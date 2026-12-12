@@ -78,21 +78,24 @@ const landingCopySchema = z.object({
   factBase: z.object({
     eyebrow: z.string(),
     title: z.string(),
+    claim: z.object({ label: z.string(), text: z.string() }),
     base: z.object({
       title: z.string(),
       text: z.string(),
       sources: z.array(sourceSchema),
+      status: z.string(),
     }),
     search: z.object({
       title: z.string(),
       text: z.string(),
-      placeholder: z.string(),
-      button: z.string(),
-      result: z.object({
-        verdict: verdictSchema,
-        meta: z.string(),
-        text: z.string(),
-      }),
+      sources: z.array(sourceSchema),
+      status: z.string(),
+    }),
+    result: z.object({
+      label: z.string(),
+      verdict: verdictSchema,
+      meta: z.string(),
+      text: z.string(),
     }),
   }),
   faq: z.object({
