@@ -109,9 +109,9 @@ class ReelPopup(
             showCard(card.visibility != View.VISIBLE)
         } else {
             handler.removeCallbacks(hideStatus)
-            isStatusShown = true
+            isStatusShown = !isStatusShown
             showCard(false)
-            handler.postDelayed(hideStatus, STATUS_VISIBLE_MILLISECONDS)
+            if (isStatusShown) handler.postDelayed(hideStatus, STATUS_VISIBLE_MILLISECONDS)
         }
     }
 
