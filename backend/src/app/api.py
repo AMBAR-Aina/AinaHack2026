@@ -183,6 +183,7 @@ def make_tagged_log_record(*args: object, **kwargs: object) -> logging.LogRecord
 
 
 logging.setLogRecordFactory(make_tagged_log_record)
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 def start_live_session_log(platform: LivePlatform, user_id: str | None) -> None:
@@ -1607,13 +1608,18 @@ def make_live_background_scheduler(
     return persist_tasks, schedule_background
 
 
+async def close_live_socket(websocket: WebSocket, code: int, reason: str) -> None:
+    LOGGER.warning("live_closed code=%d reason=%s", code, reason)
+    await websocket.close(code=code, reason=reason[:WS_MAX_REASON_CHARS])
+
+
 @app.websocket("/v1/live")
 async def live_capture_socket(websocket: WebSocket) -> None:
     await websocket.accept()
     try:
         settings = get_settings()
     except HTTPException as error:
-        await websocket.close(code=WS_POLICY_VIOLATION_CODE, reason=str(error.detail))
+        await close_live_socket(websocket, WS_POLICY_VIOLATION_CODE, str(error.detail))
         return
 
     persist_tasks, schedule_live_background = make_live_background_scheduler(
@@ -1650,10 +1656,10 @@ async def live_capture_socket(websocket: WebSocket) -> None:
         return
     except (LiveProtocolError, AuthenticationError, HTTPException) as error:
         reason = error.detail if isinstance(error, HTTPException) else str(error)
-        await websocket.close(code=WS_POLICY_VIOLATION_CODE, reason=str(reason))
+        await close_live_socket(websocket, WS_POLICY_VIOLATION_CODE, str(reason))
         return
     except StorageError as error:
-        await websocket.close(code=WS_INTERNAL_ERROR_CODE, reason=str(error)[:WS_MAX_REASON_CHARS])
+        await close_live_socket(websocket, WS_INTERNAL_ERROR_CODE, str(error))
         return
 
     session = LiveSession(platform=platform, services=services)
@@ -1686,15 +1692,9 @@ async def live_capture_socket(websocket: WebSocket) -> None:
     except WebSocketDisconnect:
         pass
     except LiveProtocolError as error:
-        await websocket.close(
-            code=WS_POLICY_VIOLATION_CODE,
-            reason=str(error)[:WS_MAX_REASON_CHARS],
-        )
+        await close_live_socket(websocket, WS_POLICY_VIOLATION_CODE, str(error))
     except (FactCheckError, StorageError) as error:
-        await websocket.close(
-            code=WS_INTERNAL_ERROR_CODE,
-            reason=str(error)[:WS_MAX_REASON_CHARS],
-        )
+        await close_live_socket(websocket, WS_INTERNAL_ERROR_CODE, str(error))
     finally:
         for task in (keepalive_task, screenshot_task, receive_task, *persist_tasks):
             task.cancel()
