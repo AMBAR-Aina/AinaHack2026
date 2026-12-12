@@ -192,7 +192,13 @@ class MainActivity : Activity() {
         for (tab in Tab.entries) {
             findViewById<View>(tab.panelId).visibility = visibleIf(tab == selected)
             val button = findViewById<ImageButton>(tab.buttonId)
-            button.imageTintList = ColorStateList.valueOf(getColor(if (tab == selected) R.color.ampolla else R.color.tab_inactive))
+            val tintId =
+                when {
+                    tab == Tab.LIVE -> R.color.white
+                    tab == selected -> R.color.ampolla
+                    else -> R.color.tab_inactive
+                }
+            button.imageTintList = ColorStateList.valueOf(getColor(tintId))
             button.isSelected = tab == selected
         }
         if (selected == Tab.HISTORY) history.load()
