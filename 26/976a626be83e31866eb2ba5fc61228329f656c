@@ -1,0 +1,40 @@
+backend/src/app/api.py
+  s_e7186b58131704::t_3bc688a7bcf408 92,840-842
+  s_e7186b58131704::t_71a7ccd7077c63 159,314,855-856,858,861,863
+  s_e7186b58131704::t_893ac9bab46f40 735-737,848,857,859-860,862
+pyproject.toml
+  s_e7186b58131704::t_71a7ccd7077c63 59
+.env.example
+  s_e7186b58131704::t_71a7ccd7077c63 3
+backend/src/app/tavily_search.py
+  s_e7186b58131704::t_71a7ccd7077c63 1-59
+backend/src/app/fact_engine.toml
+  s_e7186b58131704::t_71a7ccd7077c63 18,24
+backend/src/app/domain.py
+  s_e7186b58131704::t_af3348aeb89cc1 488
+  s_e7186b58131704::t_9f903e2eba3080 560-567
+  s_e7186b58131704::t_71a7ccd7077c63 131,586-587
+  s_e7186b58131704::t_89c3e100775d11 263
+  s_e7186b58131704::t_65e45ccaed72fb 588-589
+  s_e7186b58131704::t_455e04b8a9a7fe 487,495,508,518,527-529,537,552-559,568
+backend/src/app/application.py
+  s_e7186b58131704::t_9f903e2eba3080 301
+  s_e7186b58131704::t_893ac9bab46f40 348
+  s_e7186b58131704::t_a2408426067da9 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "26976a626be83e31866eb2ba5fc61228329f656c",
+  "prompts": {},
+  "sessions": {
+    "s_e7186b58131704": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a07aac13-3b8b-4078-a2c9-aead71be199b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Laia MP <laiamogasp@gmail.com>"
+    }
+  }
+}
