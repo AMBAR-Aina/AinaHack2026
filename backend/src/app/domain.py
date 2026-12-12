@@ -158,6 +158,7 @@ class FactEngineConfig:
     pipeline: PipelineConfig
     openai: EngineConfig
     bsc: EngineConfig
+    analytics: "AnalyticsPlannerConfig"
 
 
 @dataclass(frozen=True)
@@ -649,6 +650,17 @@ class AnalyticsMetric(StrEnum):
     VIEWS = "views"
     FALSE_SHARE = "false_share"
     USERS = "users"
+
+
+class AnalyticsPlannerProvider(StrEnum):
+    ANTHROPIC = "anthropic"
+    OPENAI = "openai"
+
+
+@dataclass(frozen=True)
+class AnalyticsPlannerConfig:
+    provider: AnalyticsPlannerProvider
+    model: str
 
 
 class AnalyticsDataset(StrEnum):

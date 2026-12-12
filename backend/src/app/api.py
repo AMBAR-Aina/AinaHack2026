@@ -34,6 +34,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from starlette.responses import Response
 from starlette.websockets import WebSocketDisconnect
 
+from .anthropic_analytics_planner import plan_analytics_query_with_claude
 from .application import (
     BackgroundPersistence,
     FactCheckChannel,
@@ -85,6 +86,8 @@ from .domain import (
     AnalyticsAnswer,
     AnalyticsDataset,
     AnalyticsPanel,
+    AnalyticsPlannerConfig,
+    AnalyticsPlannerProvider,
     AnalyticsQuery,
     AnalyticsResult,
     AskedQuestion,
@@ -310,6 +313,7 @@ class Settings(BaseSettings):
     )
 
     openai_api_key: Annotated[SecretStr, Field(min_length=1)]
+    anthropic_api_key: SecretStr = SecretStr("")
     gemini_api_key: SecretStr = SecretStr("")
     tavily_api_key: SecretStr = SecretStr("")
     elevenlabs_api_key: SecretStr = SecretStr("")
@@ -352,10 +356,16 @@ class EnginesFile(BaseModel, extra="forbid"):
         return self
 
 
+class AnalyticsFile(BaseModel, extra="forbid"):
+    planner: AnalyticsPlannerProvider
+    model: Annotated[str, Field(min_length=1)]
+
+
 class FactEngineFile(BaseModel, extra="forbid"):
     pipeline: PipelineFile
     models: ModelsFile
     engines: EnginesFile
+    analytics: AnalyticsFile
 
 
 def to_decision_model(
@@ -389,6 +399,9 @@ def get_fact_engine_config() -> FactEngineConfig:
         ),
         openai=to_engine_config(parsed.engines.openai, parsed.models),
         bsc=to_engine_config(parsed.engines.bsc, parsed.models),
+        analytics=AnalyticsPlannerConfig(
+            provider=parsed.analytics.planner, model=parsed.analytics.model
+        ),
     )
 
 
@@ -1280,8 +1293,20 @@ def build_analytics_runner(
 def build_analytics_planner(
     settings: Settings, dataset: AnalyticsDataset
 ) -> Callable[[str], AnalyticsQuery]:
-    api_key = settings.openai_api_key.get_secret_value()
-    return lambda question: plan_analytics_query(question, dataset, api_key=api_key)
+    planner = get_fact_engine_config().analytics
+    match planner.provider:
+        case AnalyticsPlannerProvider.OPENAI:
+            openai_key = settings.openai_api_key.get_secret_value()
+            return lambda question: plan_analytics_query(
+                question, dataset, model=planner.model, api_key=openai_key
+            )
+        case AnalyticsPlannerProvider.ANTHROPIC:
+            anthropic_key = settings.anthropic_api_key.get_secret_value()
+            if anthropic_key:
+                return lambda question: plan_analytics_query_with_claude(
+                    question, dataset, model=planner.model, api_key=anthropic_key
+                )
+            raise HTTPException(status_code=503, detail="Claude is not configured.")
 
 
 def get_admin_user(
