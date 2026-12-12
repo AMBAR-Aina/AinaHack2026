@@ -39,7 +39,7 @@ Paste this into a coding agent from the repo root:
 
 ## Sections
 
-1. **Nav:** padding 22 × 56. On the left, the wordmark (`logo/wordmark/svg/falc-wordmark-on-light.svg`, 40 px tall). On the right, four 15 px links and a primary button (`download` icon).
+1. **Nav:** padding 22 × 56. On the left, the wordmark (`logo/wordmark/svg/falc-wordmark-on-light.svg`, 40 px tall). On the right, two 15 px links and a primary button (`download` icon).
 2. **Hero:** 1040 px tall, centred, `overflow-hidden`, top padding 150 px.
    - **h1:** "És fals" in `font-display` at 230 px, line height 0.82, letter spacing −10 px. It is followed by `logo/question-mark/falc-question-mark-bold.svg`, 170 px tall, with its dot on the text baseline and a 16 px gap. The falç is the question mark.
    - **Slogan:** `font-display`, 40 px, letter spacing −1.2 px, centred, max width 900 px.

@@ -30,7 +30,7 @@ import {
   VerdictBanner,
   VerdictChip,
 } from "./LandingParts";
-import { copy, type Verdict } from "./landingCopy";
+import { copy, type FooterLink, type Verdict } from "./landingCopy";
 import { TesterInvite } from "./TesterInvite";
 
 const androidUrl =
@@ -41,7 +41,7 @@ const heroCardPositions = [
   { left: "36.8%", top: "700px" },
   { left: "63.2%", top: "585px" },
 ];
-const footerLinkTargets: Record<string, string> = {
+const footerLinkTargets: Record<FooterLink, string> = {
   App: "#descarrega",
   "Base de fets": "#base-de-fets",
   "Com verifiquem": "#com-funciona",
@@ -60,14 +60,6 @@ const contrastStepSources = [
     source: { title: "Cercador de fets", meta: "3 articles verificats" },
   },
 ];
-function footerLinkTarget(link: string): string {
-  const href = footerLinkTargets[link];
-  if (href === undefined) {
-    throw new Error(`copy.json footer link "${link}" has no target`);
-  }
-  return href;
-}
-
 function verdictLabel(verdict: Verdict): string {
   const card = copy.hero.claimCards.find((claim) => claim.verdict === verdict);
   if (card === undefined) {
@@ -562,7 +554,7 @@ function FinalCta() {
 function Footer() {
   const { footer } = copy;
   return (
-    <footer className="bg-ampolla-3 text-white" id="peu">
+    <footer className="bg-ampolla-3 text-white">
       <div className={`${pageGutter} flex flex-col gap-12 pt-[72px] pb-10`}>
         <div className="flex flex-col gap-12 lg:flex-row lg:justify-between">
           <div className="flex flex-col gap-4">
@@ -584,7 +576,7 @@ function Footer() {
                     <li key={link}>
                       <a
                         className="transition-colors hover:text-white"
-                        href={footerLinkTarget(link)}
+                        href={footerLinkTargets[link]}
                       >
                         {link}
                       </a>

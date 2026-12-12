@@ -7,6 +7,9 @@ export type Verdict = z.infer<typeof verdictSchema>;
 const sourceSchema = z.object({ title: z.string(), meta: z.string() });
 export type Source = z.infer<typeof sourceSchema>;
 
+const footerLinkSchema = z.enum(["App", "Base de fets", "Com verifiquem"]);
+export type FooterLink = z.infer<typeof footerLinkSchema>;
+
 const landingCopySchema = z.object({
   nav: z.object({ links: z.array(z.string()).length(2), cta: z.string() }),
   stores: z.tuple([z.string(), z.string()]),
@@ -89,7 +92,7 @@ const landingCopySchema = z.object({
   footer: z.object({
     tagline: z.string(),
     columns: z.array(
-      z.object({ title: z.string(), links: z.array(z.string()) }),
+      z.object({ title: z.string(), links: z.array(footerLinkSchema) }),
     ),
     copyright: z.string(),
   }),
