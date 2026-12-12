@@ -51,14 +51,14 @@ const verdictColors: Record<string, string> = {
 const categoricalColors = [
   "#173F33",
   "#C8742A",
-  "#2F6B55",
   "#5B74E8",
   "#E9A866",
-  "#8C4D17",
-  "#6B6A66",
-  "#A3B18A",
   "#3E5C76",
+  "#8C4D17",
+  "#A3B18A",
   "#B5838D",
+  "#6B6A66",
+  "#2F6B55",
 ];
 
 const dimensionValues = [
