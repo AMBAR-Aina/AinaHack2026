@@ -34,28 +34,28 @@ const screenConfig = {
     Icon: Radio,
   },
   dashboard: {
-    href: "/studio?tab=tauler",
-    label: "Tauler",
-    title: "Tauler · Falç",
+    href: "/studio?tab=demo",
+    label: "Demo",
+    title: "Demo · Falç",
     Icon: BarChart3,
   },
   admin: {
-    href: "/admin",
-    label: "Admin",
-    title: "Admin · Falç",
+    href: "/tauler",
+    label: "Tauler",
+    title: "Tauler · Falç",
     Icon: Gauge,
   },
 } as const;
 
 function readScreenFromLocation(): Screen {
-  if (window.location.pathname.startsWith("/admin")) {
+  if (window.location.pathname.startsWith("/tauler")) {
     return "admin";
   }
   const tab = new URLSearchParams(window.location.search).get("tab");
   if (tab === "live") {
     return "live";
   }
-  if (tab === "tauler" || tab === "dashboard") {
+  if (tab === "demo" || tab === "dashboard") {
     return "dashboard";
   }
   return "studio";
