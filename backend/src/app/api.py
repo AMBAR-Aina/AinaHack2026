@@ -69,17 +69,13 @@ from .bsc_client import (
 from .db import (
     SupabaseConfig,
     fetch_admin_metrics,
-    find_shared_verdicts,
-    insert_shared_verdict,
     is_admin,
     list_fact_checks,
     run_analytics_query,
     save_fact_check,
     save_tester_request,
-    update_shared_verdict,
 )
 from .domain import (
-    SHARED_VERDICT_LIFETIME,
     AdminMetrics,
     AnalyticsAnswer,
     AnalyticsPanel,
@@ -106,7 +102,6 @@ from .domain import (
     GroundedCheckOptions,
     JevDecision,
     LanguageModels,
-    LiveBinaryFrame,
     LiveDisplay,
     LivePlatform,
     LiveProtocolError,
@@ -125,18 +120,15 @@ from .domain import (
     TextTriage,
     Verdict,
 )
-from .elevenlabs_realtime_transcription import open_elevenlabs_speech_stream
 from .elevenlabs_transcription import transcribe_with_elevenlabs
 from .gemini_fact_checker import check_with_gemini
 from .live_session import (
-    NO_SHARED_VERDICTS,
     LiveDisplayMeta,
     LiveSession,
     LiveSessionServices,
-    SharedVerdictStore,
-    SpeechStream,
     display_to_payload,
     parse_binary_frame,
+    parse_check,
     parse_hello,
 )
 from .openai_analytics_planner import plan_analytics_query
@@ -315,7 +307,6 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr = SecretStr("")
     tavily_api_key: SecretStr = SecretStr("")
     elevenlabs_api_key: SecretStr = SecretStr("")
-    live_stt_streaming: bool = False
     bsc_api_key: SecretStr = SecretStr("")
     bsc_api_base_url: str = DEFAULT_BSC_BASE_URL
     typesafe_api_key: SecretStr = SecretStr("")
@@ -1445,31 +1436,6 @@ def build_screen_classifier(settings: Settings) -> Callable[[bytes], ScreenClass
 LIVE_CHECKER_VERSION = "live-openai-fast-ca-1"
 
 
-def build_shared_verdict_store(config: SupabaseConfig | None) -> SharedVerdictStore:
-    if config is not None:
-        return SharedVerdictStore(
-            find=lambda author_handle: find_shared_verdicts(
-                config,
-                author_handle=author_handle,
-                checker_version=LIVE_CHECKER_VERSION,
-                now=datetime.now(UTC),
-            ),
-            insert=lambda reel, display: insert_shared_verdict(
-                config,
-                reel=reel,
-                display=display,
-                checker_version=LIVE_CHECKER_VERSION,
-                expires_at=datetime.now(UTC) + SHARED_VERDICT_LIFETIME,
-            ),
-            update=lambda shared: update_shared_verdict(
-                config,
-                shared=shared,
-                expires_at=datetime.now(UTC) + SHARED_VERDICT_LIFETIME,
-            ),
-        )
-    return NO_SHARED_VERDICTS
-
-
 @dataclass(frozen=True)
 class LiveServiceContext:
     platform: LivePlatform
@@ -1532,20 +1498,7 @@ def build_live_services(
         transcribe_audio=transcribe,
         check_text=check_live_text,
         send_display=send_display,
-        open_speech_stream=build_speech_stream_opener(settings),
-        shared_verdicts=build_shared_verdict_store(supabase_config),
     )
-
-
-def build_speech_stream_opener(
-    settings: Settings,
-) -> Callable[[], Awaitable[SpeechStream]] | None:
-    elevenlabs_key = settings.elevenlabs_api_key.get_secret_value()
-    if settings.live_stt_streaming and not elevenlabs_key:
-        raise HTTPException(status_code=503, detail="Streaming transcription is not configured.")
-    if settings.live_stt_streaming:
-        return lambda: open_elevenlabs_speech_stream(api_key=elevenlabs_key)
-    return None
 
 
 async def receive_live_hello(websocket: WebSocket) -> str:
@@ -1559,14 +1512,20 @@ async def receive_live_hello(websocket: WebSocket) -> str:
     return raw_text
 
 
-async def receive_live_binary_frame(websocket: WebSocket) -> LiveBinaryFrame | None:
+async def receive_live_message(websocket: WebSocket, session: LiveSession) -> bool:
     message = await websocket.receive()
     if message.get("type") == "websocket.disconnect":
-        return None
+        return False
     raw_bytes = message.get("bytes")
-    if not isinstance(raw_bytes, bytes):
-        raise LiveProtocolError("Expected binary audio or screenshot frame after hello.")
-    return parse_binary_frame(raw_bytes)
+    raw_text = message.get("text")
+    if isinstance(raw_bytes, bytes):
+        await session.handle_frame(parse_binary_frame(raw_bytes))
+    elif isinstance(raw_text, str):
+        parse_check(raw_text)
+        await session.handle_check()
+    else:
+        raise LiveProtocolError("Expected a check message or a binary frame after hello.")
+    return True
 
 
 def make_live_background_scheduler(
@@ -1642,26 +1601,10 @@ async def live_capture_socket(websocket: WebSocket) -> None:
             await asyncio.sleep(LIVE_KEEPALIVE_SECONDS)
             await session.send_keepalive()
 
-    async def receive_loop() -> None:
-        while True:
-            frame = await receive_live_binary_frame(websocket)
-            if frame is None:
-                break
-            await session.handle_frame(frame)
-
     keepalive_task = asyncio.create_task(keepalive_loop())
-    screenshot_task = asyncio.create_task(session.run_screenshot_worker())
-    receive_task = asyncio.create_task(receive_loop())
     try:
-        done, pending = await asyncio.wait(
-            {receive_task, screenshot_task},
-            return_when=asyncio.FIRST_COMPLETED,
-        )
-        for task in pending:
-            task.cancel()
-        await asyncio.gather(*pending, return_exceptions=True)
-        for task in done:
-            task.result()
+        while await receive_live_message(websocket, session):
+            pass
     except WebSocketDisconnect:
         pass
     except LiveProtocolError as error:
@@ -1675,15 +1618,9 @@ async def live_capture_socket(websocket: WebSocket) -> None:
             reason=str(error)[:WS_MAX_REASON_CHARS],
         )
     finally:
-        for task in (keepalive_task, screenshot_task, receive_task, *persist_tasks):
+        for task in (keepalive_task, *persist_tasks):
             task.cancel()
-        await asyncio.gather(
-            keepalive_task,
-            screenshot_task,
-            receive_task,
-            *persist_tasks,
-            return_exceptions=True,
-        )
+        await asyncio.gather(keepalive_task, *persist_tasks, return_exceptions=True)
         await session.close()
 
 

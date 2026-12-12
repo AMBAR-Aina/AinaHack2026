@@ -1,7 +1,7 @@
 import re
 import unicodedata
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from enum import IntEnum, StrEnum
 from typing import Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit
@@ -111,6 +111,7 @@ DEFAULT_GROUNDED_CHECK_OPTIONS = GroundedCheckOptions()
 @dataclass(frozen=True)
 class Claim:
     text: str
+    catalan_text: str
     verdict: Verdict
     reason: str
     suggested_rewrite: str
@@ -450,24 +451,6 @@ class VerdictDisplay:
     danger_level: DangerLevel = DangerLevel.NONE
     danger_score: int = 0
     sources: tuple[EvidenceLink, ...] = ()
-
-
-SHARED_VERDICT_LIFETIME = timedelta(hours=24)
-
-
-@dataclass(frozen=True)
-class ReelObservation:
-    author_handle: str
-    caption: str
-    audio_fingerprint: tuple[int, ...]
-
-
-@dataclass(frozen=True)
-class SharedVerdict:
-    id: str
-    reel: ReelObservation
-    display: VerdictDisplay
-    agreeing_checks: int
 
 
 def links_to_json(links: tuple[EvidenceLink, ...]) -> list[dict[str, str]]:

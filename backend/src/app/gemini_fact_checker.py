@@ -85,6 +85,7 @@ class GeminiCitedSource(BaseModel):
 
 class GeminiCheckedClaim(BaseModel):
     text: Annotated[str, Field(min_length=1)]
+    catalan_text: str = ""
     verdict: Verdict
     reason: Annotated[str, Field(min_length=1)]
     suggested_rewrite: str = ""
@@ -139,6 +140,7 @@ def build_gemini_instructions(*, response_language: ResponseLanguage) -> str:
         "DANGER_LEVEL: <danger_level>\n"
         "DANGER_SCORE: <0-100>\n"
         "CLAIM: <verbatim quote from user text>\n"
+        "CLAIM_CA: <the claim in Catalan, translated if the quote is not Catalan>\n"
         "VERDICT: green|amber|red\n"
         "REASON: <one-line plain-text reason>\n"
         "REWRITE: <corrected rewrite for red claims, else empty>\n"
@@ -170,7 +172,9 @@ def apply_kv_claim_field(
     value: str,
     pending_source_title: str,
 ) -> str:
-    if key == "VERDICT":
+    if key == "CLAIM_CA":
+        claim["catalan_text"] = value
+    elif key == "VERDICT":
         claim["verdict"] = value.lower()
     elif key == "REASON":
         claim["reason"] = value
@@ -345,6 +349,7 @@ def parse_gemini_fact_check(
                 claims.append(
                     Claim(
                         text=item.text,
+                        catalan_text=item.catalan_text or item.text,
                         verdict=verdict,
                         reason=reason,
                         suggested_rewrite=suggested_rewrite,
