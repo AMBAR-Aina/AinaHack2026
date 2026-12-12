@@ -66,6 +66,7 @@ from app.live_session import (
     SharedVerdictStore,
     build_target_label,
     display_to_payload,
+    is_same_content,
 )
 from app.openai_fact_checker import (
     FAST_MODEL,
@@ -579,6 +580,24 @@ class TestTargetLabelAttribution(unittest.TestCase):
                 claim="Catalunya supera els vuit milions d'habitants.",
             ),
             "Post · 3Cat",
+        )
+
+    def test_two_reels_from_one_author_are_different_reels(self) -> None:
+        self.assertFalse(
+            is_same_content(
+                "instagram:@el_guru_cat:lleixiu-cura-grip",
+                "@el_guru_cat La cura secreta",
+                "instagram:@el_guru_cat:torre-eiffel-bogota",
+                "@el_guru_cat Viatge a Colòmbia",
+            )
+        )
+        self.assertTrue(
+            is_same_content(
+                "instagram:@el_guru_cat:lleixiu-cura-grip",
+                "",
+                "instagram:@el_guru_cat:lleixiu-grip",
+                "",
+            )
         )
 
     def test_display_to_payload_emits_target_label_on_all_platforms(self) -> None:
