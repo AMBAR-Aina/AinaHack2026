@@ -12,7 +12,6 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.OvershootInterpolator
@@ -57,7 +56,7 @@ class ReelPopup(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT,
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
@@ -72,10 +71,7 @@ class ReelPopup(
         val shakeRoomPixels = (SHAKE_ROOM_DP * density).toInt()
         view.setPadding(shakeRoomPixels, 0, shakeRoomPixels, 0)
         tag.setOnClickListener { tagTapped() }
-        view.setOnTouchListener { _, event ->
-            if (event.action == MotionEvent.ACTION_OUTSIDE && card.visibility == View.VISIBLE) showCard(false)
-            false
-        }
+        view.findViewById<View>(R.id.card_close).setOnClickListener { showCard(false) }
         view.findViewById<View>(R.id.card_open).setOnClickListener { openApp() }
         view.findViewById<View>(R.id.card_share).setOnClickListener { share() }
         showTag()
