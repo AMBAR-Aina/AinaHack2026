@@ -8,10 +8,7 @@
   "reel": {
     "name": "falç",
     "labels": { "fals": "Fals", "enganyos": "Enganyós", "cert": "Cert" },
-    "titles": { "fals": "No t'ho creguis", "enganyos": "Compte", "cert": "Pots creure-t'ho" },
-    "dataLabel": "Què diuen les dades",
-    "open": "Veure-ho tot",
-    "share": "Comparteix"
+    "titles": { "fals": "No t'ho creguis", "enganyos": "Compte", "cert": "Pots creure-t'ho" }
   },
   "hero": {
     "headline": "És fals",
@@ -41,15 +38,14 @@
     ]
   },
   "verdicts": {
-    "eyebrow": "UN SEMÀFOR, NO UN SERMÓ",
-    "title": "Vermell, groc o verd. I la dada correcta.",
-    "text": "Falç no et diu què pensar. Et diu què diuen les dades, d'on surten, i et deixa la font a un toc.",
-    "card": {
-      "verdict": "fals",
-      "claim": "El Montseny és la muntanya més alta de Catalunya.",
-      "reason": "El cim més alt de Catalunya és la Pica d'Estats, amb 3.143 m. El Montseny arriba als 1.706 m.",
-      "source": { "title": "Pica d'Estats", "host": "ca.wikipedia.org" }
-    }
+    "eyebrow": "TRES VEREDICTES",
+    "title": "Vermell, groc o verd. I sempre amb la font.",
+    "text": "Falç no et diu què pensar. Et diu què diuen les dades i d'on surten.",
+    "items": [
+      { "verdict": "fals", "meaning": "Les dades ho contradiuen.", "claim": "El Montseny és la muntanya més alta de Catalunya.", "reason": "És la Pica d'Estats, amb 3.143 m. El Montseny fa 1.706 m.", "source": "ca.wikipedia.org" },
+      { "verdict": "enganyos", "meaning": "Té part de veritat, però li falta context.", "claim": "El lloguer ha baixat un 20%.", "reason": "Ha baixat en alguns municipis amb preus regulats, però molt menys d'un 20%.", "source": "Incasòl" },
+      { "verdict": "cert", "meaning": "Les dades ho confirmen.", "claim": "El Barça té 5 Champions.", "reason": "Les va guanyar el 1992, 2006, 2009, 2011 i 2015.", "source": "uefa.com" }
+    ]
   },
   "factBase": {
     "eyebrow": "EL MOTOR",

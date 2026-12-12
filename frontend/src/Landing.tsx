@@ -27,7 +27,6 @@ import {
   ClaimCard,
   delayStyle,
   pageGutter,
-  ReelCard,
   ReelTag,
   SectionHeader,
   SourceRow,
@@ -298,14 +297,13 @@ function StepVisual({ step }: { step: number }) {
       </ul>
     );
   }
-  const { verdict } = copy.verdicts.card;
   return (
     <div className="flex h-[220px] items-center justify-center rounded-card bg-[#2E3A35] p-5">
       <div className="step-banner">
         <ReelTag
-          label={copy.reel.labels[verdict]}
+          label={copy.reel.labels.fals}
           name={copy.reel.name}
-          verdict={verdict}
+          verdict="fals"
         />
       </div>
     </div>
@@ -354,8 +352,7 @@ function HowItWorks() {
 
 function Verdicts() {
   const { verdicts, reel } = copy;
-  const { card } = verdicts;
-  const { ref, isShown } = useRevealOnScroll<HTMLDivElement>();
+  const { ref, isShown } = useRevealOnScroll<HTMLUListElement>();
   return (
     <section
       aria-labelledby="veredictes"
@@ -368,7 +365,7 @@ function Verdicts() {
         src={halftoneCorner}
       />
       <div
-        className={`${pageGutter} relative flex flex-col gap-12 py-20 md:py-[120px] lg:flex-row lg:items-center lg:justify-between`}
+        className={`${pageGutter} relative flex flex-col gap-12 py-20 md:py-[120px]`}
       >
         <div className="flex max-w-[640px] flex-col gap-6">
           <SectionHeader
@@ -381,35 +378,40 @@ function Verdicts() {
             {verdicts.text}
           </p>
         </div>
-        <div
-          className="flex w-full max-w-[420px] flex-col gap-2.5"
+        <ul
+          className="grid gap-5 md:grid-cols-3"
           data-shown={isShown}
           ref={ref}
         >
-          <div className="reveal-item" data-from="right">
-            <ReelTag
-              label={reel.labels[card.verdict]}
-              name={reel.name}
-              verdict={card.verdict}
-            />
-          </div>
-          <div
-            className="reveal-item"
-            data-from="right"
-            style={delayStyle(180)}
-          >
-            <ReelCard
-              claim={card.claim}
-              dataLabel={reel.dataLabel}
-              openLabel={reel.open}
-              reason={card.reason}
-              shareLabel={reel.share}
-              source={card.source}
-              title={reel.titles[card.verdict]}
-              verdict={card.verdict}
-            />
-          </div>
-        </div>
+          {verdicts.items.map((item, index) => (
+            <li
+              className="reveal-item flex flex-col gap-5 rounded-panel border border-white/10 bg-white/6 p-6 text-white"
+              key={item.verdict}
+              style={delayStyle(index * 160)}
+            >
+              <ReelTag
+                label={reel.labels[item.verdict]}
+                name={reel.name}
+                verdict={item.verdict}
+              />
+              <div className="flex flex-col gap-1">
+                <h3 className="font-display text-[22px] font-bold tracking-[-0.5px]">
+                  {reel.titles[item.verdict]}
+                </h3>
+                <p className="text-[15px] leading-[22px] text-white/75">
+                  {item.meaning}
+                </p>
+              </div>
+              <blockquote className="mt-auto flex flex-col gap-2 border-t border-white/10 pt-5">
+                <p className="font-bold">«{item.claim}»</p>
+                <p className="text-[14px] leading-[20px] text-white/75">
+                  {item.reason}
+                </p>
+                <p className="text-[13px] text-white/50">{item.source}</p>
+              </blockquote>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   );
