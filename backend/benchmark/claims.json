@@ -1,0 +1,22 @@
+[
+  {"id": "capital", "text": "Barcelona és la capital de Catalunya.", "expected": "green"},
+  {"id": "gaudi", "text": "La Sagrada Família la va dissenyar Antoni Gaudí.", "expected": "green"},
+  {"id": "barca-founded", "text": "El FC Barcelona es va fundar el 1899.", "expected": "green"},
+  {"id": "olympics", "text": "Els Jocs Olímpics de Barcelona es van celebrar el 1992.", "expected": "green"},
+  {"id": "parlament", "text": "El Parlament de Catalunya té 135 diputats.", "expected": "green"},
+  {"id": "andorra", "text": "El català és l'única llengua oficial d'Andorra.", "expected": "green"},
+  {"id": "fabra", "text": "Pompeu Fabra va publicar la Gramàtica catalana el 1918.", "expected": "green"},
+  {"id": "ebre", "text": "L'Ebre desemboca al mar Mediterrani, al delta de l'Ebre.", "expected": "green"},
+  {"id": "montseny", "text": "El Montseny és la muntanya més alta de Catalunya.", "expected": "red"},
+  {"id": "vaccines", "text": "Les vacunes contra el xarampió causen autisme, ho diuen tots els estudis.", "expected": "red"},
+  {"id": "lemon", "text": "Beure aigua amb llimona en dejú cura el càncer.", "expected": "red"},
+  {"id": "flat-earth", "text": "La Terra és plana i la NASA ens ho amaga.", "expected": "red"},
+  {"id": "climate", "text": "El canvi climàtic no té res a veure amb l'activitat humana.", "expected": "red"},
+  {"id": "5g", "text": "Les antenes 5G propaguen el coronavirus.", "expected": "red"},
+  {"id": "brain", "text": "Els humans només fem servir el 10% del cervell.", "expected": "red"},
+  {"id": "sagrada-done", "text": "La Sagrada Família es va acabar el 1926, l'any que va morir Gaudí.", "expected": "red"},
+  {"id": "mixed", "text": "Avui us parlo de Catalunya: Barcelona n'és la capital, i el Montseny és el cim més alt del país.", "expected": "red"},
+  {"id": "vlog", "text": "Avui he anat al gimnàs i després he dinat amb la meva àvia, quin dia més bonic.", "expected": "none"},
+  {"id": "greeting", "text": "Bon dia a tothom! Recordeu seguir-me i activar la campaneta.", "expected": "none"},
+  {"id": "opinion", "text": "Crec que la pizza amb pinya és la millor pizza del món.", "expected": "none"}
+]

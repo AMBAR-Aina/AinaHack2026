@@ -1,0 +1,26 @@
+# Fact-check pipeline. Read once at startup; redeploy after editing.
+# decision: "gpt" runs one GPT call that searches and judges (OpenAI only).
+#           "jev" or "catdecide" run the staged pipeline: triage, extract, evidence,
+#           select evidence, verdict, reason. Only the models differ between engines.
+
+[pipeline]
+max_claims = 5
+max_sources_per_claim = 3
+no_evidence = "drop"            # "drop" hides claims without evidence; "amber" shows them amber
+
+[models]
+jev = "jev-latest"
+catdecide = "catdecide-1"
+rerank = "rerank"
+
+[engines.openai]
+decision = "gpt"                # "gpt" or "jev"
+evidence = "rss+web"            # "rss" or "rss+web"
+llm = "gpt-6.2-sol"
+llm_fast = "gpt-4.1-mini"
+
+[engines.bsc]
+decision = "catdecide"          # "catdecide" or "jev"
+evidence = "rss"
+llm = "deepseek-v4-flash"
+llm_fast = "deepseek-v4-flash"

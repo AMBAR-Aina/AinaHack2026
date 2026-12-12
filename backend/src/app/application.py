@@ -17,13 +17,23 @@ from .domain import (
     AnalyticsResult,
     AudioRecording,
     Claim,
+    ClaimToExplain,
     EmptyQuestionError,
+    EvidenceLink,
+    EvidenceSnippet,
+    Explanation,
     FactCheck,
     FactCheckError,
+    NoEvidencePolicy,
+    PipelineConfig,
     ResponseLanguage,
     SourceKind,
     StoredFactCheck,
+    TextTriage,
+    Verdict,
     chart_kind,
+    prefilter_snippets,
+    rank_sources_by_trust,
 )
 
 LOGGER = logging.getLogger(__name__)
@@ -280,6 +290,99 @@ def align_claim_quote(source_text: str, claim_text: str) -> str | None:
             alnum_claim,
         )
     return None
+
+
+@dataclass(frozen=True)
+class StagedEngine:
+    triage: Callable[[str], TextTriage]
+    extract_claims: Callable[[str], tuple[str, ...]]
+    load_rss_evidence: Callable[[], tuple[EvidenceSnippet, ...]]
+    search_web: Callable[[tuple[str, ...]], tuple[tuple[EvidenceSnippet, ...], ...]]
+    select_evidence: Callable[[str, tuple[EvidenceSnippet, ...]], tuple[EvidenceSnippet, ...]]
+    judge: Callable[[str, tuple[EvidenceSnippet, ...]], Verdict]
+    explain: Callable[[ClaimToExplain], Explanation]
+
+
+def check_staged_claim(
+    source_text: str,
+    claim_text: str,
+    candidates: tuple[EvidenceSnippet, ...],
+    *,
+    engine: StagedEngine,
+    pipeline: PipelineConfig,
+) -> Claim | None:
+    evidence = engine.select_evidence(claim_text, candidates)[: pipeline.max_sources_per_claim]
+    if evidence or pipeline.no_evidence == NoEvidencePolicy.AMBER:
+        verdict = engine.judge(claim_text, evidence) if evidence else Verdict.AMBER
+        explanation = engine.explain(
+            ClaimToExplain(
+                source_text=source_text,
+                claim_text=claim_text,
+                verdict=verdict,
+                evidence=evidence,
+            )
+        )
+        return Claim(
+            text=claim_text,
+            verdict=verdict,
+            reason=explanation.reason,
+            suggested_rewrite=explanation.suggested_rewrite,
+            sources=tuple(EvidenceLink(title=item.title, url=item.url) for item in evidence),
+        )
+    return None
+
+
+def run_staged_fact_check(
+    text: str,
+    *,
+    engine: StagedEngine,
+    pipeline: PipelineConfig,
+    include_triage: bool,
+) -> FactCheck:
+    triage = engine.triage(text)
+    if triage.is_verifiable:
+        claim_texts = engine.extract_claims(text)[: pipeline.max_claims]
+        if claim_texts:
+            rss_evidence = engine.load_rss_evidence()
+            web_evidence = engine.search_web(claim_texts)
+            with ThreadPoolExecutor(max_workers=len(claim_texts)) as executor:
+                checked = tuple(
+                    executor.map(
+                        lambda claim_text, web: check_staged_claim(
+                            text,
+                            claim_text,
+                            (*web, *prefilter_snippets(claim_text, rss_evidence)),
+                            engine=engine,
+                            pipeline=pipeline,
+                        ),
+                        claim_texts,
+                        web_evidence,
+                    )
+                )
+            claims = tuple(
+                replace(claim, sources=rank_sources_by_trust(claim.sources, triage.topic))
+                for claim in checked
+                if claim is not None
+            )
+            if claims and include_triage:
+                return FactCheck(
+                    claims=claims,
+                    topic=triage.topic,
+                    danger_level=triage.danger_level,
+                    danger_score=triage.danger_score,
+                )
+            return FactCheck(claims=claims)
+    return FactCheck(claims=())
+
+
+def apply_pipeline_limits(fact_check: FactCheck, pipeline: PipelineConfig) -> FactCheck:
+    return replace(
+        fact_check,
+        claims=tuple(
+            replace(claim, sources=claim.sources[: pipeline.max_sources_per_claim])
+            for claim in fact_check.claims[: pipeline.max_claims]
+        ),
+    )
 
 
 def check_facts(text: str, fact_checker: Callable[[str], FactCheck]) -> FactCheck:
