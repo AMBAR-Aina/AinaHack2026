@@ -1,0 +1,32 @@
+pyproject.toml
+  s_c72ba98a437e1f::t_c0bf83d2b1c295 59
+backend/src/app/api.py
+  s_c72ba98a437e1f::t_c5fdf7d88eccfc 99,106,272,1218,1222-1230
+  s_c72ba98a437e1f::t_f46ccc5c9d3f9b 1231-1232
+backend/src/app/elevenlabs_realtime_transcription.py
+  s_c72ba98a437e1f::t_5930c19289cb61 1-90
+.env.example
+  s_c72ba98a437e1f::t_c0bf83d2b1c295 4
+backend/src/app/live_session.py
+  s_c72ba98a437e1f::t_5c8c159a5ef3fe 1162-1163
+  s_c72ba98a437e1f::t_c0bf83d2b1c295 1110-1112
+  s_c72ba98a437e1f::t_e0ee09c6804428 13,15,136,532,551-558,565,598-600,903,998,1022-1025,1045-1046,1048,1051-1055,1058-1067,1088-1109,1113-1156,1160-1161,1164-1167,1241,1388
+backend/tests/test_fast_reliable_harness.py
+  s_c72ba98a437e1f::t_b72386f49d3cc8 8,268-326
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "243a9b1e67236ab55ad6ff619013118c1f363385",
+  "prompts": {},
+  "sessions": {
+    "s_c72ba98a437e1f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "57e7e253-76e9-4112-aaf0-cb037002a6d2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Laia MP <laiamogasp@gmail.com>"
+    }
+  }
+}
