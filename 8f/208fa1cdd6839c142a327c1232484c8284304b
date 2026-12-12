@@ -1,0 +1,38 @@
+backend/pyproject.toml
+  s_d3b22937391a5a::t_6511a6be238eec 8
+backend/src/app/api.py
+  s_d3b22937391a5a::t_6511a6be238eec 71-72,78,81,129,133,1417-1444,1466,1468,1508
+backend/src/app/screen_classifier.py
+  s_d3b22937391a5a::t_6511a6be238eec 38-39,41-48,80-84,96-97,149-155,169-170
+backend/tests/test_fast_reliable_harness.py
+  s_d3b22937391a5a::t_6511a6be238eec 13,41,43,65,966-1045
+  s_d3b22937391a5a::t_5e85495889428a 1046-1047
+backend/src/app/audio_fingerprint.py
+  s_d3b22937391a5a::t_6511a6be238eec 1-59
+docs/LIVE_PROTOCOL.md
+  s_d3b22937391a5a::t_6511a6be238eec 51
+pyproject.toml
+  s_d3b22937391a5a::t_6511a6be238eec 60
+backend/src/app/live_session.py
+  s_d3b22937391a5a::t_6511a6be238eec 14,19,35,37,140-146,514-606,669,681-684,723,948,953-978,1029,1035-1036,1066,1078-1079,1085-1090,1136-1137,1141,1143-1144,1318-1319,1324,1480-1483,1499-1515,1545-1571,1613,1619
+backend/src/app/db.py
+  s_d3b22937391a5a::t_6511a6be238eec 13-14,17-18,26,31-36,384-522
+uv.lock
+  s_d3b22937391a5a::t_c72640acf9fd39 69,82,622-683
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8f208fa1cdd6839c142a327c1232484c8284304b",
+  "prompts": {},
+  "sessions": {
+    "s_d3b22937391a5a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d70b5730-b7c4-40da-a566-49395b4237f1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Laia MP <laiamogasp@gmail.com>"
+    }
+  }
+}
