@@ -6,15 +6,22 @@ import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
 import android.animation.ValueAnimator
 import android.app.Activity
+import android.app.Dialog
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.InsetDrawable
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
 import android.view.View
+import android.view.ViewGroup
+import android.view.Window
 import android.view.accessibility.AccessibilityManager
 import android.widget.ImageButton
 import android.widget.TextView
@@ -61,6 +68,10 @@ class MainActivity : Activity() {
         DisplayBridge.showInApp = ::showLiveState
         showLiveState(DisplayBridge.state)
         showSessionState()
+        if (DisplayBridge.isWaitingForOverlay && isOverlayEnabled()) {
+            DisplayBridge.isWaitingForOverlay = false
+            requestPermissions(livePermissions(), LIVE_PERMISSIONS_REQUEST_CODE)
+        }
     }
 
     override fun onPause() {
@@ -184,9 +195,32 @@ class MainActivity : Activity() {
     private fun toggleLive() {
         when {
             DisplayBridge.state.isCapturing -> stopService(Intent(this, LiveCaptureService::class.java))
-            !isOverlayEnabled() -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            !isOverlayEnabled() -> showOverlaySetup()
             else -> requestPermissions(livePermissions(), LIVE_PERMISSIONS_REQUEST_CODE)
         }
+    }
+
+    private fun showOverlaySetup() {
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.setContentView(R.layout.overlay_setup_dialog)
+        val sideMarginPixels = (DIALOG_SIDE_MARGIN_DP * resources.displayMetrics.density).toInt()
+        dialog.window?.setBackgroundDrawable(InsetDrawable(ColorDrawable(Color.TRANSPARENT), sideMarginPixels, 0, sideMarginPixels, 0))
+        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        dialog.findViewById<View>(R.id.overlay_setup_open).setOnClickListener {
+            dialog.dismiss()
+            DisplayBridge.isWaitingForOverlay = true
+            startActivity(overlaySettingsIntent())
+        }
+        dialog.findViewById<View>(R.id.overlay_setup_later).setOnClickListener { dialog.dismiss() }
+        dialog.show()
+    }
+
+    private fun overlaySettingsIntent(): Intent {
+        val service = ComponentName(this, VerdictOverlayService::class.java).flattenToString()
+        return Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            .putExtra(SETTINGS_HIGHLIGHT_KEY, service)
+            .putExtra(SETTINGS_HIGHLIGHT_ARGUMENTS, Bundle().apply { putString(SETTINGS_HIGHLIGHT_KEY, service) })
     }
 
     private fun isOverlayEnabled(): Boolean =
@@ -247,5 +281,8 @@ class MainActivity : Activity() {
         const val RING_DURATION_MILLISECONDS = 2_400L
         const val RING_SCALE = 1.7f
         const val RING_ALPHA = 0.45f
+        const val DIALOG_SIDE_MARGIN_DP = 20
+        const val SETTINGS_HIGHLIGHT_KEY = ":settings:fragment_args_key"
+        const val SETTINGS_HIGHLIGHT_ARGUMENTS = ":settings:show_fragment_args"
     }
 }
