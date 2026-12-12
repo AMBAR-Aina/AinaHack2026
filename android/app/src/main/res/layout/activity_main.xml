@@ -105,6 +105,8 @@
             android:id="@+id/navigation"
             android:layout_width="match_parent"
             android:layout_height="64dp"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:layout_marginStart="20dp"
             android:layout_marginTop="8dp"
             android:layout_marginEnd="20dp"
@@ -124,7 +126,8 @@
             <FrameLayout
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="1">
+                android:layout_weight="1"
+                android:clipChildren="false">
 
                 <ImageButton
                     android:id="@+id/tab_live"
