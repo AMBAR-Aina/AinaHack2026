@@ -121,12 +121,12 @@ MAX_AUDIO_CHUNK_BYTES = 512 * 1024
 MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024
 PCM_SAMPLE_RATE_HZ = 16000
 PCM_BYTES_PER_SECOND = PCM_SAMPLE_RATE_HZ * 2
-PRE_ROLL_AUDIO_BYTES = PCM_BYTES_PER_SECOND * 3
-FIRST_AUDIO_CHECK_BYTES = PCM_BYTES_PER_SECOND * 5 // 2
-ROLLING_AUDIO_INCREMENT_BYTES = PCM_BYTES_PER_SECOND * 7 // 2
+PRE_ROLL_AUDIO_BYTES = PCM_BYTES_PER_SECOND * 4
+FIRST_AUDIO_CHECK_BYTES = PCM_BYTES_PER_SECOND * 4
+ROLLING_AUDIO_INCREMENT_BYTES = PCM_BYTES_PER_SECOND * 4
 ROLLING_AUDIO_OVERLAP_BYTES = PCM_BYTES_PER_SECOND
-AUDIO_BUFFER_MAX_BYTES = PCM_BYTES_PER_SECOND * 16
-MAX_REEL_AUDIO_WINDOWS = 4
+AUDIO_BUFFER_MAX_BYTES = PCM_BYTES_PER_SECOND * 24
+MAX_REEL_AUDIO_WINDOWS = 5
 SILENCE_PEAK_THRESHOLD = 200
 SILENCE_MEAN_ABS_THRESHOLD = 40
 SILENCE_SAMPLE_STRIDE = 8
@@ -762,6 +762,14 @@ class LiveSession:
                 )
         return False
 
+    def is_verdict_final_for_item(self, reel_id: str, screen_kind: LiveScreenKind) -> bool:
+        cached = self.verdict_cache.get(reel_id)
+        if cached is not None:
+            if requires_audio_for_screen_kind(screen_kind):
+                return cached.display.verdict != Verdict.GREEN
+            return True
+        return False
+
     def find_local_cached_verdict(
         self,
         reel_id: str,
@@ -1032,7 +1040,7 @@ class LiveSession:
         if (
             requires_audio_for_screen_kind(self.current_screen_kind)
             and self.current_reel_id
-            and self.current_reel_id not in self.verdict_cache
+            and not self.is_verdict_final_for_item(self.current_reel_id, self.current_screen_kind)
             and not self.reel_exhausted
             and self.reel_audio_window_count < MAX_REEL_AUDIO_WINDOWS
             and self.in_flight_reel_id != self.current_reel_id
@@ -1062,7 +1070,7 @@ class LiveSession:
         if (
             requires_audio_for_screen_kind(self.current_screen_kind)
             and self.current_reel_id
-            and self.current_reel_id not in self.verdict_cache
+            and not self.is_verdict_final_for_item(self.current_reel_id, self.current_screen_kind)
             and not self.reel_exhausted
             and is_audible_pcm(pcm_chunk)
         ):
@@ -1090,9 +1098,16 @@ class LiveSession:
         visible_text: str,
         display: VerdictDisplay,
     ) -> None:
+        existing = self.verdict_cache.get(reel_id)
+        chosen_display = display
+        if (
+            existing is not None
+            and VERDICT_SEVERITY[existing.display.verdict] > VERDICT_SEVERITY[display.verdict]
+        ):
+            chosen_display = existing.display
         self.verdict_cache[reel_id] = CachedVerdictRecord(
             reel_identity=reel_id,
-            display=display,
+            display=chosen_display,
             visible_text=visible_text,
         )
         active = self.is_active_item(reel_id, visible_text, screen_kind)
@@ -1101,7 +1116,7 @@ class LiveSession:
                 if alias:
                     self.verdict_cache[alias] = CachedVerdictRecord(
                         reel_identity=alias,
-                        display=display,
+                        display=chosen_display,
                         visible_text=self.current_visible_text or visible_text,
                     )
         should_emit = active or (
@@ -1109,7 +1124,7 @@ class LiveSession:
             and self.current_screen_kind != LiveScreenKind.MESSAGES
         )
         if should_emit:
-            await self.emit_display(display)
+            await self.emit_display(chosen_display)
 
     def build_combined_text(
         self,
@@ -1143,8 +1158,14 @@ class LiveSession:
         needs_audio = requires_audio_for_screen_kind(request.screen_kind)
         if not needs_audio or stripped_transcript:
             combined_text = self.build_combined_text(request, transcript)
-            if combined_text and request.reel_id not in self.verdict_cache:
-                if self.is_active_item(request.reel_id, request.visible_text, request.screen_kind):
+            if combined_text and not self.is_verdict_final_for_item(
+                request.reel_id,
+                request.screen_kind,
+            ):
+                if (
+                    self.is_active_item(request.reel_id, request.visible_text, request.screen_kind)
+                    and request.reel_id not in self.verdict_cache
+                ):
                     await self.emit_display(ListeningDisplay())
                 verify_started_at = time.monotonic()
                 fact_check = await asyncio.to_thread(
@@ -1232,7 +1253,10 @@ class LiveSession:
                 request.visible_text,
                 request.screen_kind,
             )
-            if local is not None:
+            if local is not None and self.is_verdict_final_for_item(
+                request.reel_id,
+                request.screen_kind,
+            ):
                 self.log_stage_timings(
                     request,
                     "session_cache_hit",
@@ -1249,7 +1273,7 @@ class LiveSession:
                     request.visible_text,
                     local,
                 )
-            elif request.reel_id not in self.verdict_cache:
+            elif not self.is_verdict_final_for_item(request.reel_id, request.screen_kind):
                 evaluation = await self.evaluate_claim_timed(request)
                 await self.apply_evaluation_outcome(
                     request,
