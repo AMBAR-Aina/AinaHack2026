@@ -5,7 +5,7 @@ import httpx
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from .domain import (
-    AdminMetrics,
+    AnalyticsDataset,
     AnalyticsMetric,
     AnalyticsPoint,
     AnalyticsQuery,
@@ -77,7 +77,6 @@ def source_rows_to_links(rows: tuple[StoredSourceRow, ...]) -> tuple[EvidenceLin
 INSERTED_ROWS_ADAPTER = TypeAdapter(list[InsertedFactCheckRow])
 FACT_CHECK_ROWS_ADAPTER = TypeAdapter(list[FactCheckRow])
 IS_ADMIN_ADAPTER = TypeAdapter(bool)
-ADMIN_METRICS_ADAPTER = TypeAdapter(AdminMetrics)
 
 
 class AnalyticsRow(BaseModel, extra="forbid"):
@@ -94,6 +93,17 @@ ANALYTICS_METRIC_SQL: dict[AnalyticsMetric, str] = {
         "coalesce(round(100.0 * count(*) filter (where verdict = 'red') "
         "/ nullif(count(*), 0), 1), 0)"
     ),
+    AnalyticsMetric.USERS: "count(distinct user_id)",
+}
+ANALYTICS_TABLES: dict[AnalyticsDataset, str] = {
+    AnalyticsDataset.SYNTHETIC: "synthetic_detections",
+    AnalyticsDataset.REAL: "real_detections",
+}
+TIME_BUCKET_LABEL_FORMATS: dict[TimeBucket, str] = {
+    TimeBucket.HOUR: "YYYY-MM-DD HH24:00",
+    TimeBucket.DAY: "YYYY-MM-DD",
+    TimeBucket.WEEK: "YYYY-MM-DD",
+    TimeBucket.MONTH: "YYYY-MM-DD",
 }
 
 
@@ -166,6 +176,7 @@ def save_fact_check(  # noqa: PLR0913
                 "user_id": user_id,
                 "input_text": input_text,
                 "source_kind": source_kind.value,
+                "topic": fact_check.topic.value,
                 "created_at": now.isoformat(),
             },
             timeout=TIMEOUT,
@@ -308,29 +319,13 @@ def is_admin(config: SupabaseConfig, *, access_token: str) -> bool:
         raise StorageError("Supabase returned an invalid admin role.") from error
 
 
-def fetch_admin_metrics(config: SupabaseConfig) -> AdminMetrics:
-    try:
-        response = HTTP_CLIENT.post(
-            f"{config.url.rstrip('/')}/rest/v1/rpc/admin_metrics",
-            headers=supabase_headers(config),
-            json={},
-            timeout=TIMEOUT,
-        )
-        response.raise_for_status()
-        return ADMIN_METRICS_ADAPTER.validate_json(response.content)
-    except httpx.HTTPError as error:
-        raise StorageError("Failed to read the admin metrics from Supabase.") from error
-    except ValidationError as error:
-        raise StorageError("Supabase returned invalid admin metrics.") from error
-
-
 def sql_text_literal(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
-def compile_analytics_sql(query: AnalyticsQuery, now: datetime) -> str:
-    """Pre: query satisfies AnalyticsQuery's contract.
-    Post: one SELECT over analytics.synthetic_detections returning label, series and value."""
+def compile_analytics_sql(query: AnalyticsQuery, dataset: AnalyticsDataset, now: datetime) -> str:
+    """Pre: query satisfies AnalyticsQuery's contract and uses only the dataset's columns.
+    Post: one SELECT over the dataset's analytics table returning label, series and value."""
     metric_sql = ANALYTICS_METRIC_SQL[query.metric]
     metric_label = sql_text_literal(query.metric.value)
     conditions = [
@@ -343,7 +338,10 @@ def compile_analytics_sql(query: AnalyticsQuery, now: datetime) -> str:
     where_sql = "\n  and ".join(conditions)
     group_sql = query.group_by.value if query.group_by is not None else ""
     if query.time_bucket != TimeBucket.NONE:
-        label_sql = f"to_char(date_trunc('{query.time_bucket.value}', detected_at), 'YYYY-MM-DD')"
+        label_format = TIME_BUCKET_LABEL_FORMATS[query.time_bucket]
+        label_sql = (
+            f"to_char(date_trunc('{query.time_bucket.value}', detected_at), '{label_format}')"
+        )
         series_sql = group_sql or metric_label
         tail_sql = "group by 1, 2\norder by 1, 2"
     elif group_sql:
@@ -358,7 +356,7 @@ def compile_analytics_sql(query: AnalyticsQuery, now: datetime) -> str:
         f"select {label_sql} as label,\n"
         f"  {series_sql} as series,\n"
         f"  {metric_sql} as value\n"
-        f"from synthetic_detections\n"
+        f"from {ANALYTICS_TABLES[dataset]}\n"
         f"where {where_sql}\n"
         f"{tail_sql}"
     ).strip()
@@ -368,9 +366,10 @@ def run_analytics_query(
     config: SupabaseConfig,
     *,
     query: AnalyticsQuery,
+    dataset: AnalyticsDataset,
     now: datetime,
 ) -> AnalyticsResult:
-    sql = compile_analytics_sql(query, now)
+    sql = compile_analytics_sql(query, dataset, now)
     try:
         response = HTTP_CLIENT.post(
             f"{config.url.rstrip('/')}/rest/v1/rpc/run_analytics_query",

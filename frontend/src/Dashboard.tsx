@@ -11,6 +11,7 @@ import dotWaveformUrl from "../../Brand/graphics/svg/falc-dot-waveform.svg";
 import { AnalyticsChart } from "./AnalyticsChart";
 import {
   type AnalyticsAnswer,
+  type AnalyticsRoot,
   askAnalyticsQuestion,
   askSpokenAnalyticsQuestion,
   fetchAnalyticsDashboard,
@@ -21,12 +22,42 @@ import { VerdictChip } from "./Verdict";
 type Question = { text: string } | { media: Blob };
 type RecordingStatus = "idle" | "recording";
 
-const exampleQuestions = [
-  "Quantes afirmacions falses hem detectat a TikTok aquest mes?",
-  "Evolució setmanal de les fake news de salut",
-  "Quin percentatge de bulos hi ha per plataforma?",
-  "Quines afirmacions falses sobre immigració tenen més visualitzacions?",
-];
+type DatasetCopy = {
+  root: AnalyticsRoot;
+  eyebrow: string;
+  title: string;
+  description: string;
+  exampleQuestions: readonly string[];
+};
+
+const datasets: Record<"synthetic" | "real", DatasetCopy> = {
+  synthetic: {
+    root: "/v1/analytics",
+    eyebrow: "Dades sintètiques",
+    title: "Tauler de fake news.",
+    description:
+      "Pregunta amb la veu o per escrit. Falç converteix la pregunta en SQL sobre 3.000 deteccions inventades dels últims 90 dies i la dibuixa.",
+    exampleQuestions: [
+      "Quantes afirmacions falses hem detectat a TikTok aquest mes?",
+      "Evolució setmanal de les fake news de salut",
+      "Quin percentatge de bulos hi ha per plataforma?",
+      "Quines afirmacions falses sobre immigració tenen més visualitzacions?",
+    ],
+  },
+  real: {
+    root: "/v1/tauler",
+    eyebrow: "Dades reals",
+    title: "Tauler.",
+    description:
+      "Pregunta amb la veu o per escrit. Falç converteix la pregunta en SQL sobre les afirmacions que ha verificat de veritat i la dibuixa.",
+    exampleQuestions: [
+      "Quantes afirmacions falses hem verificat avui?",
+      "Evolució per hora de les afirmacions falses",
+      "Quin percentatge d'afirmacions falses hi ha per tema?",
+      "Quines afirmacions falses s'han repetit més?",
+    ],
+  },
+};
 
 function useQuestionRecorder(submit: (media: Blob) => void) {
   const [status, setStatus] = useState<RecordingStatus>("idle");
@@ -74,21 +105,29 @@ function useQuestionRecorder(submit: (media: Blob) => void) {
   return { error, status, start, stop };
 }
 
-export function Dashboard({ accessToken }: { accessToken: string }) {
+export function Dashboard({
+  accessToken,
+  dataset,
+}: {
+  accessToken: string;
+  dataset: keyof typeof datasets;
+}) {
+  const { root, eyebrow, title, description, exampleQuestions } =
+    datasets[dataset];
   const [draft, setDraft] = useState("");
   const [answers, setAnswers] = useState<
     { id: number; answer: AnalyticsAnswer }[]
   >([]);
   const nextAnswerId = useRef(0);
   const dashboardQuery = useQuery({
-    queryKey: ["analytics-dashboard"],
-    queryFn: () => fetchAnalyticsDashboard(accessToken),
+    queryKey: ["analytics-dashboard", root],
+    queryFn: () => fetchAnalyticsDashboard(root, accessToken),
   });
   const question = useMutation({
     mutationFn: (input: Question) =>
       "text" in input
-        ? askAnalyticsQuestion(input.text, accessToken)
-        : askSpokenAnalyticsQuestion(input.media, accessToken),
+        ? askAnalyticsQuestion(root, input.text, accessToken)
+        : askSpokenAnalyticsQuestion(root, input.media, accessToken),
     onSuccess: (answer) => {
       nextAnswerId.current += 1;
       const id = nextAnswerId.current;
@@ -104,9 +143,9 @@ export function Dashboard({ accessToken }: { accessToken: string }) {
   return (
     <section aria-labelledby="dashboard-heading" className="space-y-10">
       <PageHeader
-        description="Pregunta amb la veu o per escrit. Falç converteix la pregunta en SQL sobre 3.000 deteccions inventades dels últims 90 dies i la dibuixa."
-        eyebrow="Dades sintètiques"
-        title="Tauler de fake news."
+        description={description}
+        eyebrow={eyebrow}
+        title={title}
         titleId="dashboard-heading"
       />
 
