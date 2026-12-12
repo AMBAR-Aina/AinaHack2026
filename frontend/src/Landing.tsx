@@ -17,6 +17,7 @@ import questionMarkBold from "../../Brand/logo/question-mark/falc-question-mark-
 import symbolOnLight from "../../Brand/logo/symbol/svg/falc-symbol-on-light.svg";
 import wordmarkOnDark from "../../Brand/logo/wordmark/svg/falc-wordmark-on-dark.svg";
 import wordmarkOnLight from "../../Brand/logo/wordmark/svg/falc-wordmark-on-light.svg";
+import { CutFilm } from "./CutFilm";
 import {
   AndroidLogo,
   ButtonLink,
@@ -322,6 +323,7 @@ function HowItWorks() {
         id="com-funciona"
         title={howItWorks.title}
       />
+      <CutFilm />
       <ol className="grid gap-5 md:grid-cols-3" data-shown={isShown} ref={ref}>
         {howItWorks.steps.map((step, index) => (
           <li
