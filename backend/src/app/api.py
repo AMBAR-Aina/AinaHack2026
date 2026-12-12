@@ -257,9 +257,9 @@ class Settings(BaseSettings):
     supabase_url: str = ""
     supabase_service_role_key: SecretStr = SecretStr("")
     supabase_anon_key: str = ""
-    asc_key_id: str = ""
-    asc_issuer_id: str = ""
-    asc_private_key: SecretStr = SecretStr("")
+    app_store_connect_key_id: str = ""
+    app_store_connect_issuer_id: str = ""
+    app_store_connect_private_key: SecretStr = SecretStr("")
 
 
 @dataclass
@@ -445,15 +445,15 @@ def get_app_store_connect_config(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> AppStoreConnectConfig:
     if (
-        not settings.asc_key_id
-        or not settings.asc_issuer_id
-        or not settings.asc_private_key.get_secret_value()
+        not settings.app_store_connect_key_id
+        or not settings.app_store_connect_issuer_id
+        or not settings.app_store_connect_private_key.get_secret_value()
     ):
         raise HTTPException(status_code=503, detail="Tester invites are not configured.")
     return AppStoreConnectConfig(
-        key_id=settings.asc_key_id,
-        issuer_id=settings.asc_issuer_id,
-        private_key=settings.asc_private_key.get_secret_value(),
+        key_id=settings.app_store_connect_key_id,
+        issuer_id=settings.app_store_connect_issuer_id,
+        private_key=settings.app_store_connect_private_key.get_secret_value(),
         app_id=FALS_APP_ID,
         internal_group_id=INTERNAL_TESTER_GROUP_ID,
     )

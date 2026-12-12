@@ -8,6 +8,7 @@ import {
   type ButtonTone,
   buttonToneClasses,
 } from "./LandingParts";
+import { copy } from "./landingCopy";
 
 const testflightAppUrl = "https://apps.apple.com/app/testflight/id899247664";
 
@@ -23,7 +24,7 @@ export function TesterInvite({
   const invite = useMutation({ mutationFn: inviteTester });
   return invite.isSuccess ? (
     <ButtonLink href={testflightAppUrl} icon={Check} tone={tone}>
-      TestFlight
+      {copy.testflight}
     </ButtonLink>
   ) : isOpen ? (
     <form
@@ -48,7 +49,7 @@ export function TesterInvite({
         />
       </label>
       <button
-        aria-label={label}
+        aria-label="Envia"
         className={`${buttonToneClasses[tone]} rounded-none`}
         disabled={invite.isPending}
         type="submit"
