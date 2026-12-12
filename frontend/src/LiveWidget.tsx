@@ -473,7 +473,7 @@ export function LiveWidget({ accessToken }: { accessToken: string }) {
   return (
     <section aria-labelledby="live-widget-heading" className="space-y-10">
       <PageHeader
-        description="Comparteix una pestanya de Twitter/X, 3Cat, YouTube o Reels. Falç detecta quina app mires, escolta cada contingut nou i et dona un veredicte, encara que no hi hagi res a comprovar."
+        description="Comparteix una pestanya de Twitter/X, 3Cat, YouTube o Reels. Falç detecta quina app mires, escolta els vídeos on algú parla i et dona un veredicte, encara que no hi hagi res a comprovar."
         eyebrow="Widget en directe · PC i navegador"
         title="Un semàfor sobre la teva pantalla."
         titleId="live-widget-heading"

@@ -633,19 +633,6 @@ def get_fact_check_context(
     )
 
 
-def get_optional_fact_check_context(
-    background_tasks: BackgroundTasks,
-    settings: Annotated[Settings, Depends(get_settings)],
-    user_id: Annotated[str | None, Depends(get_optional_user_id)],
-) -> FactCheckContext:
-    return FactCheckContext(
-        settings=settings,
-        user_id=user_id,
-        supabase_config=get_optional_supabase_config(settings),
-        background_tasks=background_tasks,
-    )
-
-
 def build_persistence_policy(
     *,
     config: SupabaseConfig | None,
