@@ -25,19 +25,21 @@ type RecordingStatus = "idle" | "recording";
 
 type DatasetCopy = {
   root: AnalyticsRoot;
-  eyebrow: string;
-  title: string;
-  description: string;
+  label: string;
+  header: { eyebrow: string; title: string; description: string } | null;
   exampleQuestions: readonly string[];
 };
 
 const datasets: Record<"synthetic" | "real", DatasetCopy> = {
   synthetic: {
     root: "/v1/analytics",
-    eyebrow: "Dades sintètiques",
-    title: "Tauler de fake news.",
-    description:
-      "Pregunta amb la veu o per escrit. Falç converteix la pregunta en SQL sobre 3.000 deteccions inventades dels últims 90 dies i la dibuixa.",
+    label: "Tauler de fake news",
+    header: {
+      eyebrow: "Dades sintètiques",
+      title: "Tauler de fake news.",
+      description:
+        "Pregunta amb la veu o per escrit. Falç converteix la pregunta en SQL sobre 3.000 deteccions inventades dels últims 90 dies i la dibuixa.",
+    },
     exampleQuestions: [
       "Quantes afirmacions falses hem detectat a TikTok aquest mes?",
       "Evolució setmanal de les fake news de salut",
@@ -47,10 +49,8 @@ const datasets: Record<"synthetic" | "real", DatasetCopy> = {
   },
   real: {
     root: "/v1/tauler",
-    eyebrow: "Dades reals",
-    title: "Tauler.",
-    description:
-      "Pregunta amb la veu o per escrit. Falç converteix la pregunta en SQL sobre les afirmacions que ha verificat de veritat i la dibuixa.",
+    label: "Tauler",
+    header: null,
     exampleQuestions: [
       "Quantes afirmacions falses hem verificat avui?",
       "Evolució per hora de les afirmacions falses",
@@ -113,8 +113,7 @@ export function Dashboard({
   accessToken: string;
   dataset: keyof typeof datasets;
 }) {
-  const { root, eyebrow, title, description, exampleQuestions } =
-    datasets[dataset];
+  const { root, label, header, exampleQuestions } = datasets[dataset];
   const [draft, setDraft] = useState("");
   const [answers, setAnswers] = useState<
     { id: number; answer: AnalyticsAnswer }[]
@@ -146,13 +145,15 @@ export function Dashboard({
   const chartPanels = panels.filter((panel) => panel.chart !== "number");
 
   return (
-    <section aria-labelledby="dashboard-heading" className="space-y-10">
-      <PageHeader
-        description={description}
-        eyebrow={eyebrow}
-        title={title}
-        titleId="dashboard-heading"
-      />
+    <section aria-label={label} className="space-y-10">
+      {header !== null && (
+        <PageHeader
+          description={header.description}
+          eyebrow={header.eyebrow}
+          title={header.title}
+          titleId="dashboard-heading"
+        />
+      )}
 
       <form
         className="card-large space-y-4 p-5 sm:p-6"
