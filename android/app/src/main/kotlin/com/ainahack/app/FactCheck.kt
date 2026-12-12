@@ -1,5 +1,6 @@
 package com.ainahack.app
 
+import android.net.Uri
 import java.time.OffsetDateTime
 
 enum class Verdict(
@@ -38,7 +39,19 @@ data class Source(
     val title: String,
     val url: String,
     val host: String,
-)
+    val quote: String,
+) {
+    val link: Uri
+        get() {
+            val page = Uri.parse(url)
+            return if (quote.isEmpty()) {
+                page
+            } else {
+                val textFragment = ":~:text=" + Uri.encode(quote).replace("-", "%2D")
+                page.buildUpon().encodedFragment(page.encodedFragment.orEmpty() + textFragment).build()
+            }
+        }
+}
 
 data class Claim(
     val text: String,
