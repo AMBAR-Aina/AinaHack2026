@@ -12,6 +12,10 @@ import { copy } from "./landingCopy";
 
 const testflightAppUrl = "https://apps.apple.com/app/testflight/id899247664";
 
+function focusOnMount(input: HTMLInputElement | null) {
+  input?.focus();
+}
+
 export function TesterInvite({
   label,
   tone,
@@ -42,7 +46,7 @@ export function TesterInvite({
           autoComplete="email"
           className="w-52 bg-transparent py-2 pr-2 text-[15px] text-ink outline-none"
           onChange={(event) => setEmail(event.target.value)}
-          ref={(input) => input?.focus()}
+          ref={focusOnMount}
           required
           type="email"
           value={email}

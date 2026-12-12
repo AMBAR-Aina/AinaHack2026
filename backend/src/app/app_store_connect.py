@@ -12,7 +12,7 @@ TIMEOUT = httpx.Timeout(10.0, connect=5.0)
 HTTP_CLIENT = httpx.Client(base_url=API_URL, timeout=TIMEOUT)
 TOKEN_LIFETIME = timedelta(minutes=10)
 PAGE_LIMIT = 200
-TESTER_ROLE = "CUSTOMER_SUPPORT"
+TESTER_ROLE = "MARKETING"
 TESTER_LAST_NAME = "Tester"
 
 
