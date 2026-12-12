@@ -1,0 +1,19 @@
+backend/src/app/openai_fact_checker.py
+  s_1cd2a2eb7d6ca3::t_aa31d7cc2eb453 91-105,280-319,327-328,330-346
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e6fc7fabee67cab45f31ab8653e0bdb8f7eda378",
+  "prompts": {},
+  "sessions": {
+    "s_1cd2a2eb7d6ca3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6c754d4e-04b3-4ca0-9fbd-bacfdc37c4eb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Laia MP <laiamogasp@gmail.com>"
+    }
+  }
+}
