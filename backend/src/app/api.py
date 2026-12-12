@@ -6,12 +6,14 @@ import logging
 import secrets
 import threading
 import time
+import tomllib
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import cache
+from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import (
@@ -26,7 +28,7 @@ from fastapi import (
 )
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field, SecretStr, ValidationError
+from pydantic import BaseModel, Field, SecretStr, ValidationError, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from starlette.responses import Response
 from starlette.websockets import WebSocketDisconnect
@@ -43,21 +45,26 @@ from .application import (
     FactCheckStore,
     NoPersistence,
     PersistencePolicy,
+    StagedEngine,
     SyncPersistence,
     answer_analytics_question,
     answer_spoken_analytics_question,
+    apply_pipeline_limits,
     build_analytics_dashboard,
     fetch_recent_fact_checks,
+    run_staged_fact_check,
     run_with_failover,
 )
 from .bsc_client import (
     DEFAULT_BSC_BASE_URL,
-    BscCheckOptions,
     BscConfig,
-    EvidenceSnippet,
-    check_with_bsc,
     choose_key_moment_and_slop,
+    explain_claim,
+    extract_claims,
+    judge_claim_with_catdecide,
+    select_evidence_with_rerank,
     transcribe_with_bsc,
+    triage_text_with_catdecide,
 )
 from .db import (
     SupabaseConfig,
@@ -76,15 +83,28 @@ from .domain import (
     AuthenticationError,
     AuthSession,
     AuthUser,
+    CatdecideDecision,
+    ClaimToExplain,
+    DecisionModel,
     EmptyQuestionError,
+    EngineConfig,
     EvidenceLink,
+    EvidenceMode,
+    EvidenceSnippet,
+    Explanation,
     FactCheck,
     FactCheckError,
+    FactEngineConfig,
+    GptDecision,
     GroundedCheckOptions,
+    JevDecision,
+    LanguageModels,
     LiveBinaryFrame,
     LiveDisplay,
     LivePlatform,
     LiveProtocolError,
+    NoEvidencePolicy,
+    PipelineConfig,
     ResponseLanguage,
     ScreenAction,
     ScreenApp,
@@ -95,6 +115,8 @@ from .domain import (
     StorageError,
     StoredFactCheck,
     SupplementalContext,
+    TextTriage,
+    Verdict,
 )
 from .elevenlabs_realtime_transcription import open_elevenlabs_speech_stream
 from .elevenlabs_transcription import transcribe_with_elevenlabs
@@ -109,7 +131,12 @@ from .live_session import (
     parse_hello,
 )
 from .openai_analytics_planner import plan_analytics_query
-from .openai_fact_checker import check_with_openai
+from .openai_fact_checker import (
+    check_with_openai,
+    explain_claim_with_openai,
+    extract_claims_with_openai,
+    search_web_evidence,
+)
 from .openai_transcription import transcribe_with_openai
 from .rss_news import NewsArticle, fetch_news_articles, select_relevant_articles_by_keywords
 from .screen_classifier import classify_screen_with_gemini, classify_screen_with_openai
@@ -121,6 +148,13 @@ from .supabase_auth import (
     refresh_session,
     sign_in,
     sign_up,
+)
+from .typesafe_jev import (
+    DEFAULT_TYPESAFE_BASE_URL,
+    JevConfig,
+    judge_claim_with_jev,
+    select_evidence_with_jev,
+    triage_text_with_jev,
 )
 
 LOGGER = logging.getLogger(__name__)
@@ -141,6 +175,7 @@ MAX_AUDIO_BYTES = 4 * 1024 * 1024
 RSS_CACHE_TTL = timedelta(seconds=300)
 RSS_STALE_MAX_TTL = timedelta(minutes=30)
 RSS_CONTEXT_LIMIT = 4
+FACT_ENGINE_CONFIG_PATH = Path(__file__).with_name("fact_engine.toml")
 MIN_SCREEN_VISIBILITY = 0.25
 MIN_SCREEN_TEXT_CHARS = 20
 LIVE_KEEPALIVE_SECONDS = 2.0
@@ -272,9 +307,81 @@ class Settings(BaseSettings):
     live_stt_streaming: bool = False
     bsc_api_key: SecretStr = SecretStr("")
     bsc_api_base_url: str = DEFAULT_BSC_BASE_URL
+    typesafe_api_key: SecretStr = SecretStr("")
+    typesafe_api_base_url: str = DEFAULT_TYPESAFE_BASE_URL
     supabase_url: str = ""
     supabase_service_role_key: SecretStr = SecretStr("")
     supabase_anon_key: str = ""
+
+
+class PipelineFile(BaseModel, extra="forbid"):
+    max_claims: Annotated[int, Field(ge=1)]
+    max_sources_per_claim: Annotated[int, Field(ge=1)]
+    no_evidence: NoEvidencePolicy
+
+
+class ModelsFile(BaseModel, extra="forbid"):
+    jev: Annotated[str, Field(min_length=1)]
+    catdecide: Annotated[str, Field(min_length=1)]
+    rerank: Annotated[str, Field(min_length=1)]
+
+
+class EngineFile(BaseModel, extra="forbid"):
+    decision: Literal["gpt", "jev", "catdecide"]
+    evidence: EvidenceMode
+    llm: Annotated[str, Field(min_length=1)]
+    llm_fast: Annotated[str, Field(min_length=1)]
+
+
+class EnginesFile(BaseModel, extra="forbid"):
+    openai: EngineFile
+    bsc: EngineFile
+
+    @model_validator(mode="after")
+    def bsc_has_no_gpt_decision(self) -> "EnginesFile":
+        if self.bsc.decision == "gpt":
+            raise ValueError("engines.bsc.decision cannot be gpt: only OpenAI runs that path.")
+        return self
+
+
+class FactEngineFile(BaseModel, extra="forbid"):
+    pipeline: PipelineFile
+    models: ModelsFile
+    engines: EnginesFile
+
+
+def to_decision_model(
+    decision: Literal["gpt", "jev", "catdecide"], models: ModelsFile
+) -> DecisionModel:
+    if decision == "jev":
+        return JevDecision(model=models.jev)
+    if decision == "catdecide":
+        return CatdecideDecision(model=models.catdecide, rerank_model=models.rerank)
+    return GptDecision()
+
+
+def to_engine_config(engine: EngineFile, models: ModelsFile) -> EngineConfig:
+    return EngineConfig(
+        decision=to_decision_model(engine.decision, models),
+        evidence=engine.evidence,
+        llm=LanguageModels(standard=engine.llm, fast=engine.llm_fast),
+    )
+
+
+@cache
+def get_fact_engine_config() -> FactEngineConfig:
+    parsed = FactEngineFile.model_validate(
+        tomllib.loads(FACT_ENGINE_CONFIG_PATH.read_text(encoding="utf-8"))
+    )
+    return FactEngineConfig(
+        pipeline=PipelineConfig(
+            max_claims=parsed.pipeline.max_claims,
+            max_sources_per_claim=parsed.pipeline.max_sources_per_claim,
+            no_evidence=parsed.pipeline.no_evidence,
+        ),
+        openai=to_engine_config(parsed.engines.openai, parsed.models),
+        bsc=to_engine_config(parsed.engines.bsc, parsed.models),
+    )
 
 
 @dataclass
@@ -426,6 +533,13 @@ def get_bsc_config(settings: Settings) -> BscConfig:
     if not api_key:
         raise HTTPException(status_code=503, detail="BSC AINA API is not configured.")
     return BscConfig(base_url=settings.bsc_api_base_url, api_key=api_key)
+
+
+def get_jev_config(settings: Settings, model: str) -> JevConfig:
+    api_key = settings.typesafe_api_key.get_secret_value()
+    if not api_key:
+        raise HTTPException(status_code=503, detail="TypeSafe Jev is not configured.")
+    return JevConfig(base_url=settings.typesafe_api_base_url, api_key=api_key, model=model)
 
 
 def get_optional_supabase_config(settings: Settings) -> SupabaseConfig | None:
@@ -596,33 +710,200 @@ def build_supplemental_context(
     return SupplementalContext()
 
 
+def load_rss_snippets(options: FactCheckOptions) -> tuple[EvidenceSnippet, ...]:
+    now = datetime.now(UTC)
+    articles = get_warm_news_articles(now) if options.fast else get_cached_news_articles(now)
+    return tuple(
+        EvidenceSnippet(
+            title=f"{article.source}: {article.title}",
+            url=article.url,
+            summary=article.summary or article.title,
+        )
+        for article in articles
+    )
+
+
+def no_web_evidence(claims: tuple[str, ...]) -> tuple[tuple[EvidenceSnippet, ...], ...]:
+    return tuple(() for _claim in claims)
+
+
+def build_language_model_steps(
+    settings: Settings,
+    engine_name: Literal["openai", "bsc"],
+    models: LanguageModels,
+    options: FactCheckOptions,
+) -> tuple[Callable[[str], tuple[str, ...]], Callable[[ClaimToExplain], Explanation]]:
+    explain_model = models.pick(fast=options.fast)
+    if engine_name == "openai":
+        openai_key = settings.openai_api_key.get_secret_value()
+
+        def extract_with_openai(text: str) -> tuple[str, ...]:
+            return extract_claims_with_openai(text, api_key=openai_key, model=models.fast)
+
+        def explain_with_openai(item: ClaimToExplain) -> Explanation:
+            return explain_claim_with_openai(
+                item,
+                api_key=openai_key,
+                model=explain_model,
+                response_language=options.response_language,
+            )
+
+        return extract_with_openai, explain_with_openai
+    bsc_config = get_bsc_config(settings)
+
+    def extract_with_bsc(text: str) -> tuple[str, ...]:
+        return extract_claims(text, config=bsc_config, model=models.fast)
+
+    def explain_with_bsc(item: ClaimToExplain) -> Explanation:
+        return explain_claim(
+            item,
+            config=bsc_config,
+            model=explain_model,
+            response_language=options.response_language,
+        )
+
+    return extract_with_bsc, explain_with_bsc
+
+
+type DecisionSteps = tuple[
+    Callable[[str], TextTriage],
+    Callable[[str, tuple[EvidenceSnippet, ...]], tuple[EvidenceSnippet, ...]],
+    Callable[[str, tuple[EvidenceSnippet, ...]], Verdict],
+]
+
+
+def build_jev_steps(settings: Settings, decision: JevDecision, limit: int) -> DecisionSteps:
+    jev_config = get_jev_config(settings, decision.model)
+
+    def triage(text: str) -> TextTriage:
+        return triage_text_with_jev(text, config=jev_config)
+
+    def select(
+        claim_text: str, candidates: tuple[EvidenceSnippet, ...]
+    ) -> tuple[EvidenceSnippet, ...]:
+        return select_evidence_with_jev(claim_text, candidates, config=jev_config, limit=limit)
+
+    def judge(claim_text: str, evidence: tuple[EvidenceSnippet, ...]) -> Verdict:
+        return judge_claim_with_jev(claim_text, evidence, config=jev_config)
+
+    return triage, select, judge
+
+
+def build_catdecide_steps(
+    settings: Settings, decision: CatdecideDecision, limit: int
+) -> DecisionSteps:
+    bsc_config = get_bsc_config(settings)
+
+    def triage(text: str) -> TextTriage:
+        return triage_text_with_catdecide(text, config=bsc_config, model=decision.model)
+
+    def select(
+        claim_text: str, candidates: tuple[EvidenceSnippet, ...]
+    ) -> tuple[EvidenceSnippet, ...]:
+        return select_evidence_with_rerank(
+            claim_text, candidates, config=bsc_config, model=decision.rerank_model, limit=limit
+        )
+
+    def judge(claim_text: str, evidence: tuple[EvidenceSnippet, ...]) -> Verdict:
+        return judge_claim_with_catdecide(
+            claim_text, evidence, config=bsc_config, model=decision.model
+        )
+
+    return triage, select, judge
+
+
+def build_staged_engine(
+    settings: Settings,
+    engine_name: Literal["openai", "bsc"],
+    engine: EngineConfig,
+    decision: JevDecision | CatdecideDecision,
+    options: FactCheckOptions,
+) -> StagedEngine:
+    limit = get_fact_engine_config().pipeline.max_sources_per_claim
+    triage, select, judge = (
+        build_jev_steps(settings, decision, limit)
+        if isinstance(decision, JevDecision)
+        else build_catdecide_steps(settings, decision, limit)
+    )
+    extract, explain = build_language_model_steps(settings, engine_name, engine.llm, options)
+    search_web = no_web_evidence
+    if engine.evidence == EvidenceMode.RSS_AND_WEB:
+        openai_key = settings.openai_api_key.get_secret_value()
+        search_model = engine.llm.pick(fast=options.fast)
+
+        def search_web_with_openai(
+            claims: tuple[str, ...],
+        ) -> tuple[tuple[EvidenceSnippet, ...], ...]:
+            return search_web_evidence(
+                claims, api_key=openai_key, model=search_model, fast=options.fast
+            )
+
+        search_web = search_web_with_openai
+
+    def load_rss_evidence() -> tuple[EvidenceSnippet, ...]:
+        return load_rss_snippets(options) if options.use_rss_context else ()
+
+    return StagedEngine(
+        triage=triage,
+        extract_claims=extract,
+        load_rss_evidence=load_rss_evidence,
+        search_web=search_web,
+        select_evidence=select,
+        judge=judge,
+        explain=explain,
+    )
+
+
+def build_engine_checker(
+    settings: Settings,
+    engine_name: Literal["openai", "bsc"],
+    options: FactCheckOptions,
+) -> Callable[[str], FactCheck]:
+    config = get_fact_engine_config()
+    engine = config.openai if engine_name == "openai" else config.bsc
+    decision = engine.decision
+    if isinstance(decision, GptDecision):
+        openai_key = settings.openai_api_key.get_secret_value()
+
+        def check_grounded(text: str) -> FactCheck:
+            grounded_options = GroundedCheckOptions(
+                context=build_supplemental_context(text, options),
+                fast=options.fast,
+                response_language=options.response_language,
+                include_triage=options.include_triage,
+                web_search=engine.evidence == EvidenceMode.RSS_AND_WEB,
+                keep_unsourced_amber=config.pipeline.no_evidence == NoEvidencePolicy.AMBER,
+            )
+            return apply_pipeline_limits(
+                check_with_openai(
+                    text, api_key=openai_key, options=grounded_options, models=engine.llm
+                ),
+                config.pipeline,
+            )
+
+        return check_grounded
+    staged_engine = build_staged_engine(settings, engine_name, engine, decision, options)
+
+    def check_staged(text: str) -> FactCheck:
+        return run_staged_fact_check(
+            text,
+            engine=staged_engine,
+            pipeline=config.pipeline,
+            include_triage=options.include_triage,
+        )
+
+    return check_staged
+
+
 def build_fact_check_providers(
     settings: Settings,
     options: FactCheckOptions,
 ) -> FactCheckProviderFactory:
     if options.engine == "bsc":
-        bsc_config = get_bsc_config(settings)
+        bsc_checker = build_engine_checker(settings, "bsc", options)
 
         def bsc_providers(_text: str) -> tuple[FactCheckProvider, ...]:
-            snippets: tuple[EvidenceSnippet, ...] = ()
-            if options.use_rss_context:
-                articles = get_cached_news_articles(datetime.now(UTC))
-                snippets = tuple(
-                    EvidenceSnippet(
-                        title=f"{article.source}: {article.title}",
-                        url=article.url,
-                        summary=article.summary or article.title,
-                    )
-                    for article in articles
-                )
-            bsc_options = BscCheckOptions(
-                evidence_snippets=snippets,
-                response_language=options.response_language,
-                include_triage=options.include_triage,
-            )
-            return (
-                ("bsc", lambda raw: check_with_bsc(raw, config=bsc_config, options=bsc_options)),
-            )
+            return (("bsc", bsc_checker),)
 
         return bsc_providers
 
@@ -636,54 +917,26 @@ def build_fact_check_providers(
             response_language=options.response_language,
             include_triage=options.include_triage,
         )
-        providers: list[FactCheckProvider] = []
+        openai_providers: list[FactCheckProvider] = (
+            [("openai", build_engine_checker(settings, "openai", options))] if openai_key else []
+        )
+        gemini_providers: list[FactCheckProvider] = (
+            [
+                (
+                    "gemini",
+                    lambda raw: check_with_gemini(
+                        raw,
+                        api_key=gemini_key,
+                        options=grounded_options,
+                    ),
+                )
+            ]
+            if gemini_key
+            else []
+        )
         if options.engine == "gemini":
-            if gemini_key:
-                providers.append(
-                    (
-                        "gemini",
-                        lambda raw: check_with_gemini(
-                            raw,
-                            api_key=gemini_key,
-                            options=grounded_options,
-                        ),
-                    )
-                )
-            if openai_key:
-                providers.append(
-                    (
-                        "openai",
-                        lambda raw: check_with_openai(
-                            raw,
-                            api_key=openai_key,
-                            options=grounded_options,
-                        ),
-                    )
-                )
-        else:
-            if openai_key:
-                providers.append(
-                    (
-                        "openai",
-                        lambda raw: check_with_openai(
-                            raw,
-                            api_key=openai_key,
-                            options=grounded_options,
-                        ),
-                    )
-                )
-            if gemini_key:
-                providers.append(
-                    (
-                        "gemini",
-                        lambda raw: check_with_gemini(
-                            raw,
-                            api_key=gemini_key,
-                            options=grounded_options,
-                        ),
-                    )
-                )
-        return tuple(providers)
+            return (*gemini_providers, *openai_providers)
+        return (*openai_providers, *gemini_providers)
 
     return grounded_providers
 
@@ -774,6 +1027,7 @@ def read_media(upload: UploadFile) -> AudioRecording:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    get_fact_engine_config()
     trigger_background_news_refresh()
     yield
 

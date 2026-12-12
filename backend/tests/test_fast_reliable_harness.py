@@ -569,9 +569,7 @@ class TestGroundedModelsAndFailover(unittest.TestCase):
 
         fast_body = build_request_body(
             "La Terra és plana.",
-            extra_context="",
-            fast=True,
-            response_language="ca",
+            options=GroundedCheckOptions(fast=True, response_language="ca"),
         )
         self.assertEqual(fast_body["model"], "gpt-4.1-mini")
         self.assertEqual(fast_body["tools"], [{"type": "web_search", "search_context_size": "low"}])
