@@ -19,8 +19,6 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 
-// Streams app audio and screenshots to the server; Android only allows this capture through a
-// MediaProjection held by a foreground service.
 class LiveCaptureService : Service() {
     private lateinit var mediaProjection: MediaProjection
     private lateinit var connection: LiveConnection
@@ -29,7 +27,6 @@ class LiveCaptureService : Service() {
 
     override fun onBind(intent: Intent): IBinder? = null
 
-    // Pre: MainActivity obtained RECORD_AUDIO and the screen capture consent passed in the intent.
     @SuppressLint("MissingPermission")
     override fun onStartCommand(
         intent: Intent,
@@ -38,7 +35,7 @@ class LiveCaptureService : Service() {
     ): Int {
         val channel = NotificationChannel(CHANNEL_ID, getString(R.string.live_capture_channel), NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        startForeground(NOTIFICATION_ID, notification(Display.Hidden), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         DisplayBridge.publish(LiveState(isCapturing = true, display = Display.Hidden, errorMessage = ""))
         @Suppress("DEPRECATION")
         val projectionData: Intent = intent.getParcelableExtra(EXTRA_PROJECTION_DATA)!!
@@ -56,7 +53,7 @@ class LiveCaptureService : Service() {
         connection =
             LiveConnection(
                 accessToken = { SessionStore.freshAccessToken(this) },
-                onDisplay = ::show,
+                onDisplay = { display -> DisplayBridge.publish(DisplayBridge.state.copy(display = display)) },
                 onError = { error ->
                     DisplayBridge.publish(DisplayBridge.state.copy(errorMessage = error.message ?: error.javaClass.simpleName))
                 },
@@ -87,41 +84,28 @@ class LiveCaptureService : Service() {
         return START_NOT_STICKY
     }
 
+    override fun onTaskRemoved(rootIntent: Intent) {
+        stopSelf()
+    }
+
     override fun onDestroy() {
         screenshotSampler.stop()
         audioStreamer.finish()
         connection.close()
         mediaProjection.stop()
-        DisplayBridge.publish(DisplayBridge.state.copy(isCapturing = false, display = Display.Hidden))
+        DisplayBridge.publish(LiveState(isCapturing = false, display = Display.Hidden, errorMessage = ""))
         super.onDestroy()
     }
 
-    private fun show(display: Display) {
-        DisplayBridge.publish(DisplayBridge.state.copy(display = display))
-        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(display))
-    }
-
-    private fun notification(display: Display): Notification {
+    private fun notification(): Notification {
         val openApp = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val builder =
-            Notification
-                .Builder(this, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.presence_audio_online)
-                .setOngoing(true)
-                .setOnlyAlertOnce(true)
-                .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setContentIntent(openApp)
-        when (display) {
-            Display.Hidden -> builder.setContentTitle(getString(R.string.live_capture_notification))
-            Display.Listening -> builder.setContentTitle(getString(R.string.popup_listening))
-            is Display.Checked ->
-                builder
-                    .setContentTitle(getString(display.verdict.bannerTitleId))
-                    .setContentText(display.claim)
-                    .setStyle(Notification.BigTextStyle().bigText("${display.claim}\n${display.reason}"))
-                    .setColor(getColor(display.verdict.videoColorId))
-        }
-        return builder.build()
+        return Notification
+            .Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_live)
+            .setContentTitle(getString(R.string.live_capture_notification))
+            .setOngoing(true)
+            .setContentIntent(openApp)
+            .build()
     }
 
     companion object {
@@ -130,7 +114,6 @@ class LiveCaptureService : Service() {
         private const val CHANNEL_ID = "live_capture"
         private const val NOTIFICATION_ID = 1
 
-        // The live protocol's audio format: 16 kHz mono signed 16-bit PCM.
         private const val SAMPLE_RATE_HERTZ = 16_000
 
         fun startIntent(

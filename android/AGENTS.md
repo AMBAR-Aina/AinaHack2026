@@ -7,12 +7,13 @@
   display messages, reconnect with backoff.
 - VerdictOverlayService.kt: accessibility service that only hosts ReelPopup
   (TYPE_ACCESSIBILITY_OVERLAY); reads no screen content.
-- ReelPopup.kt shows the last Display (verdict, claim, reason); LiveConnection hides it after
-  5 s silent. DisplayBridge.kt holds the live state for the popup, notification and live tab.
-- MainActivity.kt: sign-in (AuthClient.kt; SessionStore.kt keeps and refreshes the token), then
-  Studio and live tabs; asks for accessibility, microphone and screen capture consent.
-- StudioPanel.kt: the creator taps record; DraftRecorder cuts the microphone at pauses, each phrase
-  is transcribed (/v1/transcriptions), shown, then fact-checked (/v1/fact-checks).
+- ReelPopup.kt: the light (idle, thinking ring, verdict) and a tap-open card with the reason and
+  source. DisplayBridge.kt holds the live state for the popup and the Live tab.
+- MainActivity.kt: Google sign-in with PKCE; GoogleRedirectActivity.kt takes fals://auth back.
+  SessionStore.kt keeps the verifier and the token. Then Live, Studio and History tabs;
+  asks for accessibility, mic and capture consent.
+- StudioPanel.kt: type or record a draft; each phrase is transcribed and fact-checked.
+  HistoryPanel.kt: the user's past checks (/v1/fact-checks).
 
 ## Rules
 - Talks to the server only through docs/LIVE_PROTOCOL.md: streams app audio and screenshots,

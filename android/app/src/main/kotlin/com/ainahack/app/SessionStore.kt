@@ -2,6 +2,8 @@ package com.ainahack.app
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Base64
+import java.security.SecureRandom
 
 object SessionStore {
     private const val PREFERENCES_NAME = "session"
@@ -9,15 +11,16 @@ object SessionStore {
     private const val ACCESS_TOKEN = "access_token"
     private const val REFRESH_TOKEN = "refresh_token"
     private const val EXPIRES_AT = "expires_at"
-    private const val EMAIL = "email"
+    private const val GOOGLE_CODE_VERIFIER = "google_code_verifier"
+    private const val CODE_VERIFIER_BYTES = 32
+    private const val UNAUTHORIZED = 401
 
     fun load(context: Context): Session? {
         val preferences = preferences(context)
         val accessToken = preferences.getString(ACCESS_TOKEN, null)
         val refreshToken = preferences.getString(REFRESH_TOKEN, null)
-        val email = preferences.getString(EMAIL, null)
-        return if (accessToken != null && refreshToken != null && email != null) {
-            Session(accessToken, refreshToken, preferences.getLong(EXPIRES_AT, 0), email)
+        return if (accessToken != null && refreshToken != null) {
+            Session(accessToken, refreshToken, preferences.getLong(EXPIRES_AT, 0))
         } else {
             null
         }
@@ -32,25 +35,40 @@ object SessionStore {
             .putString(ACCESS_TOKEN, session.accessToken)
             .putString(REFRESH_TOKEN, session.refreshToken)
             .putLong(EXPIRES_AT, session.expiresAtEpochSeconds)
-            .putString(EMAIL, session.email)
             .apply()
     }
 
-    fun clear(context: Context) {
-        preferences(context).edit().clear().apply()
+    fun newGoogleCodeVerifier(context: Context): String {
+        val bytes = ByteArray(CODE_VERIFIER_BYTES).also { SecureRandom().nextBytes(it) }
+        val codeVerifier = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+        preferences(context).edit().putString(GOOGLE_CODE_VERIFIER, codeVerifier).apply()
+        return codeVerifier
     }
 
-    // Blocks on the network when the token is about to expire: call it off the main thread.
+    fun takeGoogleCodeVerifier(context: Context): String? {
+        val preferences = preferences(context)
+        val codeVerifier = preferences.getString(GOOGLE_CODE_VERIFIER, null)
+        preferences.edit().remove(GOOGLE_CODE_VERIFIER).apply()
+        return codeVerifier
+    }
+
     @Synchronized
     fun freshAccessToken(context: Context): String {
         val session = checkNotNull(load(context)) { "Not signed in" }
         val isExpiring = session.expiresAtEpochSeconds - System.currentTimeMillis() / 1000 < REFRESH_MARGIN_SECONDS
-        return if (isExpiring) {
-            AuthClient.refresh(session.refreshToken).also { save(context, it) }.accessToken
-        } else {
-            session.accessToken
-        }
+        return if (isExpiring) refreshed(context, session).accessToken else session.accessToken
     }
+
+    private fun refreshed(
+        context: Context,
+        session: Session,
+    ): Session =
+        try {
+            Api.refresh(session.refreshToken).also { save(context, it) }
+        } catch (error: ApiError) {
+            if (error.status == UNAUTHORIZED) preferences(context).edit().clear().apply()
+            throw error
+        }
 
     private fun preferences(context: Context): SharedPreferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 }

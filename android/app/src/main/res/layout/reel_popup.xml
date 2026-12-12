@@ -1,117 +1,59 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content"
-    android:layout_height="wrap_content"
-    android:orientation="vertical">
+    android:layout_height="wrap_content">
+
+    <FrameLayout
+        android:id="@+id/popup_light"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:background="@drawable/overlay_circle"
+        android:focusable="true">
+
+        <include layout="@layout/live_indicator" />
+    </FrameLayout>
 
     <LinearLayout
-        android:id="@+id/falc_tag"
-        android:layout_width="wrap_content"
+        android:id="@+id/popup_card"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@drawable/falc_pill_background"
-        android:gravity="center_vertical"
+        android:contentDescription="@string/overlay_close"
+        android:focusable="true"
         android:orientation="horizontal"
-        android:paddingStart="10dp"
-        android:paddingTop="6dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="6dp">
-
-        <ImageView
-            android:layout_width="10dp"
-            android:layout_height="17dp"
-            android:importantForAccessibility="no"
-            android:src="@drawable/falc_symbol_on_dark" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:text="@string/brand_tag"
-            android:textColor="@color/white"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-
-        <ImageView
-            android:id="@+id/pixel_light"
-            android:layout_width="12dp"
-            android:layout_height="12dp"
-            android:layout_marginStart="6dp"
-            android:importantForAccessibility="no"
-            android:src="@drawable/pixel_light" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/verdict_banner"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:background="@drawable/reel_popup_background"
-        android:orientation="horizontal"
-        android:paddingHorizontal="14dp"
-        android:paddingVertical="12dp"
+        android:paddingStart="20dp"
+        android:paddingTop="18dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="18dp"
         android:visibility="gone">
 
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/traffic_light_background"
-            android:orientation="vertical"
-            android:paddingHorizontal="4dp"
-            android:paddingVertical="6dp">
-
-            <View
-                android:id="@+id/light_red"
-                android:layout_width="9dp"
-                android:layout_height="9dp"
-                android:background="@drawable/verdict_dot" />
-
-            <View
-                android:id="@+id/light_amber"
-                android:layout_width="9dp"
-                android:layout_height="9dp"
-                android:layout_marginTop="4dp"
-                android:background="@drawable/verdict_dot" />
-
-            <View
-                android:id="@+id/light_green"
-                android:layout_width="9dp"
-                android:layout_height="9dp"
-                android:layout_marginTop="4dp"
-                android:background="@drawable/verdict_dot" />
-        </LinearLayout>
+        <ImageView
+            android:id="@+id/popup_badge"
+            android:contentDescription="@null"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginTop="1dp"
+            android:background="@drawable/oval" />
 
         <LinearLayout
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
             android:orientation="vertical">
 
             <TextView
-                android:id="@+id/verdict_title"
-                android:layout_width="wrap_content"
+                android:id="@+id/popup_fact"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/verdict_claim"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:maxWidth="260dp"
                 android:textColor="@color/white"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/verdict_reason"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:lineSpacingMultiplier="1.15"
-                android:maxWidth="260dp"
-                android:textColor="#D9FFFFFF"
-                android:textSize="12.5sp" />
+                android:id="@+id/popup_source"
+                style="@style/SourceLink"
+                android:drawableTint="@color/overlay_source"
+                android:textColor="@color/overlay_source" />
         </LinearLayout>
     </LinearLayout>
-</LinearLayout>
+</FrameLayout>

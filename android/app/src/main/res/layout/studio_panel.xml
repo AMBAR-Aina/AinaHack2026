@@ -1,159 +1,117 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:clipToPadding="false">
+    style="@style/TabScroll"
+    android:visibility="gone">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="20dp">
-
-        <TextView
-            style="@style/Eyebrow"
-            android:layout_marginTop="8dp"
-            android:text="@string/studio_eyebrow" />
-
-        <TextView
-            style="@style/ScreenTitle"
-            android:text="@string/studio_title" />
-
-        <TextView
-            style="@style/Body"
-            android:text="@string/studio_description" />
+        android:orientation="vertical">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:background="@drawable/card_background"
-            android:gravity="center_horizontal"
+            android:background="@drawable/input_card_background"
             android:orientation="vertical"
-            android:paddingHorizontal="16dp"
-            android:paddingVertical="24dp">
+            android:padding="16dp">
 
-            <FrameLayout
-                android:layout_width="150dp"
-                android:layout_height="150dp">
-
-                <View
-                    android:id="@+id/studio_record_pulse"
-                    android:layout_width="96dp"
-                    android:layout_height="96dp"
-                    android:layout_gravity="center"
-                    android:alpha="0"
-                    android:background="@drawable/record_pulse" />
-
-                <ImageButton
-                    android:id="@+id/studio_record_button"
-                    android:layout_width="96dp"
-                    android:layout_height="96dp"
-                    android:layout_gravity="center"
-                    android:background="@drawable/record_button_idle"
-                    android:contentDescription="@string/studio_record"
-                    android:elevation="4dp"
-                    android:src="@drawable/ic_mic" />
-            </FrameLayout>
-
-            <TextView
-                android:id="@+id/studio_timer"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-black"
-                android:fontFeatureSettings="tnum"
+            <EditText
+                android:id="@+id/studio_draft"
+                android:layout_width="match_parent"
+                android:layout_height="120dp"
+                android:background="@null"
+                android:contentDescription="@string/studio_draft"
+                android:gravity="top|start"
+                android:importantForAutofill="no"
+                android:inputType="textMultiLine|textCapSentences"
+                android:lineSpacingExtra="4dp"
                 android:textColor="@color/ink"
-                android:textSize="22sp" />
+                android:textSize="16sp" />
+
+            <com.ainahack.app.RecordingWave
+                android:id="@+id/studio_wave"
+                android:layout_width="match_parent"
+                android:layout_height="120dp"
+                android:contentDescription="@string/studio_recording"
+                android:visibility="gone" />
 
             <LinearLayout
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:gravity="center_vertical"
+                android:layout_marginTop="12dp"
                 android:orientation="horizontal">
 
-                <ProgressBar
-                    android:id="@+id/studio_progress"
-                    style="?android:attr/progressBarStyleSmall"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:layout_marginEnd="8dp"
-                    android:indeterminateTint="@color/fusta_dark"
+                <ImageButton
+                    android:id="@+id/studio_record"
+                    style="@style/RoundButton"
+                    android:background="@drawable/oval_outline"
+                    android:contentDescription="@string/studio_record"
+                    android:src="@drawable/ic_mic"
+                    android:tint="@color/ampolla" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <ImageButton
+                    android:id="@+id/studio_clear"
+                    style="@style/RoundButton"
+                    android:background="@null"
+                    android:contentDescription="@string/studio_clear"
+                    android:src="@drawable/ic_close"
+                    android:tint="@color/grey"
                     android:visibility="gone" />
 
-                <TextView
-                    android:id="@+id/studio_status"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:accessibilityLiveRegion="polite"
-                    android:gravity="center"
-                    android:textColor="@color/ink"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
+                <FrameLayout
+                    android:id="@+id/studio_check"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/oval"
+                    android:backgroundTint="@color/ampolla"
+                    android:contentDescription="@string/studio_check"
+                    android:focusable="true">
+
+                    <ImageView
+                        android:id="@+id/studio_check_arrow"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_arrow_up" />
+
+                    <ProgressBar
+                        android:id="@+id/studio_check_progress"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:indeterminateTint="@color/white"
+                        android:visibility="gone" />
+                </FrameLayout>
             </LinearLayout>
         </LinearLayout>
 
-        <LinearLayout
-            android:id="@+id/studio_transcript_card"
+        <TextView
+            android:id="@+id/studio_message"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:background="@drawable/card_background"
-            android:orientation="vertical"
-            android:padding="16dp"
-            android:visibility="gone">
-
-            <TextView
-                style="@style/Eyebrow"
-                android:accessibilityHeading="true"
-                android:text="@string/studio_transcript_heading" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/studio_transcript_hint"
-                android:textColor="@color/grey"
-                android:textSize="12sp" />
-
-            <LinearLayout
-                android:id="@+id/studio_transcript"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:accessibilityLiveRegion="polite"
-                android:animateLayoutChanges="true"
-                android:orientation="vertical" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/studio_claims_heading"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:accessibilityHeading="true"
-            android:fontFamily="sans-serif-black"
-            android:text="@string/studio_claims_heading"
-            android:textColor="@color/ink"
-            android:textSize="19sp"
+            android:textColor="@color/grey"
+            android:textSize="13sp"
             android:visibility="gone" />
+
+        <include
+            android:id="@+id/studio_tally"
+            layout="@layout/verdict_tally"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp" />
 
         <LinearLayout
             android:id="@+id/studio_claims"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:accessibilityLiveRegion="polite"
-            android:animateLayoutChanges="true"
             android:orientation="vertical" />
-
-        <TextView
-            android:id="@+id/studio_no_claims"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/studio_no_claims"
-            android:textColor="@color/ink"
-            android:textSize="14sp"
-            android:visibility="gone" />
     </LinearLayout>
 </ScrollView>
