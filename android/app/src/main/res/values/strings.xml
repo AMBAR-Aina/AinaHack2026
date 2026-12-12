@@ -7,6 +7,7 @@
     <string name="tab_studio">Studio</string>
     <string name="tab_history">Historial</string>
     <string name="sign_in_google">Entra amb Google</string>
+    <string name="sign_out">Surt</string>
     <string name="sign_in_failed">No s\'ha pogut entrar amb Google.</string>
     <string name="live_start">Comença</string>
     <string name="live_stop">Atura</string>

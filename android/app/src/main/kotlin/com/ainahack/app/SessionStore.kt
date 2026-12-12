@@ -66,9 +66,13 @@ object SessionStore {
         try {
             Api.refresh(session.refreshToken).also { save(context, it) }
         } catch (error: ApiError) {
-            if (error.status == UNAUTHORIZED) preferences(context).edit().clear().apply()
+            if (error.status == UNAUTHORIZED) signOut(context)
             throw error
         }
+
+    fun signOut(context: Context) {
+        preferences(context).edit().clear().apply()
+    }
 
     private fun preferences(context: Context): SharedPreferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 }

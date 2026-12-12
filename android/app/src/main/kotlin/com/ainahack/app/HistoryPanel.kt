@@ -46,6 +46,13 @@ class HistoryPanel(
     private val entries = root.findViewById<LinearLayout>(R.id.history_entries)
     private val inflater = LayoutInflater.from(activity)
 
+    init {
+        root.findViewById<View>(R.id.history_sign_out).setOnClickListener {
+            SessionStore.signOut(activity)
+            showSessionState()
+        }
+    }
+
     fun load() {
         Thread {
             try {

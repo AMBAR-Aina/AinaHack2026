@@ -8,6 +8,16 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
+        <ImageButton
+            android:id="@+id/history_sign_out"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="end"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/sign_out"
+            android:src="@drawable/ic_log_out"
+            android:tint="@color/grey" />
+
         <include
             android:id="@+id/history_tally"
             layout="@layout/verdict_tally"
