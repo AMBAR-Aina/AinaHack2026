@@ -119,8 +119,8 @@ PCM_BYTES_PER_SECOND = PCM_SAMPLE_RATE_HZ * 2
 INITIAL_AUDIO_CHECK_TRIGGER_BYTES = PCM_BYTES_PER_SECOND * 11 // 5
 FOLLOWUP_AUDIO_CHECK_TRIGGER_BYTES = PCM_BYTES_PER_SECOND * 7 // 2
 AUDIO_CHECK_TRIGGER_BYTES = FOLLOWUP_AUDIO_CHECK_TRIGGER_BYTES
-AUDIO_OVERLAP_BYTES = PCM_BYTES_PER_SECOND * 6 // 5
 AUDIO_BUFFER_MAX_BYTES = PCM_BYTES_PER_SECOND * 14
+AUDIO_FIRST_CHECK_BYTES = PCM_BYTES_PER_SECOND * 8
 AUDIO_PREROLL_WINDOW_MS = 2500
 AUDIO_PREROLL_TOLERANCE_MS = 200
 PCM_RMS_STRIDE = 4
@@ -347,6 +347,7 @@ class LiveSession:
     latest_screenshot_captured_at_ms: int = 0
     latest_audio_captured_at_ms: int = 0
     has_checked_reel_audio: bool = False
+    unchecked_audio_bytes: int = 0
     verdict_cache: dict[str, CachedVerdictRecord] = field(default_factory=dict)
     in_flight_reel_id: str = ""
     last_sent_display: LiveDisplay = field(default_factory=HiddenDisplay)
@@ -427,11 +428,12 @@ class LiveSession:
             del self.pcm_buffer[: len(self.pcm_buffer) - AUDIO_BUFFER_MAX_BYTES]
 
     def take_ready_audio_snapshot(self) -> bytes:
-        trigger_bytes = self.current_audio_trigger_bytes()
-        if len(self.pcm_buffer) >= trigger_bytes:
+        if (
+            len(self.pcm_buffer) >= AUDIO_FIRST_CHECK_BYTES
+            and self.unchecked_audio_bytes >= self.current_audio_trigger_bytes()
+        ):
             snapshot = bytes(self.pcm_buffer)
-            if len(self.pcm_buffer) > AUDIO_OVERLAP_BYTES:
-                del self.pcm_buffer[:-AUDIO_OVERLAP_BYTES]
+            self.unchecked_audio_bytes = 0
             if has_audible_pcm16(snapshot):
                 self.has_checked_reel_audio = True
                 return snapshot
@@ -536,6 +538,7 @@ class LiveSession:
             self.current_visible_text = ""
             self.checked_visible_text = ""
             self.pcm_buffer.clear()
+            self.unchecked_audio_bytes = 0
             await self.emit_display(HiddenDisplay())
 
     async def handle_same_reel(self, visible_text: str) -> None:
@@ -568,6 +571,7 @@ class LiveSession:
         self.checked_visible_text = ""
         self.has_checked_reel_audio = False
         self.seed_preroll_audio(self.latest_screenshot_captured_at_ms)
+        self.unchecked_audio_bytes = len(self.pcm_buffer)
         local_cached = self.find_local_cached_verdict(reel_id)
         if local_cached is not None:
             await self.emit_display(local_cached)
@@ -588,6 +592,7 @@ class LiveSession:
             and self.current_reel_id not in self.verdict_cache
         ):
             self.pcm_buffer.extend(pcm_chunk)
+            self.unchecked_audio_bytes += len(pcm_chunk)
             if len(self.pcm_buffer) > AUDIO_BUFFER_MAX_BYTES:
                 del self.pcm_buffer[: len(self.pcm_buffer) - AUDIO_BUFFER_MAX_BYTES]
             if self.in_flight_reel_id != self.current_reel_id:
@@ -751,6 +756,7 @@ class LiveSession:
         if self.background_tasks:
             await asyncio.gather(*self.background_tasks, return_exceptions=True)
         self.pcm_buffer.clear()
+        self.unchecked_audio_bytes = 0
         self.recent_audio_chunks.clear()
         self.pending_screenshot = b""
         self.last_jpeg = b""
