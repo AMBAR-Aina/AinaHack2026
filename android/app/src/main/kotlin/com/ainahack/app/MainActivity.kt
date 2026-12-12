@@ -2,6 +2,8 @@ package com.ainahack.app
 
 import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
 import android.animation.ValueAnimator
@@ -19,10 +21,13 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.accessibility.AccessibilityManager
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.ImageButton
 import android.widget.TextView
 import java.io.IOException
@@ -41,6 +46,7 @@ class MainActivity : Activity() {
     private lateinit var history: HistoryPanel
     private lateinit var rings: List<Pair<View, ObjectAnimator>>
     private var isSigningIn = false
+    private var isShowingCapture = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -255,22 +261,63 @@ class MainActivity : Activity() {
     }
 
     private fun showLiveState(state: LiveState) {
+        if (state.isCapturing != isShowingCapture) {
+            isShowingCapture = state.isCapturing
+            animateToggle(state.isCapturing)
+        }
+        findViewById<TextView>(R.id.live_message).showMessage(state.errorMessage)
+    }
+
+    private fun animateToggle(isCapturing: Boolean) {
         val toggle = findViewById<ImageButton>(R.id.live_toggle)
-        toggle.setImageResource(if (state.isCapturing) R.drawable.falc_symbol_on_dark else R.drawable.falc_symbol)
-        toggle.setBackgroundResource(if (state.isCapturing) R.drawable.oval else R.drawable.oval_outline)
-        toggle.backgroundTintList = if (state.isCapturing) ColorStateList.valueOf(getColor(R.color.ampolla)) else null
-        toggle.contentDescription = getString(if (state.isCapturing) R.string.live_stop else R.string.live_start)
+        toggle.contentDescription = getString(if (isCapturing) R.string.live_stop else R.string.live_start)
+        toggle.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        val idleColor = getColor(R.color.white)
+        val liveColor = getColor(R.color.ampolla)
+        ValueAnimator
+            .ofArgb(if (isCapturing) idleColor else liveColor, if (isCapturing) liveColor else idleColor)
+            .apply {
+                duration = TOGGLE_COLOR_MILLISECONDS
+                addUpdateListener { toggle.backgroundTintList = ColorStateList.valueOf(it.animatedValue as Int) }
+                addListener(
+                    object : AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: Animator) {
+                            if (!isCapturing) toggle.backgroundTintList = null
+                        }
+                    },
+                )
+            }.start()
+        toggle
+            .animate()
+            .scaleX(TOGGLE_PRESS_SCALE)
+            .scaleY(TOGGLE_PRESS_SCALE)
+            .setDuration(TOGGLE_PRESS_MILLISECONDS)
+            .setInterpolator(AccelerateInterpolator())
+            .withEndAction {
+                toggle.setImageResource(if (isCapturing) R.drawable.falc_symbol_on_dark else R.drawable.falc_symbol)
+                toggle.rotation = if (isCapturing) TOGGLE_SWING_DEGREES else 0f
+                toggle
+                    .animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .rotation(0f)
+                    .setDuration(TOGGLE_RELEASE_MILLISECONDS)
+                    .setInterpolator(OvershootInterpolator(TOGGLE_OVERSHOOT))
+            }
         for ((view, animator) in rings) {
-            if (state.isCapturing && !animator.isStarted) animator.start()
-            if (!state.isCapturing && animator.isStarted) {
+            if (isCapturing) {
+                view.animate().cancel()
+                animator.start()
+            } else {
                 animator.cancel()
-                view.alpha = 0f
+                view
+                    .animate()
+                    .alpha(0f)
+                    .scaleX(RING_SCALE)
+                    .scaleY(RING_SCALE)
+                    .setDuration(TOGGLE_RELEASE_MILLISECONDS)
             }
         }
-        val indicator = findViewById<View>(R.id.live_indicator)
-        indicator.visibility = visibleIf(state.isCapturing)
-        indicator.showIndicator(state.display)
-        findViewById<TextView>(R.id.live_message).showMessage(state.errorMessage)
     }
 
     private companion object {
@@ -281,6 +328,12 @@ class MainActivity : Activity() {
         const val RING_DURATION_MILLISECONDS = 2_400L
         const val RING_SCALE = 1.7f
         const val RING_ALPHA = 0.45f
+        const val TOGGLE_COLOR_MILLISECONDS = 320L
+        const val TOGGLE_PRESS_MILLISECONDS = 120L
+        const val TOGGLE_RELEASE_MILLISECONDS = 420L
+        const val TOGGLE_PRESS_SCALE = 0.88f
+        const val TOGGLE_SWING_DEGREES = -28f
+        const val TOGGLE_OVERSHOOT = 2.5f
         const val DIALOG_SIDE_MARGIN_DP = 20
         const val SETTINGS_HIGHLIGHT_KEY = ":settings:fragment_args_key"
         const val SETTINGS_HIGHLIGHT_ARGUMENTS = ":settings:show_fragment_args"

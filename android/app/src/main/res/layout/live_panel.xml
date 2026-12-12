@@ -48,22 +48,10 @@
         android:gravity="center_horizontal"
         android:orientation="vertical">
 
-        <FrameLayout
-            android:id="@+id/live_indicator"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:background="@drawable/oval"
-            android:backgroundTint="@color/live_indicator"
-            android:visibility="gone">
-
-            <include layout="@layout/live_indicator" />
-        </FrameLayout>
-
         <TextView
             android:id="@+id/live_message"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
             android:gravity="center"
             android:textColor="@color/grey"
             android:textSize="13sp"

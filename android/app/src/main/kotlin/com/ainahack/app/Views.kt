@@ -23,14 +23,6 @@ fun ImageView.showVerdict(
     contentDescription = context.getString(verdict.labelId)
 }
 
-fun View.showIndicator(display: Display) {
-    findViewById<View>(R.id.indicator_idle).visibility = visibleIf(display == Display.Hidden)
-    findViewById<View>(R.id.indicator_listening).visibility = visibleIf(display == Display.Listening)
-    val badge = findViewById<ImageView>(R.id.indicator_verdict)
-    badge.visibility = visibleIf(display is Display.Checked)
-    if (display is Display.Checked) badge.showVerdict(display.verdict, display.verdict.videoColorId)
-}
-
 fun TextView.showSource(sources: List<Source>) {
     val source = sources.firstOrNull()
     visibility = visibleIf(source != null)
