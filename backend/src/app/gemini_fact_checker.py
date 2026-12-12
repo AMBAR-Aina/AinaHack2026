@@ -130,7 +130,7 @@ def build_gemini_instructions(*, response_language: ResponseLanguage) -> str:
         "immigration, society, technology, sports, other, none.\n"
         "Classify potential real-world harm as danger_level (none, low, moderate, high, critical) "
         "and danger_score (integer from 0 to 100: 0=none, 25=low, 50=moderate, 75=high, 95-100=critical).\n"
-        "If the text has no verifiable factual claims (pure opinion, personal vlog/routine, "
+        "If the text has no verifiable factual claims (pure opinion, wish, slogan, song lyric, personal vlog/routine, "
         "joke, greeting, video metadata/handles/hashtags/episode numbers/calls-to-action, or "
         "casual chatter), set IS_VERIFIABLE: false, TOPIC: none, DANGER_LEVEL: none, "
         "DANGER_SCORE: 0 and omit claim lines.\n"

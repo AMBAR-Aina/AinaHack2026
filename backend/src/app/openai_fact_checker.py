@@ -106,7 +106,7 @@ def build_instructions(*, response_language: ResponseLanguage, web_search: bool 
         "(none, low, moderate, high, critical), and danger_score (integer 0 to 100: "
         "0=none, 25=low, 50=moderate, 75=high, 95-100=critical).\n"
         "Return no claims, topic none, danger_level none, and danger_score 0 if the text has "
-        "no verifiable factual claims (pure opinion, personal vlog/routine, greeting, joke, "
+        "no verifiable factual claims (pure opinion, wish, slogan, song lyric, personal vlog/routine, greeting, joke, "
         "video metadata/handles/hashtags/episode numbers/calls-to-action, or casual chatter "
         "without an objective real-world factual assertion). NEVER fact-check the mere existence "
         "of a podcast, account, username, channel, episode title, or social media post.\n"
