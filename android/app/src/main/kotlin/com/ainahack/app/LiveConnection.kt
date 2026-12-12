@@ -34,12 +34,15 @@ class LiveConnection(
     private val mainThread = Handler(Looper.getMainLooper())
     private val captureStartMilliseconds = SystemClock.elapsedRealtime()
     private val reconnect = Runnable { connect() }
-    private val hideAfterSilence = Runnable { onDisplay(Display.Hidden) }
+    private val hideAfterSilence = Runnable { show(Display.Hidden) }
     private var reconnectDelaySeconds = INITIAL_RECONNECT_DELAY_SECONDS
     private var isCapturing = true
 
     @Volatile
     private var socket: WebSocket? = null
+
+    @Volatile
+    private var isStreaming = false
 
     // The token refresh can block on the network, which the main thread must not do.
     fun connect() {
@@ -58,7 +61,7 @@ class LiveConnection(
 
     private fun open(hello: String) {
         if (isCapturing) {
-            val newSocket = client.newWebSocket(Request.Builder().url(LIVE_URL).build(), Listener())
+            val newSocket = client.newWebSocket(Request.Builder().url(BuildConfig.LIVE_URL).build(), Listener())
             // OkHttp sends in order, so hello goes out before any frame queued after this line.
             newSocket.send(hello)
             socket = newSocket
@@ -73,7 +76,16 @@ class LiveConnection(
             .put("access_token", token)
             .toString()
 
-    // Frames sent while disconnected are dropped: the server starts a new session on reconnect.
+    // Streams from the tap until the server answers hidden, per docs/LIVE_PROTOCOL.md.
+    fun requestCheck() {
+        val currentSocket = socket
+        if (currentSocket != null) {
+            isStreaming = true
+            currentSocket.send(JSONObject().put("type", "check").toString())
+        }
+    }
+
+    // Frames sent while hidden or disconnected are dropped: the server starts a new session on reconnect.
     // A screenshot that would wait behind unsent data is dropped too: it would arrive stale,
     // and the next one, a second later, is newer. Audio is never dropped, so speech stays whole.
     fun send(
@@ -81,7 +93,7 @@ class LiveConnection(
         payload: ByteArray,
     ) {
         val currentSocket = socket
-        if (currentSocket != null) {
+        if (currentSocket != null && isStreaming) {
             val unsentBytes = currentSocket.queueSize()
             if (kind == LiveFrameKind.SCREENSHOT && unsentBytes > MAX_UNSENT_BYTES_BEFORE_SCREENSHOT) {
                 Log.d(TAG, "Dropped a screenshot: $unsentBytes bytes still unsent")
@@ -116,8 +128,9 @@ class LiveConnection(
     // The protocol says to show `hidden` when no display message arrives for 5 s.
     private fun show(display: Display) {
         mainThread.removeCallbacks(hideAfterSilence)
+        isStreaming = display != Display.Hidden
         onDisplay(display)
-        if (display != Display.Hidden) {
+        if (isStreaming) {
             mainThread.postDelayed(hideAfterSilence, SILENCE_TIMEOUT_MILLISECONDS)
         }
     }
@@ -142,7 +155,7 @@ class LiveConnection(
             webSocket: WebSocket,
             response: Response,
         ) {
-            Log.d(TAG, "Connected to $LIVE_URL")
+            Log.d(TAG, "Connected to ${BuildConfig.LIVE_URL}")
             mainThread.post { reconnectDelaySeconds = INITIAL_RECONNECT_DELAY_SECONDS }
         }
 
@@ -179,7 +192,6 @@ class LiveConnection(
 
     private companion object {
         const val TAG = "LiveConnection"
-        const val LIVE_URL = "wss://ainahack2026-iota.vercel.app/v1/live"
         const val HEADER_BYTES = 9
 
         // About half a second of audio: more than this unsent means the network is falling behind.

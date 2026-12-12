@@ -7,8 +7,6 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.PixelFormat
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
@@ -42,14 +40,6 @@ class ReelPopup(
     private val sourceQuote = view.findViewById<TextView>(R.id.card_source_quote)
     private val sourceTitle = view.findViewById<TextView>(R.id.card_source_title)
     private val sourceHost = view.findViewById<TextView>(R.id.card_source_host)
-    private val handler = Handler(Looper.getMainLooper())
-    private val collapseCard = Runnable { showCard(false) }
-    private val hideStatus =
-        Runnable {
-            isStatusShown = false
-            showTag()
-            if (isOnScreen) windowManager.updateViewLayout(view, layoutParams)
-        }
     private val layoutParams =
         WindowManager
             .LayoutParams(
@@ -65,22 +55,19 @@ class ReelPopup(
             }
     private var isOnScreen = false
     private var shownDisplay: Display = Display.Hidden
-    private var dismissedDisplay: Display.Checked? = null
-    private var isStatusShown = false
 
     init {
         val shakeRoomPixels = (SHAKE_ROOM_DP * density).toInt()
         view.setPadding(shakeRoomPixels, 0, shakeRoomPixels, 0)
         tag.setOnClickListener { tagTapped() }
-        view.findViewById<View>(R.id.card_close).setOnClickListener { dismiss() }
+        view.findViewById<View>(R.id.card_close).setOnClickListener { showCard(false) }
         view.findViewById<View>(R.id.card_open).setOnClickListener { openApp() }
         view.findViewById<View>(R.id.card_share).setOnClickListener { share() }
         showTag()
     }
 
     fun render(state: LiveState) {
-        if (state.display != shownDisplay && state.display != dismissedDisplay) {
-            dismissedDisplay = null
+        if (state.display != shownDisplay) {
             shownDisplay = state.display
             val display = state.display
             if (display is Display.Checked) {
@@ -93,15 +80,7 @@ class ReelPopup(
     }
 
     fun release() {
-        handler.removeCallbacks(collapseCard)
-        handler.removeCallbacks(hideStatus)
         setOnScreen(false)
-    }
-
-    private fun dismiss() {
-        dismissedDisplay = shownDisplay as? Display.Checked
-        shownDisplay = Display.Listening
-        showCard(false)
     }
 
     private fun tagTapped() {
@@ -114,13 +93,10 @@ class ReelPopup(
             .scaleY(1f)
             .setDuration(BOUNCE_MILLISECONDS)
             .setInterpolator(OvershootInterpolator())
-        if (shownDisplay is Display.Checked) {
-            showCard(card.visibility != View.VISIBLE)
-        } else {
-            handler.removeCallbacks(hideStatus)
-            isStatusShown = !isStatusShown
-            showCard(false)
-            if (isStatusShown) handler.postDelayed(hideStatus, STATUS_VISIBLE_MILLISECONDS)
+        when (shownDisplay) {
+            Display.Hidden -> DisplayBridge.requestCheck()
+            Display.Listening -> {}
+            is Display.Checked -> showCard(card.visibility != View.VISIBLE)
         }
     }
 
@@ -132,7 +108,7 @@ class ReelPopup(
         title.setTextColor(service.getColor(display.verdict.lightColorId))
         claim.text = display.claim
         reason.text = display.reason
-        val source = display.sources.firstOrNull { it.quote.isNotEmpty() } ?: display.sources.firstOrNull()
+        val source = display.sources.firstOrNull()
         sourceRow.visibility = visibleIf(source != null)
         if (source != null) {
             sourceQuote.text = service.getString(R.string.source_quote, source.quote)
@@ -141,19 +117,15 @@ class ReelPopup(
             sourceHost.text = source.host
             sourceRow.setOnClickListener { open(Intent(Intent.ACTION_VIEW, source.link)) }
         }
-        val isInterrupting = display.verdict != Verdict.GREEN
-        showCard(isInterrupting)
-        if (isInterrupting) {
-            handler.postDelayed(collapseCard, CARD_VISIBLE_MILLISECONDS)
-            card.alpha = 0f
-            card.translationY = -CARD_DROP_DP * density
-            card
-                .animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setDuration(CARD_IN_MILLISECONDS)
-                .setInterpolator(OvershootInterpolator())
-        }
+        showCard(true)
+        card.alpha = 0f
+        card.translationY = -CARD_DROP_DP * density
+        card
+            .animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(CARD_IN_MILLISECONDS)
+            .setInterpolator(OvershootInterpolator())
         if (display.verdict == Verdict.RED) soundAlarm()
     }
 
@@ -189,7 +161,6 @@ class ReelPopup(
     }
 
     private fun showCard(isOpen: Boolean) {
-        handler.removeCallbacks(collapseCard)
         card.visibility = visibleIf(isOpen)
         showTag()
         layoutParams.width =
@@ -206,11 +177,7 @@ class ReelPopup(
         val isOpen = card.visibility == View.VISIBLE
         idleLight.visibility = visibleIf(display == Display.Hidden)
         listeningRing.visibility = visibleIf(display == Display.Listening)
-        if (display !is Display.Checked) {
-            verdictLabel.setText(if (display == Display.Listening) R.string.indicator_listening else R.string.indicator_idle)
-            verdictLabel.setTextColor(service.getColor(R.color.white))
-        }
-        verdictLabel.visibility = visibleIf(if (display is Display.Checked) isOpen else isStatusShown)
+        verdictLabel.visibility = visibleIf(display is Display.Checked && isOpen)
         for ((verdict, light) in verdictLights) {
             val isLit = display is Display.Checked && display.verdict == verdict
             light.visibility = visibleIf(isLit || (display is Display.Checked && isOpen))
@@ -219,7 +186,7 @@ class ReelPopup(
         }
     }
 
-    private fun openApp() = open(Intent(service, MainActivity::class.java))
+    private fun openApp() = open(MainActivity.historyIntent(service))
 
     private fun share() {
         val display = shownDisplay
@@ -254,8 +221,6 @@ class ReelPopup(
         const val SHAKE_DP = 7f
         const val SHAKE_MILLISECONDS = 420L
         const val TOP_OFFSET_DP = 98
-        const val CARD_VISIBLE_MILLISECONDS = 3_500L
-        const val STATUS_VISIBLE_MILLISECONDS = 2_000L
         const val BOUNCE_MILLISECONDS = 320L
         const val PRESSED_SCALE = 0.9f
         const val CARD_DROP_DP = 16

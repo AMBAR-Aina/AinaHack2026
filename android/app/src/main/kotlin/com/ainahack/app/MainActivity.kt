@@ -8,6 +8,7 @@ import android.animation.PropertyValuesHolder
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
@@ -79,7 +80,7 @@ class MainActivity : Activity() {
         rings = listOf(ring(R.id.live_ring_first, 0), ring(R.id.live_ring_second, RING_DURATION_MILLISECONDS / 2))
         findViewById<View>(R.id.live_toggle).setOnClickListener { toggleLive() }
         for (tab in Tab.entries) findViewById<View>(tab.buttonId).setOnClickListener { showTab(tab) }
-        showTab(Tab.LIVE)
+        showTab(if (intent.getBooleanExtra(EXTRA_SHOW_HISTORY, false)) Tab.HISTORY else Tab.LIVE)
         showSessionState()
     }
 
@@ -138,6 +139,7 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         finishGoogleRedirect(intent)
+        if (intent.getBooleanExtra(EXTRA_SHOW_HISTORY, false) && SessionStore.load(this) != null) showTab(Tab.HISTORY)
     }
 
     private fun setUpSignIn() {
@@ -354,25 +356,31 @@ class MainActivity : Activity() {
         }
     }
 
-    private companion object {
-        const val TAG = "MainActivity"
-        const val LIVE_PERMISSIONS_REQUEST_CODE = 1
-        const val SCREEN_CAPTURE_REQUEST_CODE = 2
-        const val STUDIO_PERMISSIONS_REQUEST_CODE = 3
-        const val RING_DURATION_MILLISECONDS = 2_400L
-        const val RING_SCALE = 1.7f
-        const val RING_ALPHA = 0.45f
-        const val TIMER_TICK_MILLISECONDS = 1_000L
-        const val BACKDROP_REST_ALPHA = 0.35f
-        const val BACKDROP_MILLISECONDS = 700L
-        const val WAVE_REST_DROP_DP = 20
-        const val TOGGLE_COLOR_MILLISECONDS = 320L
-        const val TOGGLE_PRESS_MILLISECONDS = 120L
-        const val TOGGLE_RELEASE_MILLISECONDS = 420L
-        const val TOGGLE_PRESS_SCALE = 0.88f
-        const val TOGGLE_SWING_DEGREES = -28f
-        const val TOGGLE_OVERSHOOT = 2.5f
-        const val SETTINGS_HIGHLIGHT_KEY = ":settings:fragment_args_key"
-        const val SETTINGS_HIGHLIGHT_ARGUMENTS = ":settings:show_fragment_args"
+    companion object {
+        private const val TAG = "MainActivity"
+        private const val LIVE_PERMISSIONS_REQUEST_CODE = 1
+        private const val SCREEN_CAPTURE_REQUEST_CODE = 2
+        private const val STUDIO_PERMISSIONS_REQUEST_CODE = 3
+        private const val RING_DURATION_MILLISECONDS = 2_400L
+        private const val RING_SCALE = 1.7f
+        private const val RING_ALPHA = 0.45f
+        private const val TIMER_TICK_MILLISECONDS = 1_000L
+        private const val BACKDROP_REST_ALPHA = 0.35f
+        private const val BACKDROP_MILLISECONDS = 700L
+        private const val WAVE_REST_DROP_DP = 20
+        private const val TOGGLE_COLOR_MILLISECONDS = 320L
+        private const val TOGGLE_PRESS_MILLISECONDS = 120L
+        private const val TOGGLE_RELEASE_MILLISECONDS = 420L
+        private const val TOGGLE_PRESS_SCALE = 0.88f
+        private const val TOGGLE_SWING_DEGREES = -28f
+        private const val TOGGLE_OVERSHOOT = 2.5f
+        private const val SETTINGS_HIGHLIGHT_KEY = ":settings:fragment_args_key"
+        private const val SETTINGS_HIGHLIGHT_ARGUMENTS = ":settings:show_fragment_args"
+        private const val EXTRA_SHOW_HISTORY = "show_history"
+
+        fun historyIntent(context: Context): Intent =
+            Intent(context, MainActivity::class.java)
+                .putExtra(EXTRA_SHOW_HISTORY, true)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     }
 }
