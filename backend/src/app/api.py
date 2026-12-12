@@ -7,7 +7,7 @@ import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import cache
 from typing import Annotated, Literal
@@ -30,13 +30,21 @@ from starlette.responses import Response
 from starlette.websockets import WebSocketDisconnect
 
 from .application import (
+    BackgroundPersistence,
+    FactCheckChannel,
+    FactCheckChannelName,
+    FactCheckChannelRequest,
+    FactCheckEngine,
+    FactCheckOptions,
+    FactCheckProvider,
+    FactCheckProviderFactory,
     FactCheckStore,
+    NoPersistence,
+    PersistencePolicy,
+    SyncPersistence,
     answer_analytics_question,
     answer_spoken_analytics_question,
     build_analytics_dashboard,
-    check_and_store_audio_facts,
-    check_and_store_facts,
-    check_facts,
     fetch_recent_fact_checks,
     run_with_failover,
 )
@@ -74,6 +82,7 @@ from .domain import (
     LiveDisplay,
     LivePlatform,
     LiveProtocolError,
+    ResponseLanguage,
     ScreenAction,
     ScreenApp,
     ScreenCandidate,
@@ -116,9 +125,6 @@ RSS_CONTEXT_LIMIT = 4
 MIN_SCREEN_VISIBILITY = 0.25
 MIN_SCREEN_TEXT_CHARS = 20
 LIVE_KEEPALIVE_SECONDS = 2.0
-FACT_CHECK_CACHE_TTL = timedelta(minutes=30)
-FACT_CHECK_CACHE_MAX_ITEMS = 512
-FACT_CHECK_CACHE_VERSION: Literal["v2"] = "v2"
 AUTH_USER_CACHE_TTL = timedelta(minutes=2)
 AUTH_USER_CACHE_MAX_ITEMS = 256
 JWT_SEGMENT_COUNT = 3
@@ -128,19 +134,7 @@ WS_POLICY_VIOLATION_CODE = 1008
 WS_INTERNAL_ERROR_CODE = 1011
 WS_MAX_REASON_CHARS = 120
 
-type EngineKind = Literal["openai", "gemini", "bsc"]
-type ResponseLanguage = Literal["match", "ca"]
 type SttKind = Literal["auto", "openai", "elevenlabs", "bsc-ca", "bsc"]
-
-
-@dataclass(frozen=True)
-class FactCheckerOptions:
-    engine: EngineKind = "openai"
-    fast_gate: bool = False
-    use_rss_context: bool = True
-    fast: bool = False
-    response_language: ResponseLanguage = "match"
-    include_triage: bool = True
 
 
 class HealthResponse(BaseModel):
@@ -149,7 +143,7 @@ class HealthResponse(BaseModel):
 
 class FactCheckRequest(BaseModel):
     text: Annotated[str, Field(pattern=r"\S")]
-    engine: EngineKind = "openai"
+    engine: FactCheckEngine = "openai"
     fast_gate: bool = False
     use_rss_context: bool = True
     fast: bool = False
@@ -158,11 +152,14 @@ class FactCheckRequest(BaseModel):
 
 
 class AudioCheckOptions(BaseModel):
-    engine: EngineKind = "openai"
+    engine: FactCheckEngine = "openai"
     stt: SttKind = "auto"
     language_code: str = ""
     fast_gate: bool = False
     use_rss_context: bool = True
+    fast: bool = False
+    response_language: ResponseLanguage = "match"
+    include_triage: bool = True
 
 
 class TranscriptionOptions(BaseModel):
@@ -227,8 +224,11 @@ class ScreenCheckRequest(BaseModel):
     candidates: Annotated[tuple[ScreenCandidateRequest, ...], Field(min_length=1, max_length=8)]
     seen_ids: tuple[str, ...] = ()
     detect_slop: bool = True
-    engine: EngineKind = "openai"
+    engine: FactCheckEngine = "openai"
     use_rss_context: bool = True
+    fast: bool = False
+    response_language: ResponseLanguage = "match"
+    include_triage: bool = True
 
 
 class Settings(BaseSettings):
@@ -254,25 +254,6 @@ class NewsCache:
     articles: tuple[NewsArticle, ...]
 
 
-@dataclass(frozen=True)
-class FactCheckCacheKey:
-    version: Literal["v2"]
-    engine: EngineKind
-    fast: bool
-    fast_gate: bool
-    use_rss_context: bool
-    include_triage: bool
-    response_language: ResponseLanguage
-    stripped_text: str
-
-
-@dataclass
-class _InFlightFactCheck:
-    done: threading.Event = field(default_factory=threading.Event)
-    result: FactCheck | None = None
-    error: FactCheckError | None = None
-
-
 class _JwtExpiryClaims(BaseModel):
     exp: int | None = None
 
@@ -280,11 +261,9 @@ class _JwtExpiryClaims(BaseModel):
 _NEWS_CACHE: list[NewsCache] = []
 _RSS_REFRESH_LOCK = threading.Lock()
 _RSS_REFRESH_ACTIVE: list[bool] = [False]
-_FACT_CHECK_CACHE: dict[FactCheckCacheKey, tuple[datetime, FactCheck]] = {}
-_FACT_CHECK_LOCK = threading.Lock()
-_IN_FLIGHT_FACT_CHECKS: dict[FactCheckCacheKey, _InFlightFactCheck] = {}
 _AUTH_USER_CACHE: dict[tuple[str, str], tuple[datetime, AuthUser]] = {}
 _AUTH_CACHE_LOCK = threading.Lock()
+FACT_CHECK_CHANNEL = FactCheckChannel()
 
 
 def refresh_news_cache(now: datetime) -> tuple[NewsArticle, ...]:
@@ -332,43 +311,6 @@ def get_cached_news_articles(now: datetime) -> tuple[NewsArticle, ...]:
     if _NEWS_CACHE and now - _NEWS_CACHE[0].fetched_at < RSS_CACHE_TTL:
         return _NEWS_CACHE[0].articles
     return refresh_news_cache(now)
-
-
-def make_fact_check_cache_key(options: FactCheckerOptions, text: str) -> FactCheckCacheKey:
-    return FactCheckCacheKey(
-        version=FACT_CHECK_CACHE_VERSION,
-        engine=options.engine,
-        fast=options.fast,
-        fast_gate=options.fast_gate,
-        use_rss_context=options.use_rss_context,
-        include_triage=options.include_triage,
-        response_language=options.response_language,
-        stripped_text=text.strip(),
-    )
-
-
-def get_cached_fact_check(
-    key: FactCheckCacheKey,
-    now: datetime,
-) -> FactCheck | None:
-    entry = _FACT_CHECK_CACHE.get(key)
-    if entry is not None:
-        cached_at, fact_check = entry
-        if now - cached_at < FACT_CHECK_CACHE_TTL:
-            return fact_check
-        _FACT_CHECK_CACHE.pop(key, None)
-    return None
-
-
-def put_cached_fact_check(
-    key: FactCheckCacheKey,
-    fact_check: FactCheck,
-    now: datetime,
-) -> None:
-    if len(_FACT_CHECK_CACHE) >= FACT_CHECK_CACHE_MAX_ITEMS:
-        oldest_key = min(_FACT_CHECK_CACHE, key=lambda item: _FACT_CHECK_CACHE[item][0])
-        _FACT_CHECK_CACHE.pop(oldest_key, None)
-    _FACT_CHECK_CACHE[key] = (now, fact_check)
 
 
 def extract_jwt_expiry(access_token: str) -> datetime | None:
@@ -457,17 +399,24 @@ def get_bsc_config(settings: Settings) -> BscConfig:
     return BscConfig(base_url=settings.bsc_api_base_url, api_key=api_key)
 
 
+def get_optional_supabase_config(settings: Settings) -> SupabaseConfig | None:
+    service_role_key = settings.supabase_service_role_key.get_secret_value()
+    if settings.supabase_url and service_role_key:
+        return SupabaseConfig(
+            url=settings.supabase_url,
+            service_role_key=service_role_key,
+            anon_key=settings.supabase_anon_key,
+        )
+    return None
+
+
 def get_supabase_config(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> SupabaseConfig:
-    service_role_key = settings.supabase_service_role_key.get_secret_value()
-    if not settings.supabase_url or not service_role_key or not settings.supabase_anon_key:
+    config = get_optional_supabase_config(settings)
+    if config is None or not config.anon_key:
         raise HTTPException(status_code=503, detail="Fact-check storage is not configured.")
-    return SupabaseConfig(
-        url=settings.supabase_url,
-        service_role_key=service_role_key,
-        anon_key=settings.supabase_anon_key,
-    )
+    return config
 
 
 def get_supabase_auth_config(
@@ -523,6 +472,71 @@ def make_store(config: SupabaseConfig, user_id: str | None) -> FactCheckStore:
     return store
 
 
+@dataclass(frozen=True)
+class FactCheckContext:
+    settings: Settings
+    user_id: str | None
+    supabase_config: SupabaseConfig | None
+    background_tasks: BackgroundTasks
+
+
+def get_fact_check_context(
+    background_tasks: BackgroundTasks,
+    settings: Annotated[Settings, Depends(get_settings)],
+    user_id: Annotated[str | None, Depends(get_optional_user_id)],
+    config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
+) -> FactCheckContext:
+    return FactCheckContext(
+        settings=settings,
+        user_id=user_id,
+        supabase_config=config,
+        background_tasks=background_tasks,
+    )
+
+
+def get_optional_fact_check_context(
+    background_tasks: BackgroundTasks,
+    settings: Annotated[Settings, Depends(get_settings)],
+    user_id: Annotated[str | None, Depends(get_optional_user_id)],
+) -> FactCheckContext:
+    return FactCheckContext(
+        settings=settings,
+        user_id=user_id,
+        supabase_config=get_optional_supabase_config(settings),
+        background_tasks=background_tasks,
+    )
+
+
+def build_persistence_policy(
+    *,
+    config: SupabaseConfig | None,
+    user_id: str | None,
+    fast: bool,
+    schedule_background: Callable[[Callable[[], None]], None],
+) -> PersistencePolicy:
+    if config is not None:
+        if fast:
+
+            def save_in_background(
+                input_text: str,
+                source_kind: SourceKind,
+                fact_check: FactCheck,
+                now: datetime,
+            ) -> None:
+                record = BackgroundFactCheckSave(
+                    user_id=user_id,
+                    input_text=input_text,
+                    source_kind=source_kind,
+                    fact_check=fact_check,
+                    now=now,
+                )
+                schedule_background(lambda: save_fact_check_background(config, record))
+
+            return BackgroundPersistence(save=save_in_background, claims_only=True)
+        return SyncPersistence(store=make_store(config, user_id))
+    return NoPersistence()
+
+
 def format_rss_context(articles: tuple[NewsArticle, ...]) -> tuple[tuple[EvidenceLink, ...], str]:
     evidence_links = tuple(
         EvidenceLink(title=f"{article.source}: {article.title}", url=article.url)
@@ -537,7 +551,7 @@ def format_rss_context(articles: tuple[NewsArticle, ...]) -> tuple[tuple[Evidenc
 
 def build_supplemental_context(
     text: str,
-    options: FactCheckerOptions,
+    options: FactCheckOptions,
 ) -> SupplementalContext:
     if options.use_rss_context:
         now = datetime.now(UTC)
@@ -553,14 +567,14 @@ def build_supplemental_context(
     return SupplementalContext()
 
 
-def build_fact_checker(
+def build_fact_check_providers(
     settings: Settings,
-    options: FactCheckerOptions,
-) -> Callable[[str], FactCheck]:
+    options: FactCheckOptions,
+) -> FactCheckProviderFactory:
     if options.engine == "bsc":
         bsc_config = get_bsc_config(settings)
 
-        def run_bsc(text: str) -> FactCheck:
+        def bsc_providers(_text: str) -> tuple[FactCheckProvider, ...]:
             snippets: tuple[EvidenceSnippet, ...] = ()
             if options.use_rss_context:
                 articles = get_cached_news_articles(datetime.now(UTC))
@@ -572,108 +586,102 @@ def build_fact_checker(
                     )
                     for article in articles
                 )
-            return check_with_bsc(
-                text,
-                config=bsc_config,
-                options=BscCheckOptions(
-                    evidence_snippets=snippets,
-                    response_language=options.response_language,
-                    include_triage=options.include_triage,
-                ),
+            bsc_options = BscCheckOptions(
+                evidence_snippets=snippets,
+                response_language=options.response_language,
+                include_triage=options.include_triage,
+            )
+            return (
+                ("bsc", lambda raw: check_with_bsc(raw, config=bsc_config, options=bsc_options)),
             )
 
-        return run_bsc
+        return bsc_providers
 
     openai_key = settings.openai_api_key.get_secret_value()
     gemini_key = settings.gemini_api_key.get_secret_value()
 
-    def run_grounded(text: str) -> FactCheck:
+    def grounded_providers(text: str) -> tuple[FactCheckProvider, ...]:
         grounded_options = GroundedCheckOptions(
             context=build_supplemental_context(text, options),
             fast=options.fast,
             response_language=options.response_language,
             include_triage=options.include_triage,
         )
-        providers: list[tuple[str, Callable[[str], FactCheck]]] = []
-
-        def run_openai(value: str) -> FactCheck:
-            return check_facts(
-                value,
-                lambda raw: check_with_openai(
-                    raw,
-                    api_key=openai_key,
-                    options=grounded_options,
-                ),
-            )
-
-        def run_gemini(value: str) -> FactCheck:
-            return check_facts(
-                value,
-                lambda raw: check_with_gemini(
-                    raw,
-                    api_key=gemini_key,
-                    options=grounded_options,
-                ),
-            )
-
+        providers: list[FactCheckProvider] = []
         if options.engine == "gemini":
             if gemini_key:
-                providers.append(("gemini", run_gemini))
+                providers.append(
+                    (
+                        "gemini",
+                        lambda raw: check_with_gemini(
+                            raw,
+                            api_key=gemini_key,
+                            options=grounded_options,
+                        ),
+                    )
+                )
             if openai_key:
-                providers.append(("openai", run_openai))
+                providers.append(
+                    (
+                        "openai",
+                        lambda raw: check_with_openai(
+                            raw,
+                            api_key=openai_key,
+                            options=grounded_options,
+                        ),
+                    )
+                )
         else:
             if openai_key:
-                providers.append(("openai", run_openai))
+                providers.append(
+                    (
+                        "openai",
+                        lambda raw: check_with_openai(
+                            raw,
+                            api_key=openai_key,
+                            options=grounded_options,
+                        ),
+                    )
+                )
             if gemini_key:
-                providers.append(("gemini", run_gemini))
-        return run_with_failover(tuple(providers), text, stage="fact_check")
+                providers.append(
+                    (
+                        "gemini",
+                        lambda raw: check_with_gemini(
+                            raw,
+                            api_key=gemini_key,
+                            options=grounded_options,
+                        ),
+                    )
+                )
+        return tuple(providers)
 
-    return run_grounded
+    return grounded_providers
 
 
-def run_single_flight_fact_check(
-    text: str,
+def run_fact_check_through_channel(
     settings: Settings,
-    options: FactCheckerOptions,
-) -> tuple[FactCheck, bool]:
-    stripped = text.strip()
-    if stripped:
-        cache_key = make_fact_check_cache_key(options, stripped)
-        now = datetime.now(UTC)
-        flight: _InFlightFactCheck | None = None
-        existing: _InFlightFactCheck | None = None
-        with _FACT_CHECK_LOCK:
-            cached = get_cached_fact_check(cache_key, now)
-            if cached is not None:
-                return cached, True
-            existing = _IN_FLIGHT_FACT_CHECKS.get(cache_key)
-            if existing is None:
-                flight = _InFlightFactCheck()
-                _IN_FLIGHT_FACT_CHECKS[cache_key] = flight
-        if existing is not None:
-            existing.done.wait()
-            if existing.error is not None:
-                raise existing.error
-            if existing.result is not None:
-                return existing.result, True
-        if flight is not None:
-            checker = build_fact_checker(settings, options)
-            try:
-                result = check_facts(stripped, checker)
-            except FactCheckError as error:
-                flight.error = error
-                with _FACT_CHECK_LOCK:
-                    _IN_FLIGHT_FACT_CHECKS.pop(cache_key, None)
-                flight.done.set()
-                raise
-            completed_at = datetime.now(UTC)
-            with _FACT_CHECK_LOCK:
-                put_cached_fact_check(cache_key, result, completed_at)
-                _IN_FLIGHT_FACT_CHECKS.pop(cache_key, None)
-            flight.result = result
-            flight.done.set()
-            return result, False
-    return FactCheck(claims=()), True
+    request: FactCheckChannelRequest,
+) -> FactCheck:
+    return FACT_CHECK_CHANNEL.check(
+        request,
+        build_fact_check_providers(settings, request.options),
+    ).fact_check
+
+
+def run_audio_fact_check_through_channel(
+    settings: Settings,
+    *,
+    recording: AudioRecording,
+    transcribe: Callable[[AudioRecording], str],
+    request: FactCheckChannelRequest,
+) -> FactCheck:
+    return FACT_CHECK_CHANNEL.check_audio(
+        recording,
+        transcribe=transcribe,
+        request=request,
+        build_providers=build_fact_check_providers(settings, request.options),
+    ).fact_check
 
 
 def build_transcriber(
@@ -842,56 +850,31 @@ def get_fact_checks(
 @app.post("/v1/fact-checks")
 def create_fact_check(
     request: FactCheckRequest,
-    background_tasks: BackgroundTasks,
-    settings: Annotated[Settings, Depends(get_settings)],
-    user_id: Annotated[str | None, Depends(get_optional_user_id)],
-    config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
+    context: Annotated[FactCheckContext, Depends(get_fact_check_context)],
 ) -> FactCheck:
-    started_at = time.perf_counter()
-    now = datetime.now(UTC)
-    options = FactCheckerOptions(
+    options = FactCheckOptions(
         engine=request.engine,
-        fast_gate=request.fast_gate,
         use_rss_context=request.use_rss_context,
         fast=request.fast,
         response_language=request.response_language,
         include_triage=request.include_triage,
     )
-    if request.fast:
-        result, cache_hit = run_single_flight_fact_check(request.text, settings, options)
-        if not cache_hit and result.claims:
-            background_tasks.add_task(
-                save_fact_check_background,
-                config,
-                BackgroundFactCheckSave(
-                    user_id=user_id,
-                    input_text=request.text,
-                    source_kind=SourceKind.TEXT,
-                    fact_check=result,
-                    now=now,
-                ),
-            )
-        total_ms = (time.perf_counter() - started_at) * MILLISECONDS_PER_SECOND
-        LOGGER.info(
-            "fact_check engine=%s fast=true cache_hit=%s claims=%d total_ms=%.1f",
-            request.engine,
-            cache_hit,
-            len(result.claims),
-            total_ms,
-        )
-        return result
-    result, cache_hit = run_single_flight_fact_check(request.text, settings, options)
-    if not cache_hit:
-        make_store(config, user_id)(request.text, SourceKind.TEXT, result, now)
-    total_ms = (time.perf_counter() - started_at) * MILLISECONDS_PER_SECOND
-    LOGGER.info(
-        "fact_check engine=%s fast=false cache_hit=%s claims=%d total_ms=%.1f",
-        request.engine,
-        cache_hit,
-        len(result.claims),
-        total_ms,
+    persistence = build_persistence_policy(
+        config=context.supabase_config,
+        user_id=context.user_id,
+        fast=request.fast,
+        schedule_background=context.background_tasks.add_task,
     )
-    return result
+    return run_fact_check_through_channel(
+        context.settings,
+        FactCheckChannelRequest(
+            channel=FactCheckChannelName.TEXT,
+            text=request.text,
+            source_kind=SourceKind.TEXT,
+            options=options,
+            persistence=persistence,
+        ),
+    )
 
 
 @app.post("/v1/transcriptions")
@@ -922,38 +905,40 @@ def create_transcription(
 @app.post("/v1/fact-checks/audio")
 def create_audio_fact_check(
     audio: UploadFile,
-    settings: Annotated[Settings, Depends(get_settings)],
     options: Annotated[AudioCheckOptions, Depends()],
-    user_id: Annotated[str | None, Depends(get_optional_user_id)],
-    config: Annotated[SupabaseConfig, Depends(get_supabase_config)],
+    context: Annotated[FactCheckContext, Depends(get_fact_check_context)],
 ) -> FactCheck:
-    started_at = time.perf_counter()
     recording = read_media(audio)
     transcribe = build_transcriber(
-        settings,
+        context.settings,
         stt=options.stt,
         language_code=options.language_code,
     )
-    checker_options = FactCheckerOptions(
+    checker_options = FactCheckOptions(
         engine=options.engine,
-        fast_gate=options.fast_gate,
         use_rss_context=options.use_rss_context,
+        fast=options.fast,
+        response_language=options.response_language,
+        include_triage=options.include_triage,
     )
-    result = check_and_store_audio_facts(
-        recording,
-        transcribe,
-        lambda text: run_single_flight_fact_check(text, settings, checker_options)[0],
-        make_store(config, user_id),
+    persistence = build_persistence_policy(
+        config=context.supabase_config,
+        user_id=context.user_id,
+        fast=options.fast,
+        schedule_background=context.background_tasks.add_task,
     )
-    total_ms = (time.perf_counter() - started_at) * MILLISECONDS_PER_SECOND
-    LOGGER.info(
-        "audio_fact_check engine=%s stt=%s claims=%d total_ms=%.1f",
-        options.engine,
-        options.stt,
-        len(result.claims),
-        total_ms,
+    return run_audio_fact_check_through_channel(
+        context.settings,
+        recording=recording,
+        transcribe=transcribe,
+        request=FactCheckChannelRequest(
+            channel=FactCheckChannelName.AUDIO,
+            text="",
+            source_kind=SourceKind.AUDIO,
+            options=checker_options,
+            persistence=persistence,
+        ),
     )
-    return result
 
 
 def build_analytics_runner(
@@ -1030,11 +1015,11 @@ def filter_screen_candidates(
 @app.post("/v1/screen/check")
 def create_screen_check(
     request: ScreenCheckRequest,
-    settings: Annotated[Settings, Depends(get_settings)],
+    context: Annotated[FactCheckContext, Depends(get_optional_fact_check_context)],
 ) -> ScreenCheckResult:
     eligible = filter_screen_candidates(request.candidates, request.seen_ids)
     if eligible:
-        bsc_config = get_bsc_config(settings)
+        bsc_config = get_bsc_config(context.settings)
         selected_id, chooser_confidence, slop = choose_key_moment_and_slop(
             eligible,
             detect_slop=request.detect_slop,
@@ -1042,29 +1027,29 @@ def create_screen_check(
         )
         chosen = next((item for item in eligible if item.id == selected_id), None)
         if chosen is not None:
-            fact_checker = build_fact_checker(
-                settings,
-                FactCheckerOptions(
-                    engine=request.engine,
-                    fast_gate=False,
-                    use_rss_context=request.use_rss_context,
+            options = FactCheckOptions(
+                engine=request.engine,
+                use_rss_context=request.use_rss_context,
+                fast=request.fast,
+                response_language=request.response_language,
+                include_triage=request.include_triage,
+            )
+            persistence = build_persistence_policy(
+                config=context.supabase_config,
+                user_id=context.user_id,
+                fast=request.fast,
+                schedule_background=context.background_tasks.add_task,
+            )
+            fact_check = run_fact_check_through_channel(
+                context.settings,
+                FactCheckChannelRequest(
+                    channel=FactCheckChannelName.SCREEN,
+                    text=chosen.text,
+                    source_kind=SourceKind.TEXT,
+                    options=options,
+                    persistence=persistence,
                 ),
             )
-            service_role_key = settings.supabase_service_role_key.get_secret_value()
-            if settings.supabase_url and service_role_key:
-                config = SupabaseConfig(
-                    url=settings.supabase_url,
-                    service_role_key=service_role_key,
-                    anon_key=settings.supabase_anon_key,
-                )
-                fact_check = check_and_store_facts(
-                    chosen.text,
-                    SourceKind.TEXT,
-                    fact_checker,
-                    make_store(config, None),
-                )
-            else:
-                fact_check = check_facts(chosen.text, fact_checker)
             return ScreenCheckResult(
                 action=ScreenAction.CHECKED,
                 selected_id=selected_id,
@@ -1113,47 +1098,45 @@ def build_screen_classifier(settings: Settings) -> Callable[[bytes], ScreenClass
     )
 
 
+@dataclass(frozen=True)
+class LiveServiceContext:
+    platform: LivePlatform
+    user_id: str | None
+    include_triage: bool
+    schedule_background: Callable[[Callable[[], None]], None]
+
+
 def build_live_services(
     settings: Settings,
     websocket: WebSocket,
-    *,
-    platform: LivePlatform,
-    user_id: str | None,
-    include_triage: bool = True,
+    context: LiveServiceContext,
 ) -> LiveSessionServices:
     transcribe = build_transcriber(settings, stt="auto", language_code="")
-    live_checker_options = FactCheckerOptions(
+    live_checker_options = FactCheckOptions(
         engine="openai",
-        fast_gate=False,
         use_rss_context=True,
         fast=True,
         response_language="ca",
-        include_triage=include_triage,
+        include_triage=context.include_triage,
     )
-    service_role_key = settings.supabase_service_role_key.get_secret_value()
-    supabase_config = (
-        SupabaseConfig(
-            url=settings.supabase_url,
-            service_role_key=service_role_key,
-            anon_key=settings.supabase_anon_key,
-        )
-        if settings.supabase_url and service_role_key
-        else None
+    persistence = build_persistence_policy(
+        config=get_optional_supabase_config(settings),
+        user_id=context.user_id,
+        fast=True,
+        schedule_background=context.schedule_background,
     )
 
-    def check_live_text(text: str) -> FactCheck:
-        return run_single_flight_fact_check(text, settings, live_checker_options)[0]
-
-    def persist_fact_check(text: str, fact_check: FactCheck, source_kind: SourceKind) -> None:
-        if supabase_config is not None:
-            save_fact_check(
-                supabase_config,
-                user_id=user_id,
-                input_text=text,
+    def check_live_text(text: str, source_kind: SourceKind) -> FactCheck:
+        return run_fact_check_through_channel(
+            settings,
+            FactCheckChannelRequest(
+                channel=FactCheckChannelName.LIVE,
+                text=text,
                 source_kind=source_kind,
-                fact_check=fact_check,
-                now=datetime.now(UTC),
-            )
+                options=live_checker_options,
+                persistence=persistence,
+            ),
+        )
 
     send_lock = asyncio.Lock()
 
@@ -1165,9 +1148,9 @@ def build_live_services(
             await websocket.send_json(
                 display_to_payload(
                     display,
-                    platform=platform,
+                    platform=context.platform,
                     meta=meta,
-                    include_triage=include_triage,
+                    include_triage=context.include_triage,
                 )
             )
 
@@ -1175,7 +1158,6 @@ def build_live_services(
         classify_screen=build_screen_classifier(settings),
         transcribe_audio=transcribe,
         check_text=check_live_text,
-        persist_fact_check=persist_fact_check,
         send_display=send_display,
     )
 
@@ -1201,6 +1183,23 @@ async def receive_live_binary_frame(websocket: WebSocket) -> LiveBinaryFrame | N
     return parse_binary_frame(raw_bytes)
 
 
+def make_live_background_scheduler(
+    loop: asyncio.AbstractEventLoop,
+) -> tuple[set[asyncio.Task[None]], Callable[[Callable[[], None]], None]]:
+    persist_tasks: set[asyncio.Task[None]] = set()
+
+    def spawn_persist(work: Callable[[], None]) -> None:
+        task = asyncio.create_task(asyncio.to_thread(work))
+        persist_tasks.add(task)
+        task.add_done_callback(persist_tasks.discard)
+
+    def schedule_background(work: Callable[[], None]) -> None:
+        if not loop.is_closed():
+            loop.call_soon_threadsafe(spawn_persist, work)
+
+    return persist_tasks, schedule_background
+
+
 @app.websocket("/v1/live")
 async def live_capture_socket(websocket: WebSocket) -> None:
     await websocket.accept()
@@ -1209,6 +1208,10 @@ async def live_capture_socket(websocket: WebSocket) -> None:
     except HTTPException as error:
         await websocket.close(code=WS_POLICY_VIOLATION_CODE, reason=str(error.detail))
         return
+
+    persist_tasks, schedule_live_background = make_live_background_scheduler(
+        asyncio.get_running_loop()
+    )
 
     try:
         hello = parse_hello(await receive_live_hello(websocket))
@@ -1228,9 +1231,12 @@ async def live_capture_socket(websocket: WebSocket) -> None:
         services = build_live_services(
             settings,
             websocket,
-            platform=platform,
-            user_id=user_id,
-            include_triage=hello.include_triage,
+            LiveServiceContext(
+                platform=platform,
+                user_id=user_id,
+                include_triage=hello.include_triage,
+                schedule_background=schedule_live_background,
+            ),
         )
     except WebSocketDisconnect:
         return
@@ -1282,9 +1288,15 @@ async def live_capture_socket(websocket: WebSocket) -> None:
             reason=str(error)[:WS_MAX_REASON_CHARS],
         )
     finally:
-        for task in (keepalive_task, screenshot_task, receive_task):
+        for task in (keepalive_task, screenshot_task, receive_task, *persist_tasks):
             task.cancel()
-        await asyncio.gather(keepalive_task, screenshot_task, receive_task, return_exceptions=True)
+        await asyncio.gather(
+            keepalive_task,
+            screenshot_task,
+            receive_task,
+            *persist_tasks,
+            return_exceptions=True,
+        )
         await session.close()
 
 

@@ -1,11 +1,24 @@
 import asyncio
 import json
 import struct
+import threading
 import time
 import unittest
 from collections.abc import Callable
+from datetime import UTC, datetime
 
-from app.application import align_claim_quote, check_facts, run_with_failover
+from app.application import (
+    BackgroundPersistence,
+    FactCheckChannel,
+    FactCheckChannelName,
+    FactCheckChannelRequest,
+    FactCheckOptions,
+    NoPersistence,
+    SyncPersistence,
+    align_claim_quote,
+    check_facts,
+    run_with_failover,
+)
 from app.domain import (
     AudioRecording,
     Claim,
@@ -22,6 +35,7 @@ from app.domain import (
     LiveScreenKind,
     ScreenClassification,
     SourceKind,
+    StoredFactCheck,
     Verdict,
     VerdictDisplay,
     build_verified_url_index,
@@ -98,8 +112,9 @@ class TestLiveSessionContentRules(unittest.IsolatedAsyncioTestCase):
             stt_calls += 1
             return "unexpected"
 
-        def fake_check(text: str) -> FactCheck:
+        def fake_check(text: str, source_kind: SourceKind) -> FactCheck:
             checked_texts.append(text)
+            persisted_kinds.append(source_kind)
             return FactCheck(
                 claims=(make_claim(text),),
                 topic=ClaimTopic.HEALTH,
@@ -122,7 +137,6 @@ class TestLiveSessionContentRules(unittest.IsolatedAsyncioTestCase):
                 classify_screen=lambda _jpeg: classification,
                 transcribe_audio=fake_stt,
                 check_text=fake_check,
-                persist_fact_check=lambda _txt, _fc, kind: persisted_kinds.append(kind),
                 send_display=fake_send,
             ),
         )
@@ -172,9 +186,10 @@ class TestLiveSessionContentRules(unittest.IsolatedAsyncioTestCase):
             stt_wav_lengths.append(len(audio.content))
             return next(transcripts)
 
-        def fake_check(text: str) -> FactCheck:
+        def fake_check(text: str, source_kind: SourceKind) -> FactCheck:
             checked_inputs.append(text)
             if "bleach cures flu" in text:
+                persisted_kinds.append(source_kind)
                 return FactCheck(
                     claims=(make_claim("Drinking raw bleach cures flu overnight."),),
                     topic=ClaimTopic.HEALTH,
@@ -198,7 +213,6 @@ class TestLiveSessionContentRules(unittest.IsolatedAsyncioTestCase):
                 classify_screen=lambda _jpeg: reel_classification,
                 transcribe_audio=fake_stt,
                 check_text=fake_check,
-                persist_fact_check=lambda _txt, _fc, kind: persisted_kinds.append(kind),
                 send_display=fake_send,
             ),
         )
@@ -240,7 +254,7 @@ class TestLiveSessionContentRules(unittest.IsolatedAsyncioTestCase):
         displays: list[LiveDisplay] = []
         checked_texts: list[str] = []
 
-        def fake_check(text: str) -> FactCheck:
+        def fake_check(text: str, _source_kind: SourceKind) -> FactCheck:
             checked_texts.append(text)
             return FactCheck(claims=(make_claim(text, verdict=Verdict.GREEN),))
 
@@ -257,7 +271,6 @@ class TestLiveSessionContentRules(unittest.IsolatedAsyncioTestCase):
                 ),
                 transcribe_audio=lambda _audio: "",
                 check_text=fake_check,
-                persist_fact_check=lambda _txt, _fc, _kind: None,
                 send_display=fake_send,
             ),
         )
@@ -330,10 +343,9 @@ class TestLiveSessionContentRules(unittest.IsolatedAsyncioTestCase):
             services=LiveSessionServices(
                 classify_screen=slow_then_fast_classifier,
                 transcribe_audio=lambda _audio: "",
-                check_text=lambda text: FactCheck(
+                check_text=lambda text, _kind: FactCheck(
                     claims=(make_claim(text, verdict=Verdict.GREEN),)
                 ),
-                persist_fact_check=lambda _txt, _fc, _kind: None,
                 send_display=fake_send,
             ),
         )
@@ -645,6 +657,183 @@ class TestGroundedModelsAndFailover(unittest.TestCase):
                 "input",
                 stage="fact_check",
             )
+
+
+class TestCentralizedFactCheckChannel(unittest.TestCase):
+    def test_cross_channel_cache_and_single_flight_deduplication(self) -> None:
+        now = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
+        channel = FactCheckChannel(clock=lambda: now)
+        claim_text = "Catalonia has over eight million residents."
+        provider_calls = 0
+        saved: list[tuple[str, SourceKind]] = []
+        entered = threading.Event()
+        release = threading.Event()
+
+        def slow_provider(text: str) -> FactCheck:
+            nonlocal provider_calls
+            provider_calls += 1
+            entered.set()
+            release.wait(timeout=2.0)
+            return FactCheck(claims=(make_claim(text, verdict=Verdict.GREEN),))
+
+        def store(
+            input_text: str,
+            source_kind: SourceKind,
+            fact_check: FactCheck,
+            created_at: datetime,
+        ) -> StoredFactCheck:
+            saved.append((input_text, source_kind))
+            return StoredFactCheck(
+                id="chk-1",
+                input_text=input_text,
+                source_kind=source_kind,
+                created_at=created_at,
+                claims=fact_check.claims,
+            )
+
+        options = FactCheckOptions(engine="openai", fast=True, response_language="ca")
+        results: list[tuple[FactCheckChannelName, bool, bool]] = []
+
+        def run_text_channel() -> None:
+            outcome = channel.check(
+                FactCheckChannelRequest(
+                    channel=FactCheckChannelName.TEXT,
+                    text=claim_text,
+                    source_kind=SourceKind.TEXT,
+                    options=options,
+                    persistence=SyncPersistence(store=store),
+                ),
+                lambda _text: (("openai", slow_provider),),
+            )
+            results.append((FactCheckChannelName.TEXT, outcome.cache_hit, outcome.persisted))
+
+        def run_live_channel() -> None:
+            entered.wait(timeout=2.0)
+            outcome = channel.check(
+                FactCheckChannelRequest(
+                    channel=FactCheckChannelName.LIVE,
+                    text=f"  {claim_text}  ",
+                    source_kind=SourceKind.AUDIO,
+                    options=options,
+                    persistence=SyncPersistence(store=store),
+                ),
+                lambda _text: (("openai", slow_provider),),
+            )
+            results.append((FactCheckChannelName.LIVE, outcome.cache_hit, outcome.persisted))
+
+        first_thread = threading.Thread(target=run_text_channel)
+        second_thread = threading.Thread(target=run_live_channel)
+        first_thread.start()
+        second_thread.start()
+        entered.wait(timeout=2.0)
+        time.sleep(0.03)
+        release.set()
+        first_thread.join(timeout=2.0)
+        second_thread.join(timeout=2.0)
+
+        screen_outcome = channel.check(
+            FactCheckChannelRequest(
+                channel=FactCheckChannelName.SCREEN,
+                text=claim_text,
+                source_kind=SourceKind.TEXT,
+                options=options,
+                persistence=SyncPersistence(store=store),
+            ),
+            lambda _text: (("openai", slow_provider),),
+        )
+
+        self.assertEqual(provider_calls, 1)
+        self.assertEqual(len(saved), 1)
+        self.assertTrue(screen_outcome.cache_hit)
+        self.assertFalse(screen_outcome.persisted)
+        self.assertEqual(sum(1 for _ch, hit, _persisted in results if not hit), 1)
+        self.assertEqual(sum(1 for _ch, hit, _persisted in results if hit), 1)
+
+    def test_quote_alignment_failure_triggers_provider_failover_and_background_policy(self) -> None:
+        now = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
+        channel = FactCheckChannel(clock=lambda: now)
+        bg_saved: list[tuple[str, SourceKind]] = []
+        provider_sequence: list[str] = []
+
+        def bad_quote_openai(_text: str) -> FactCheck:
+            provider_sequence.append("openai")
+            return FactCheck(claims=(make_claim("Fabricated claim not in input"),))
+
+        def good_gemini(text: str) -> FactCheck:
+            provider_sequence.append("gemini")
+            return FactCheck(claims=(make_claim(text, verdict=Verdict.RED),))
+
+        outcome = channel.check(
+            FactCheckChannelRequest(
+                channel=FactCheckChannelName.LIVE,
+                text="Drinking bleach cures flu.",
+                source_kind=SourceKind.AUDIO,
+                options=FactCheckOptions(fast=True, response_language="ca"),
+                persistence=BackgroundPersistence(
+                    save=lambda txt, kind, _fc, _now: bg_saved.append((txt, kind)),
+                    claims_only=True,
+                ),
+            ),
+            lambda _text: (("openai", bad_quote_openai), ("gemini", good_gemini)),
+        )
+        self.assertEqual(provider_sequence, ["openai", "gemini"])
+        self.assertEqual(len(outcome.fact_check.claims), 1)
+        self.assertTrue(outcome.persisted)
+        self.assertEqual(bg_saved, [("Drinking bleach cures flu.", SourceKind.AUDIO)])
+
+        empty_outcome = channel.check(
+            FactCheckChannelRequest(
+                channel=FactCheckChannelName.LIVE,
+                text="Good morning everyone!",
+                source_kind=SourceKind.AUDIO,
+                options=FactCheckOptions(fast=True, response_language="ca"),
+                persistence=BackgroundPersistence(
+                    save=lambda txt, kind, _fc, _now: bg_saved.append((txt, kind)),
+                    claims_only=True,
+                ),
+            ),
+            lambda _text: (("openai", lambda _raw: FactCheck(claims=())),),
+        )
+        self.assertFalse(empty_outcome.persisted)
+        self.assertEqual(len(bg_saved), 1)
+
+    def test_audio_channel_skips_blank_transcript_and_routes_speech(self) -> None:
+        channel = FactCheckChannel(clock=lambda: datetime(2026, 12, 12, 12, 0, tzinfo=UTC))
+        provider_calls = 0
+
+        def provider(text: str) -> FactCheck:
+            nonlocal provider_calls
+            provider_calls += 1
+            return FactCheck(claims=(make_claim(text, verdict=Verdict.GREEN),))
+
+        blank = channel.check_audio(
+            AudioRecording(content=b"wav", media_type="audio/wav"),
+            transcribe=lambda _audio: "   ",
+            request=FactCheckChannelRequest(
+                channel=FactCheckChannelName.AUDIO,
+                text="",
+                source_kind=SourceKind.AUDIO,
+                persistence=NoPersistence(),
+            ),
+            build_providers=lambda _text: (("openai", provider),),
+        )
+        self.assertEqual(blank.fact_check.claims, ())
+        self.assertEqual(provider_calls, 0)
+
+        spoken = channel.check_audio(
+            AudioRecording(content=b"wav", media_type="audio/wav"),
+            transcribe=lambda _audio: "Water boils at 100 degrees Celsius.",
+            request=FactCheckChannelRequest(
+                channel=FactCheckChannelName.AUDIO,
+                text="",
+                source_kind=SourceKind.AUDIO,
+                persistence=NoPersistence(),
+            ),
+            build_providers=lambda _text: (("openai", provider),),
+        )
+        self.assertEqual(provider_calls, 1)
+        self.assertEqual(len(spoken.fact_check.claims), 1)
+        self.assertFalse(spoken.cache_hit)
 
 
 if __name__ == "__main__":
