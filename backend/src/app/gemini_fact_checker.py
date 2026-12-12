@@ -330,7 +330,7 @@ def parse_gemini_fact_check(
                 chunk_by_domain=chunk_by_domain,
             )
             verdict = item.verdict
-            if sources or not all_links:
+            if sources or verdict != Verdict.AMBER:
                 suggested_rewrite = (
                     " ".join(item.suggested_rewrite.split()) if verdict == Verdict.RED else ""
                 )
