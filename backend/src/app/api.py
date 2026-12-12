@@ -142,7 +142,12 @@ from .openai_fact_checker import (
 )
 from .openai_transcription import transcribe_with_openai
 from .rss_news import NewsArticle, fetch_news_articles, select_relevant_articles_by_keywords
-from .screen_classifier import classify_screen_with_gemini, classify_screen_with_openai
+from .screen_classifier import (
+    classify_screen_with_gemini,
+    classify_screen_with_openai,
+    has_screen_changed,
+    screen_fingerprint,
+)
 from .source_pages import read_page_text
 from .supabase_auth import (
     SupabaseAuthConfig,
@@ -1567,6 +1572,8 @@ def build_live_services(
         transcribe_audio=transcribe,
         check_text=check_live_text,
         send_display=send_display,
+        fingerprint_screen=screen_fingerprint,
+        has_screen_changed=has_screen_changed,
     )
 
 
@@ -1668,7 +1675,7 @@ async def live_capture_socket(websocket: WebSocket) -> None:
         await close_live_socket(websocket, WS_INTERNAL_ERROR_CODE, str(error))
         return
 
-    session = LiveSession(platform=platform, services=services)
+    session = LiveSession(platform=platform, services=services, mode=hello.mode)
 
     async def keepalive_loop() -> None:
         while True:

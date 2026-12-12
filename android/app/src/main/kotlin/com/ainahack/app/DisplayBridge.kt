@@ -36,6 +36,8 @@ object DisplayBridge {
 
     var requestCheck: () -> Unit = {}
 
+    var changeMode: (LiveMode) -> Unit = {}
+
     var isWaitingForOverlay = false
 
     fun publish(newState: LiveState) {

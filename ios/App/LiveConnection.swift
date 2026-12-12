@@ -12,6 +12,10 @@ func liveMessage(kind: MediaKind, capturedAtMilliseconds: UInt64, payload: Data)
     return message
 }
 
+enum LiveMode: String, Encodable {
+    case tap, auto
+}
+
 final class LiveConnection: @unchecked Sendable {
     enum ConnectionError: LocalizedError {
         case missingServer
@@ -36,17 +40,20 @@ final class LiveConnection: @unchecked Sendable {
     private var reconnectTask: Task<Void, Never>?
     private var stopped = true
     private var isScreenshotInFlight = false
-    private var isStreaming = false
+    private var isDisplayVisible = false
+    private var isHelloSent = false
+    private var mode: LiveMode
     private var backoffSeconds: UInt64 = 1
     private let lock = NSLock()
 
-    init(accessToken: @escaping @Sendable () async throws -> String) throws {
+    init(mode: LiveMode, accessToken: @escaping @Sendable () async throws -> String) throws {
         guard let value = Bundle.main.object(forInfoDictionaryKey: "LIVE_URL") as? String,
             let url = URL(string: value),
             let scheme = url.scheme, ["ws", "wss"].contains(scheme),
             url.host != nil
         else { throw ConnectionError.missingServer }
         self.url = url
+        self.mode = mode
         self.accessToken = accessToken
     }
 
@@ -75,13 +82,41 @@ final class LiveConnection: @unchecked Sendable {
         handles.0?.cancel(with: .normalClosure, reason: nil)
     }
 
+    func switchMode(to newMode: LiveMode) {
+        let handles = lock.withLock {
+            () -> (URLSessionWebSocketTask?, Task<Void, Never>?, Task<Void, Never>?)? in
+            mode = newMode
+            isDisplayVisible = false
+            if !stopped {
+                let current = (task, receiveTask, reconnectTask)
+                task = nil
+                receiveTask = nil
+                reconnectTask = nil
+                backoffSeconds = 1
+                return current
+            }
+            return nil
+        }
+        if let handles {
+            handles.1?.cancel()
+            handles.2?.cancel()
+            handles.0?.cancel(with: .normalClosure, reason: nil)
+            onDisplayState?(.hidden)
+            connect()
+        }
+    }
+
+    private var isStreaming: Bool {
+        isHelloSent && (mode == .auto || isDisplayVisible)
+    }
+
     var canSendScreenshot: Bool {
         lock.withLock { task != nil && isStreaming && !isScreenshotInFlight }
     }
 
     func requestCheck() {
         let socket = lock.withLock { () -> URLSessionWebSocketTask? in
-            isStreaming = true
+            isDisplayVisible = true
             return task
         }
         socket?.send(.string(#"{"type":"check"}"#)) { _ in }
@@ -103,12 +138,16 @@ final class LiveConnection: @unchecked Sendable {
         let socket = session.webSocketTask(with: url)
         lock.withLock {
             task = socket
+            isHelloSent = false
             isScreenshotInFlight = false
         }
         socket.resume()
         Task { [weak self, socket] in
             do {
-                if let self { try await self.sendHello(on: socket) }
+                if let self {
+                    try await self.sendHello(on: socket)
+                    self.lock.withLock { self.isHelloSent = self.task === socket }
+                }
             } catch {
                 socket.cancel(with: .policyViolation, reason: nil)
             }
@@ -130,7 +169,7 @@ final class LiveConnection: @unchecked Sendable {
                     let state = try decode(text)
                     lock.withLock {
                         backoffSeconds = 1
-                        isStreaming = state != .hidden
+                        isDisplayVisible = state != .hidden
                     }
                     onDisplayState?(state)
                 case .data:
@@ -139,10 +178,12 @@ final class LiveConnection: @unchecked Sendable {
                     throw ConnectionError.invalidMessage("desconegut")
                 }
             } catch {
-                if Task.isCancelled { return }
-                lock.withLock { isStreaming = false }
-                onDisplayState?(.hidden)
-                scheduleReconnect()
+                let isCurrentSocket = lock.withLock { task === socket }
+                if !Task.isCancelled && isCurrentSocket {
+                    lock.withLock { isDisplayVisible = false }
+                    onDisplayState?(.hidden)
+                    scheduleReconnect()
+                }
                 return
             }
         }
@@ -166,7 +207,7 @@ final class LiveConnection: @unchecked Sendable {
         let timer = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             guard let self, !Task.isCancelled else { return }
-            self.lock.withLock { self.isStreaming = false }
+            self.lock.withLock { self.isDisplayVisible = false }
             self.onDisplayState?(.hidden)
         }
         lock.withLock {
@@ -179,16 +220,17 @@ final class LiveConnection: @unchecked Sendable {
         let type = "hello"
         let `protocol` = 1
         let platform = "ios"
+        let mode: LiveMode
         let accessToken: String
 
         enum CodingKeys: String, CodingKey {
-            case type, `protocol`, platform
+            case type, `protocol`, platform, mode
             case accessToken = "access_token"
         }
     }
 
     private func sendHello(on socket: URLSessionWebSocketTask) async throws {
-        let hello = Hello(accessToken: try await accessToken())
+        let hello = Hello(mode: lock.withLock { mode }, accessToken: try await accessToken())
         try await socket.send(.string(String(decoding: try JSONEncoder().encode(hello), as: UTF8.self)))
     }
 

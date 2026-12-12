@@ -79,6 +79,8 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.live_toggle).background = toggleDisc
         rings = listOf(ring(R.id.live_ring_first, 0), ring(R.id.live_ring_second, RING_DURATION_MILLISECONDS / 2))
         findViewById<View>(R.id.live_toggle).setOnClickListener { toggleLive() }
+        findViewById<View>(R.id.live_auto).setOnClickListener { toggleAutoMode() }
+        showLiveMode(LiveMode.load(this))
         for (tab in Tab.entries) findViewById<View>(tab.buttonId).setOnClickListener { showTab(tab) }
         showTab(if (intent.getBooleanExtra(EXTRA_SHOW_HISTORY, false)) Tab.HISTORY else Tab.LIVE)
         showSessionState()
@@ -252,6 +254,22 @@ class MainActivity : Activity() {
             !isOverlayEnabled() -> showOverlaySetup()
             else -> requestPermissions(livePermissions(), LIVE_PERMISSIONS_REQUEST_CODE)
         }
+    }
+
+    private fun toggleAutoMode() {
+        val mode = if (LiveMode.load(this) == LiveMode.AUTO) LiveMode.TAP else LiveMode.AUTO
+        LiveMode.save(this, mode)
+        showLiveMode(mode)
+        DisplayBridge.changeMode(mode)
+    }
+
+    private fun showLiveMode(mode: LiveMode) {
+        val button = findViewById<ImageButton>(R.id.live_auto)
+        val isAuto = mode == LiveMode.AUTO
+        button.isSelected = isAuto
+        button.setBackgroundResource(if (isAuto) R.drawable.oval else R.drawable.oval_outline)
+        button.backgroundTintList = if (isAuto) ColorStateList.valueOf(getColor(R.color.ampolla)) else null
+        button.imageTintList = ColorStateList.valueOf(getColor(if (isAuto) R.color.white else R.color.grey))
     }
 
     private fun showOverlaySetup() {

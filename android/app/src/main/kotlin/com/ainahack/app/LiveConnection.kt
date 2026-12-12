@@ -23,9 +23,9 @@ enum class LiveFrameKind(
 }
 
 // One capture session's socket to /v1/live, per docs/LIVE_PROTOCOL.md.
-// Pre: connect() and close() are called on the main thread; send() from any thread.
 // onDisplay and onError run on the main thread.
 class LiveConnection(
+    initialMode: LiveMode,
     private val accessToken: () -> String,
     private val onDisplay: (Display) -> Unit,
     private val onError: (Throwable) -> Unit,
@@ -42,13 +42,16 @@ class LiveConnection(
     private var socket: WebSocket? = null
 
     @Volatile
-    private var isStreaming = false
+    private var isChecking = false
+
+    @Volatile
+    private var mode = initialMode
 
     // The token refresh can block on the network, which the main thread must not do.
     fun connect() {
         Thread {
-            runCatching { hello(accessToken()) }
-                .onSuccess { hello -> mainThread.post { open(hello) } }
+            runCatching { accessToken() }
+                .onSuccess { token -> mainThread.post { open(token) } }
                 .onFailure { error ->
                     Log.w(TAG, "Could not get an access token for the live socket", error)
                     mainThread.post {
@@ -59,11 +62,11 @@ class LiveConnection(
         }.start()
     }
 
-    private fun open(hello: String) {
+    private fun open(token: String) {
         if (isCapturing) {
             val newSocket = client.newWebSocket(Request.Builder().url(BuildConfig.LIVE_URL).build(), Listener())
             // OkHttp sends in order, so hello goes out before any frame queued after this line.
-            newSocket.send(hello)
+            newSocket.send(hello(token))
             socket = newSocket
         }
     }
@@ -74,26 +77,34 @@ class LiveConnection(
             .put("protocol", 1)
             .put("platform", "android")
             .put("access_token", token)
+            .put("mode", mode.wireName)
             .toString()
 
-    // Streams from the tap until the server answers hidden, per docs/LIVE_PROTOCOL.md.
+    fun changeMode(newMode: LiveMode) {
+        mode = newMode
+        val currentSocket = socket
+        if (currentSocket != null) {
+            socket = null
+            currentSocket.close(NORMAL_CLOSURE_CODE, "Mode changed")
+            show(Display.Hidden)
+            connect()
+        }
+    }
+
     fun requestCheck() {
         val currentSocket = socket
         if (currentSocket != null) {
-            isStreaming = true
+            isChecking = true
             currentSocket.send(JSONObject().put("type", "check").toString())
         }
     }
 
-    // Frames sent while hidden or disconnected are dropped: the server starts a new session on reconnect.
-    // A screenshot that would wait behind unsent data is dropped too: it would arrive stale,
-    // and the next one, a second later, is newer. Audio is never dropped, so speech stays whole.
     fun send(
         kind: LiveFrameKind,
         payload: ByteArray,
     ) {
         val currentSocket = socket
-        if (currentSocket != null && isStreaming) {
+        if (currentSocket != null && (mode == LiveMode.AUTO || isChecking)) {
             val unsentBytes = currentSocket.queueSize()
             if (kind == LiveFrameKind.SCREENSHOT && unsentBytes > MAX_UNSENT_BYTES_BEFORE_SCREENSHOT) {
                 Log.d(TAG, "Dropped a screenshot: $unsentBytes bytes still unsent")
@@ -128,9 +139,9 @@ class LiveConnection(
     // The protocol says to show `hidden` when no display message arrives for 5 s.
     private fun show(display: Display) {
         mainThread.removeCallbacks(hideAfterSilence)
-        isStreaming = display != Display.Hidden
+        isChecking = display != Display.Hidden
         onDisplay(display)
-        if (isStreaming) {
+        if (isChecking) {
             mainThread.postDelayed(hideAfterSilence, SILENCE_TIMEOUT_MILLISECONDS)
         }
     }
@@ -164,7 +175,7 @@ class LiveConnection(
             text: String,
         ) {
             val display = Display.parse(text)
-            mainThread.post { if (isCapturing) show(display) }
+            mainThread.post { if (isCapturing && socket === webSocket) show(display) }
         }
 
         override fun onClosing(

@@ -11,6 +11,7 @@
     <string name="sign_in_failed">No s\'ha pogut entrar amb Google.</string>
     <string name="live_start">Comença</string>
     <string name="live_stop">Atura</string>
+    <string name="live_auto_mode">Comprovació automàtica</string>
     <string name="indicator_idle">En repòs</string>
     <string name="indicator_listening">Comprovant</string>
     <string name="studio_hint">Escriu o dicta el teu guió…</string>

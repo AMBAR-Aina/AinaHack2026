@@ -71,6 +71,17 @@
         android:translationY="200dp"
         android:visibility="gone" />
 
+    <ImageButton
+        android:id="@+id/live_auto"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:layout_gravity="center"
+        android:contentDescription="@string/live_auto_mode"
+        android:padding="11dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_auto"
+        android:translationY="252dp" />
+
     <TextView
         android:id="@+id/live_message"
         android:layout_width="wrap_content"
