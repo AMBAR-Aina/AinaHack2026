@@ -1486,7 +1486,7 @@ def build_live_services(
     transcribe = build_transcriber(settings, stt="auto", language_code="")
     live_checker_options = FactCheckOptions(
         engine="openai",
-        use_rss_context=True,
+        use_rss_context=False,
         fast=True,
         response_language="ca",
         include_triage=context.include_triage,
