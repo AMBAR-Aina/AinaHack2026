@@ -6,15 +6,15 @@ import WidgetKit
 struct FalsWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: FactCheckActivityAttributes.self) { context in
-            VerdictCard(state: context.state)
+            ActivityBody(state: context.state)
                 .padding(16)
                 .activityBackgroundTint(.black.opacity(0.85))
                 .activitySystemActionForegroundColor(.white)
-                .widgetURL(context.state.sourceURL)
+                .widgetURL(historyURL(for: context.state))
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) {
-                    VerdictCard(state: context.state)
+                    IslandBody(state: context.state)
                 }
             } compactLeading: {
                 LiveIndicator(state: context.state)
@@ -23,44 +23,68 @@ struct FalsWidget: Widget {
             } minimal: {
                 LiveIndicator(state: context.state)
             }
-            .widgetURL(context.state.sourceURL)
+            .widgetURL(historyURL(for: context.state))
             .keylineTint(keyline(for: context.state))
         }
     }
 
+    private func historyURL(for state: DisplayState) -> URL? {
+        if case .verdict = state { DisplayState.historyURL } else { nil }
+    }
+
     private func keyline(for state: DisplayState) -> Color {
         switch state {
-        case .verdict(let verdict, _, _): verdict.videoColor
+        case .verdict(let verdict, _, _, _): verdict.videoColor
         default: .white
         }
     }
 }
 
-private struct VerdictCard: View {
+private struct ActivityBody: View {
+    let state: DisplayState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            switch state {
+            case .hidden:
+                Button(intent: CheckIntent()) { FalcPill(state: state) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Comprova")
+            case .listening:
+                FalcPill(state: state)
+            case .verdict(let verdict, let claim, let reason, let sources):
+                FalcPill(state: state)
+                VerdictExplanation(verdict: verdict, claim: claim, reason: reason, sources: sources)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct IslandBody: View {
     let state: DisplayState
 
     var body: some View {
         switch state {
-        case .verdict(let verdict, let reason, let sources):
-            HStack(alignment: .top, spacing: 10) {
-                VerdictBadge(verdict: verdict, color: verdict.videoColor, size: 20)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(reason).font(.subheadline.bold()).foregroundStyle(.white).lineLimit(3)
-                    if let source = sources.first {
-                        Label(source.title, systemImage: "arrow.up.right.square")
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.7))
-                            .lineLimit(1)
+        case .verdict(let verdict, let claim, let reason, _):
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 4) {
+                    ForEach([Verdict.red, .amber, .green], id: \.self) { light in
+                        PixelLight(color: light == verdict ? light.videoColor : Brand.pixelOff, size: 12)
                     }
+                    Text(verdict.label.uppercased())
+                        .font(.system(size: 12, weight: .bold))
+                        .tracking(1.2)
+                        .foregroundStyle(verdict.videoColor)
+                        .padding(.leading, 6)
                 }
-                Spacer(minLength: 0)
+                Text(claim).font(.system(size: 15, weight: .bold)).foregroundStyle(.white).lineLimit(1)
+                Text(reason).font(.system(size: 13)).foregroundStyle(.white.opacity(0.8)).lineLimit(2)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
         default:
-            HStack {
-                LiveIndicator(state: state)
-                Spacer()
-            }
+            ActivityBody(state: state)
         }
     }
 }

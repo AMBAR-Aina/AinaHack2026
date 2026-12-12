@@ -71,6 +71,14 @@ final class FactCheckMode: ObservableObject {
         session.onFilter = { [weak self] filter in
             Task { @MainActor in await self?.startCapture(with: filter) }
         }
+        NotificationCenter.default.addObserver(forName: .falsCheckRequested, object: nil, queue: .main) {
+            [weak self] _ in
+            Task { @MainActor in self?.requestCheck() }
+        }
+    }
+
+    func requestCheck() {
+        if isRunning, display == .hidden { connection?.requestCheck() }
     }
 
     var isOn: Bool {
@@ -157,6 +165,10 @@ final class FactCheckMode: ObservableObject {
     }
 }
 
+enum Tab: Hashable {
+    case live, studio, history
+}
+
 @main
 struct FalsApp: App {
     @StateObject private var auth = AuthModel()
@@ -173,24 +185,30 @@ private struct RootView: View {
     @ObservedObject var auth: AuthModel
     @ObservedObject var mode: FactCheckMode
     @Environment(\.openURL) private var openURL
+    @State private var tab = Tab.live
 
     var body: some View {
         Group {
             if auth.session == nil {
                 SignInView(auth: auth)
             } else {
-                TabView {
+                TabView(selection: $tab) {
                     LiveView(auth: auth, mode: mode)
                         .tabItem { tabIcon("dot.radiowaves.left.and.right", label: "En directe") }
+                        .tag(Tab.live)
                     StudioView(auth: auth)
                         .tabItem { tabIcon("mic", label: "Studio") }
+                        .tag(Tab.studio)
                     HistoryView(auth: auth)
                         .tabItem { tabIcon("clock.arrow.circlepath", label: "Historial") }
+                        .tag(Tab.history)
                 }
                 .tint(Brand.ampolla)
             }
         }
-        .onOpenURL { openURL($0) }
+        .onOpenURL { url in
+            if url == DisplayState.historyURL { tab = .history } else { openURL(url) }
+        }
         .onChange(of: auth.session == nil) { _, isSignedOut in
             if isSignedOut { Task { await mode.stop() } }
         }

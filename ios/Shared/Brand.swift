@@ -7,6 +7,7 @@ enum Brand {
     static let grey = Color(hex: 0x6B6A66)
     static let ampolla = Color(hex: 0x173F33)
     static let ampollaAccent = Color(hex: 0x2F6B55)
+    static let pixelOff = Color(hex: 0x4A4A48)
 }
 
 extension Color {
@@ -34,6 +35,14 @@ extension Verdict {
         case .red: Color(hex: 0xE5484D)
         case .amber: Color(hex: 0xF0A23B)
         case .green: Color(hex: 0x35B37E)
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .red: "No t'ho creguis"
+        case .amber: "Compte"
+        case .green: "Pots creure-t'ho"
         }
     }
 

@@ -18,6 +18,7 @@ struct LiveView: View {
                                 .easeOut(duration: 2.4).repeatForever(autoreverses: false).delay(Double(ring) * 1.2),
                                 value: isPulsing
                             )
+                            .allowsHitTesting(false)
                     }
                 }
                 Button {
@@ -41,9 +42,14 @@ struct LiveView: View {
             .onChange(of: mode.isOn, initial: true) { _, isOn in isPulsing = isOn }
             VStack(spacing: 12) {
                 if mode.isOn {
-                    LiveIndicator(state: mode.display)
-                        .frame(width: 44, height: 44)
-                        .background(.black.opacity(0.82), in: Circle())
+                    Button {
+                        mode.requestCheck()
+                    } label: {
+                        FalcPill(state: mode.display)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Comprova")
+                    .accessibilityIdentifier("live_check")
                 }
                 if !mode.message.isEmpty {
                     Text(mode.message)

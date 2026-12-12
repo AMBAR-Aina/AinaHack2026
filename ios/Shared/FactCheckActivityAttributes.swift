@@ -45,7 +45,7 @@ extension [SourceWire] {
 enum DisplayState: Codable, Hashable {
     case hidden
     case listening(since: Date)
-    case verdict(Verdict, reason: String, sources: [Source])
+    case verdict(Verdict, claim: String, reason: String, sources: [Source])
 
     static let listeningLoopSeconds: TimeInterval = 4
 
@@ -57,19 +57,7 @@ enum DisplayState: Codable, Hashable {
         }
     }
 
-    var interruptsViewer: Bool {
-        switch self {
-        case .verdict(.red, _, _), .verdict(.amber, _, _): true
-        default: false
-        }
-    }
-
-    var sourceURL: URL? {
-        switch self {
-        case .verdict(_, _, let sources): sources.first?.url
-        default: nil
-        }
-    }
+    static let historyURL = URL(string: "fals://history")!
 }
 
 struct FactCheckActivityAttributes: ActivityAttributes {
