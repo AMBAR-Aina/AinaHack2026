@@ -65,20 +65,22 @@ class ReelPopup(
             }
     private var isOnScreen = false
     private var shownDisplay: Display = Display.Hidden
+    private var dismissedDisplay: Display.Checked? = null
     private var isStatusShown = false
 
     init {
         val shakeRoomPixels = (SHAKE_ROOM_DP * density).toInt()
         view.setPadding(shakeRoomPixels, 0, shakeRoomPixels, 0)
         tag.setOnClickListener { tagTapped() }
-        view.findViewById<View>(R.id.card_close).setOnClickListener { showCard(false) }
+        view.findViewById<View>(R.id.card_close).setOnClickListener { dismiss() }
         view.findViewById<View>(R.id.card_open).setOnClickListener { openApp() }
         view.findViewById<View>(R.id.card_share).setOnClickListener { share() }
         showTag()
     }
 
     fun render(state: LiveState) {
-        if (state.display != shownDisplay) {
+        if (state.display != shownDisplay && state.display != dismissedDisplay) {
+            dismissedDisplay = null
             shownDisplay = state.display
             val display = state.display
             if (display is Display.Checked) {
@@ -94,6 +96,12 @@ class ReelPopup(
         handler.removeCallbacks(collapseCard)
         handler.removeCallbacks(hideStatus)
         setOnScreen(false)
+    }
+
+    private fun dismiss() {
+        dismissedDisplay = shownDisplay as? Display.Checked
+        shownDisplay = Display.Listening
+        showCard(false)
     }
 
     private fun tagTapped() {
