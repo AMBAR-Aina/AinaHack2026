@@ -9,7 +9,7 @@ from .domain import Claim, EvidenceLink, FactCheck, FactCheckError, Verdict
 
 type ResponseLanguage = Literal["match", "ca"]
 
-STANDARD_MODEL = "gpt-5.4-mini"
+STANDARD_MODEL = "gpt-5.4"
 FAST_MODEL = "gpt-4.1-mini"
 HTTP_CLIENT = httpx.Client(
     timeout=httpx.Timeout(60.0, connect=5.0),
