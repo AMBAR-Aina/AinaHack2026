@@ -119,7 +119,7 @@ export function Dashboard({
     { id: number; answer: AnalyticsAnswer }[]
   >([]);
   const [selectedAnswerId, setSelectedAnswerId] = useState(0);
-  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [questionTab, setQuestionTab] = useState<"ask" | "history">("ask");
   const nextAnswerId = useRef(0);
   const dashboardQuery = useQuery({
     queryKey: ["analytics-dashboard", root],
@@ -155,72 +155,44 @@ export function Dashboard({
         />
       )}
 
-      <form
-        className="card-large space-y-4 p-5 sm:p-6"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (draft.trim()) question.mutate({ text: draft.trim() });
-        }}
-      >
-        <label className="label block text-grey" htmlFor="analytics-question">
-          Què vols saber?
-        </label>
-        <input
-          className="w-full rounded-[14px] border border-line bg-paper p-4 text-[14px]/[20px] placeholder:text-grey focus:border-ampolla-2"
-          id="analytics-question"
-          onChange={(event) => setDraft(event.target.value)}
-          placeholder={exampleQuestions[0]}
-          value={draft}
-        />
-        <div className="flex flex-wrap gap-2">
+      <div className="space-y-3">
+        <fieldset aria-label="Preguntes" className="segmented">
           <button
-            className="button-primary grow sm:grow-0"
-            disabled={isBusy || !draft.trim()}
-            type="submit"
+            aria-pressed={questionTab === "ask"}
+            onClick={() => setQuestionTab("ask")}
+            type="button"
           >
             <Search aria-hidden="true" className="size-4" />
             Pregunta
           </button>
-          {recording.status === "recording" ? (
-            <button
-              className="button-dark grow sm:grow-0"
-              onClick={recording.stop}
-              type="button"
-            >
-              <Square aria-hidden="true" className="size-4" />
-              Atura i pregunta
-            </button>
-          ) : (
-            <button
-              className="button-secondary grow sm:grow-0"
-              disabled={question.isPending}
-              onClick={recording.start}
-              type="button"
-            >
-              <Mic aria-hidden="true" className="size-4" />
-              Pregunta amb la veu
-            </button>
-          )}
-        </div>
-        <div className="space-y-3 border-t border-line pt-5">
-          <p className="label text-grey">Prova amb una d'aquestes</p>
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {exampleQuestions.map((example) => (
-              <li key={example}>
+          <button
+            aria-pressed={questionTab === "history"}
+            disabled={answers.length === 0}
+            onClick={() => setQuestionTab("history")}
+            type="button"
+          >
+            <History aria-hidden="true" className="size-4" />
+            Historial
+            {answers.length > 0 && (
+              <span className="tabular-nums">{answers.length}</span>
+            )}
+          </button>
+        </fieldset>
+        {questionTab === "history" ? (
+          <ul className="card-large space-y-2 p-5 sm:p-6">
+            {answers.map(({ id, answer }) => (
+              <li key={id}>
                 <button
-                  className="source-row text-[14px]"
-                  disabled={isBusy}
-                  onClick={() => {
-                    setDraft(example);
-                    question.mutate({ text: example });
-                  }}
+                  aria-current={id === selectedAnswerId ? "true" : undefined}
+                  className="source-row text-[14px] aria-[current=true]:border-ampolla-2 aria-[current=true]:font-bold"
+                  onClick={() => setSelectedAnswerId(id)}
                   type="button"
                 >
-                  <Search
+                  <History
                     aria-hidden="true"
                     className="size-[18px] shrink-0 text-ampolla"
                   />
-                  <span className="min-w-0 flex-1">{example}</span>
+                  <span className="min-w-0 flex-1">{answer.question}</span>
                   <ChevronRight
                     aria-hidden="true"
                     className="size-4 shrink-0 text-grey"
@@ -229,8 +201,88 @@ export function Dashboard({
               </li>
             ))}
           </ul>
-        </div>
-      </form>
+        ) : (
+          <form
+            className="card-large space-y-4 p-5 sm:p-6"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (draft.trim()) question.mutate({ text: draft.trim() });
+            }}
+          >
+            <label
+              className="label block text-grey"
+              htmlFor="analytics-question"
+            >
+              Què vols saber?
+            </label>
+            <input
+              className="w-full rounded-[14px] border border-line bg-paper p-4 text-[14px]/[20px] placeholder:text-grey focus:border-ampolla-2"
+              id="analytics-question"
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder={exampleQuestions[0]}
+              value={draft}
+            />
+            <div className="flex flex-wrap gap-2">
+              <button
+                className="button-primary grow sm:grow-0"
+                disabled={isBusy || !draft.trim()}
+                type="submit"
+              >
+                <Search aria-hidden="true" className="size-4" />
+                Pregunta
+              </button>
+              {recording.status === "recording" ? (
+                <button
+                  className="button-dark grow sm:grow-0"
+                  onClick={recording.stop}
+                  type="button"
+                >
+                  <Square aria-hidden="true" className="size-4" />
+                  Atura i pregunta
+                </button>
+              ) : (
+                <button
+                  className="button-secondary grow sm:grow-0"
+                  disabled={question.isPending}
+                  onClick={recording.start}
+                  type="button"
+                >
+                  <Mic aria-hidden="true" className="size-4" />
+                  Pregunta amb la veu
+                </button>
+              )}
+            </div>
+            <div className="space-y-3 border-t border-line pt-5">
+              <p className="label text-grey">Prova amb una d'aquestes</p>
+              <ul className="grid gap-2 sm:grid-cols-2">
+                {exampleQuestions.map((example) => (
+                  <li key={example}>
+                    <button
+                      className="source-row text-[14px]"
+                      disabled={isBusy}
+                      onClick={() => {
+                        setDraft(example);
+                        question.mutate({ text: example });
+                      }}
+                      type="button"
+                    >
+                      <Search
+                        aria-hidden="true"
+                        className="size-[18px] shrink-0 text-ampolla"
+                      />
+                      <span className="min-w-0 flex-1">{example}</span>
+                      <ChevronRight
+                        aria-hidden="true"
+                        className="size-4 shrink-0 text-grey"
+                      />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </form>
+        )}
+      </div>
 
       <div aria-live="polite" className="space-y-4">
         {recording.status === "recording" && (
@@ -279,47 +331,10 @@ export function Dashboard({
 
       {selectedAnswer !== undefined && (
         <div className="space-y-3">
-          <div className="flex items-start justify-between gap-3">
-            <p className="text-[14px]">
-              <span className="font-bold">Pregunta:</span>{" "}
-              {selectedAnswer.answer.question}
-            </p>
-            {answers.length > 1 && (
-              <div className="relative shrink-0">
-                <button
-                  aria-expanded={isHistoryOpen}
-                  aria-label="Historial de preguntes"
-                  className="button-secondary min-h-9 px-3 py-1.5 text-sm"
-                  onClick={() => setIsHistoryOpen((isOpen) => !isOpen)}
-                  type="button"
-                >
-                  <History aria-hidden="true" className="size-4" />
-                  {answers.length}
-                </button>
-                {isHistoryOpen && (
-                  <ul className="card absolute right-0 z-10 mt-2 max-h-80 w-72 max-w-[calc(100vw-2rem)] space-y-1 overflow-y-auto p-2">
-                    {answers.map(({ id, answer }) => (
-                      <li key={id}>
-                        <button
-                          aria-current={
-                            id === selectedAnswerId ? "true" : undefined
-                          }
-                          className="w-full rounded-lg px-3 py-2 text-left text-[14px] hover:bg-paper-2 aria-[current=true]:font-bold"
-                          onClick={() => {
-                            setSelectedAnswerId(id);
-                            setIsHistoryOpen(false);
-                          }}
-                          type="button"
-                        >
-                          {answer.question}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
-          </div>
+          <p className="text-[14px]">
+            <span className="font-bold">Pregunta:</span>{" "}
+            {selectedAnswer.answer.question}
+          </p>
           <AnalyticsChart panel={selectedAnswer.answer.panel} />
         </div>
       )}
