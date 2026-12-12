@@ -10,9 +10,9 @@ import time
 import unicodedata
 import wave
 from collections import deque
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Protocol
 
 from pydantic import BaseModel, Field, ValidationError
 
@@ -133,6 +133,7 @@ SILENCE_PEAK_THRESHOLD = 200
 SILENCE_MEAN_ABS_THRESHOLD = 40
 SILENCE_SAMPLE_STRIDE = 8
 MIN_VISIBLE_TEXT_CHARS = 25
+MIN_STREAMED_TRANSCRIPT_CHARS = 20
 
 CHECKABLE_SCREEN_KINDS = frozenset(
     {
@@ -528,6 +529,7 @@ class LiveCheckRequest:
     pcm_snapshot: bytes
     window_index: int
     classify_ms: int
+    transcript: str = ""
 
 
 @dataclass(frozen=True)
@@ -546,12 +548,21 @@ class LiveStageTimings:
     total_ms: int
 
 
+class SpeechStream(Protocol):
+    async def send_pcm(self, pcm_chunk: bytes) -> None: ...
+
+    def sentences(self) -> AsyncIterator[str]: ...
+
+    async def close(self) -> None: ...
+
+
 @dataclass(frozen=True)
 class LiveSessionServices:
     classify_screen: Callable[[bytes], ScreenClassification]
     transcribe_audio: Callable[[AudioRecording], str]
     check_text: Callable[[str, SourceKind], FactCheck]
     send_display: Callable[[LiveDisplay, LiveDisplayMeta], Awaitable[None]]
+    open_speech_stream: Callable[[], Awaitable[SpeechStream]] | None = None
 
 
 @dataclass
@@ -584,6 +595,9 @@ class LiveSession:
     audible_bytes_since_last_check: int = 0
     reel_audio_window_count: int = 0
     cumulative_transcript_segments: list[str] = field(default_factory=list)
+    unchecked_sentences: list[str] = field(default_factory=list)
+    speech_queue: asyncio.Queue[bytes] = field(default_factory=asyncio.Queue)
+    speech_stream_task: asyncio.Task[None] | None = None
     reel_exhausted: bool = False
     verdict_cache: dict[str, CachedVerdictRecord] = field(default_factory=dict)
     pending_switch_id: str = ""
@@ -886,6 +900,7 @@ class LiveSession:
         self.audible_bytes_since_last_check = 0
         self.reel_audio_window_count = 0
         self.cumulative_transcript_segments.clear()
+        self.stop_speech_stream()
         self.reel_exhausted = False
 
     async def apply_classification(
@@ -980,6 +995,7 @@ class LiveSession:
         self.checked_visible_text = ""
         self.reel_audio_window_count = 0
         self.cumulative_transcript_segments.clear()
+        self.stop_speech_stream()
         self.reel_exhausted = False
         if requires_audio_for_screen_kind(self.current_screen_kind):
             self.seed_reel_audio_from_pre_roll(
@@ -1003,7 +1019,10 @@ class LiveSession:
             await self.emit_display(local_cached)
         elif requires_audio_for_screen_kind(self.current_screen_kind):
             await self.emit_display(HiddenDisplay())
-            self.maybe_trigger_audio_window()
+            if self.services.open_speech_stream is None:
+                self.maybe_trigger_audio_window()
+            else:
+                self.start_speech_stream(self.services.open_speech_stream)
         elif len(self.current_visible_text) >= MIN_VISIBLE_TEXT_CHARS:
             self.schedule_check(
                 LiveCheckRequest(
@@ -1023,14 +1042,29 @@ class LiveSession:
             return FIRST_AUDIO_CHECK_BYTES
         return ROLLING_AUDIO_INCREMENT_BYTES
 
-    def maybe_trigger_audio_window(self) -> bool:
-        if (
+    def is_listening_to_current_item(self) -> bool:
+        return (
             requires_audio_for_screen_kind(self.current_screen_kind)
-            and self.current_reel_id
+            and bool(self.current_reel_id)
             and not self.is_verdict_final_for_item(self.current_reel_id, self.current_screen_kind)
             and not self.reel_exhausted
+        )
+
+    def can_start_speech_check(self) -> bool:
+        return (
+            self.is_listening_to_current_item()
             and self.reel_audio_window_count < MAX_REEL_AUDIO_WINDOWS
             and self.in_flight_reel_id != self.current_reel_id
+        )
+
+    def maybe_trigger_speech_check(self) -> bool:
+        if self.services.open_speech_stream is None:
+            return self.maybe_trigger_audio_window()
+        return self.maybe_check_streamed_sentences()
+
+    def maybe_trigger_audio_window(self) -> bool:
+        if (
+            self.can_start_speech_check()
             and self.audible_bytes_since_last_check >= self.next_audio_trigger_bytes()
         ):
             pcm_snapshot = bytes(self.pcm_buffer)
@@ -1051,16 +1085,86 @@ class LiveSession:
             return True
         return False
 
+    def maybe_check_streamed_sentences(self) -> bool:
+        transcript = " ".join(self.unchecked_sentences)
+        if self.can_start_speech_check() and len(transcript) >= MIN_STREAMED_TRANSCRIPT_CHARS:
+            self.unchecked_sentences.clear()
+            self.reel_audio_window_count += 1
+            self.schedule_check(
+                LiveCheckRequest(
+                    reel_id=self.current_reel_id,
+                    screen_kind=self.current_screen_kind,
+                    visible_text=self.current_visible_text,
+                    pcm_snapshot=b"",
+                    window_index=self.reel_audio_window_count,
+                    classify_ms=self.last_classify_ms,
+                    transcript=transcript,
+                )
+            )
+            return True
+        return False
+
+    def start_speech_stream(self, open_stream: Callable[[], Awaitable[SpeechStream]]) -> None:
+        self.speech_queue = asyncio.Queue()
+        for start in range(0, len(self.pcm_buffer), PCM_BYTES_PER_SECOND):
+            self.speech_queue.put_nowait(
+                bytes(self.pcm_buffer[start : start + PCM_BYTES_PER_SECOND])
+            )
+        task = asyncio.create_task(
+            self.run_safely(self.stream_speech(open_stream, self.speech_queue))
+        )
+        self.speech_stream_task = task
+        self.background_tasks.add(task)
+        task.add_done_callback(self.background_tasks.discard)
+
+    def stop_speech_stream(self) -> None:
+        if self.speech_stream_task is not None:
+            self.speech_stream_task.cancel()
+        self.speech_stream_task = None
+        self.unchecked_sentences.clear()
+
+    async def stream_speech(
+        self,
+        open_stream: Callable[[], Awaitable[SpeechStream]],
+        queue: asyncio.Queue[bytes],
+    ) -> None:
+        stream = await open_stream()
+        forward_task = asyncio.create_task(self.forward_speech(stream, queue))
+        receive_task = asyncio.create_task(self.receive_sentences(stream))
+        try:
+            done, _pending = await asyncio.wait(
+                {forward_task, receive_task},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            for task in done:
+                task.result()
+        finally:
+            forward_task.cancel()
+            receive_task.cancel()
+            await asyncio.wait({forward_task, receive_task})
+            await stream.close()
+
+    async def forward_speech(self, stream: SpeechStream, queue: asyncio.Queue[bytes]) -> None:
+        while True:
+            await stream.send_pcm(await queue.get())
+
+    async def receive_sentences(self, stream: SpeechStream) -> None:
+        async for sentence in stream.sentences():
+            LOGGER.info("live_stage committed_sentence_chars=%d", len(sentence))
+            self.unchecked_sentences.append(sentence)
+            self.maybe_check_streamed_sentences()
+
     async def handle_audio(self, pcm_chunk: bytes) -> None:
         now = time.monotonic()
         self.record_pre_roll_chunk(pcm_chunk, now)
-        if (
-            requires_audio_for_screen_kind(self.current_screen_kind)
-            and self.current_reel_id
-            and not self.is_verdict_final_for_item(self.current_reel_id, self.current_screen_kind)
-            and not self.reel_exhausted
-            and is_audible_pcm(pcm_chunk)
-        ):
+        if self.services.open_speech_stream is not None:
+            if self.is_listening_to_current_item():
+                if self.speech_stream_task is None:
+                    self.start_speech_stream(self.services.open_speech_stream)
+                self.speech_queue.put_nowait(pcm_chunk)
+            else:
+                self.stop_speech_stream()
+        elif self.is_listening_to_current_item() and is_audible_pcm(pcm_chunk):
             self.pcm_buffer.extend(pcm_chunk)
             if len(self.pcm_buffer) > AUDIO_BUFFER_MAX_BYTES:
                 del self.pcm_buffer[: len(self.pcm_buffer) - AUDIO_BUFFER_MAX_BYTES]
@@ -1134,7 +1238,7 @@ class LiveSession:
     async def evaluate_claim_timed(self, request: LiveCheckRequest) -> EvaluationResult:
         stt_ms = 0
         verify_ms = 0
-        transcript = ""
+        transcript = request.transcript
         if request.pcm_snapshot:
             stt_started_at = time.monotonic()
             wav_recording = pcm16_to_wav(request.pcm_snapshot)
@@ -1281,7 +1385,7 @@ class LiveSession:
                         request.screen_kind,
                     ):
                         if requires_audio_for_screen_kind(self.current_screen_kind):
-                            started_followup = self.maybe_trigger_audio_window()
+                            started_followup = self.maybe_trigger_speech_check()
                         elif (
                             self.current_reel_id not in self.verdict_cache
                             and self.has_unchecked_visible_text()

@@ -118,12 +118,14 @@ from .domain import (
     TextTriage,
     Verdict,
 )
+from .elevenlabs_realtime_transcription import open_elevenlabs_speech_stream
 from .elevenlabs_transcription import transcribe_with_elevenlabs
 from .gemini_fact_checker import check_with_gemini
 from .live_session import (
     LiveDisplayMeta,
     LiveSession,
     LiveSessionServices,
+    SpeechStream,
     display_to_payload,
     parse_binary_frame,
     parse_hello,
@@ -302,6 +304,7 @@ class Settings(BaseSettings):
     openai_api_key: Annotated[SecretStr, Field(min_length=1)]
     gemini_api_key: SecretStr = SecretStr("")
     elevenlabs_api_key: SecretStr = SecretStr("")
+    live_stt_streaming: bool = False
     bsc_api_key: SecretStr = SecretStr("")
     bsc_api_base_url: str = DEFAULT_BSC_BASE_URL
     typesafe_api_key: SecretStr = SecretStr("")
@@ -1466,7 +1469,19 @@ def build_live_services(
         transcribe_audio=transcribe,
         check_text=check_live_text,
         send_display=send_display,
+        open_speech_stream=build_speech_stream_opener(settings),
     )
+
+
+def build_speech_stream_opener(
+    settings: Settings,
+) -> Callable[[], Awaitable[SpeechStream]] | None:
+    elevenlabs_key = settings.elevenlabs_api_key.get_secret_value()
+    if settings.live_stt_streaming and not elevenlabs_key:
+        raise HTTPException(status_code=503, detail="Streaming transcription is not configured.")
+    if settings.live_stt_streaming:
+        return lambda: open_elevenlabs_speech_stream(api_key=elevenlabs_key)
+    return None
 
 
 async def receive_live_hello(websocket: WebSocket) -> str:

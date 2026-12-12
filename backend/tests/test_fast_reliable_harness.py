@@ -5,7 +5,7 @@ import struct
 import threading
 import time
 import unittest
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 from typing import Literal
 from unittest.mock import patch
@@ -264,6 +264,65 @@ class TestLiveSessionContentRules(unittest.IsolatedAsyncioTestCase):
         self.assertIn("bleach cures flu", checked_inputs[1])
         self.assertEqual(persisted_kinds, [SourceKind.AUDIO])
         self.assertIsInstance(displays[-1], VerdictDisplay)
+
+    async def test_streamed_reel_checks_each_committed_sentence_without_batch_stt(self) -> None:
+        checked_inputs: list[str] = []
+        sent_pcm: list[bytes] = []
+        audio_arrived = asyncio.Event()
+
+        class FakeSpeechStream:
+            async def send_pcm(self, pcm_chunk: bytes) -> None:
+                sent_pcm.append(pcm_chunk)
+                audio_arrived.set()
+
+            async def sentences(self) -> AsyncIterator[str]:
+                await audio_arrived.wait()
+                yield "Wait for this."
+                yield "Doctors proved bleach cures flu."
+
+            async def close(self) -> None:
+                return None
+
+        async def open_fake_stream() -> FakeSpeechStream:
+            return FakeSpeechStream()
+
+        def fail_batch_stt(_audio: AudioRecording) -> str:
+            raise AssertionError("Batch STT must not run while streaming.")
+
+        def fake_check(text: str, _source_kind: SourceKind) -> FactCheck:
+            checked_inputs.append(text)
+            return FactCheck(claims=(make_claim("Bleach cures flu."),))
+
+        async def fake_send(_display: LiveDisplay, _meta: LiveDisplayMeta) -> None:
+            return None
+
+        reel_classification = ScreenClassification(
+            screen_kind=LiveScreenKind.REEL,
+            reel_identity="tiktok:@guru:flu-cure",
+            visible_text="FLU CURE",
+            source_app="TikTok",
+        )
+        session = LiveSession(
+            platform=LivePlatform.IOS,
+            services=LiveSessionServices(
+                classify_screen=lambda _jpeg: reel_classification,
+                transcribe_audio=fail_batch_stt,
+                check_text=fake_check,
+                send_display=fake_send,
+                open_speech_stream=open_fake_stream,
+            ),
+        )
+        await session.apply_classification(reel_classification)
+        await session.handle_audio(make_pcm_speech(PCM_BYTES_PER_SECOND // 5))
+        await drain_tasks(session)
+        await session.close()
+
+        self.assertEqual(len(sent_pcm), 1)
+        self.assertEqual(
+            checked_inputs,
+            ["FLU CURE\nWait for this. Doctors proved bleach cures flu."],
+        )
+        self.assertIsInstance(session.last_sent_display, VerdictDisplay)
 
     async def test_feed_scroll_switches_on_new_handle_or_topic_despite_text_overlap(self) -> None:
         displays: list[LiveDisplay] = []
