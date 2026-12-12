@@ -202,9 +202,19 @@ function SignedInApp({
           </Suspense>
         )}
         {screen === "admin" && (
-          <Suspense fallback={<p className="text-sm text-grey">Carregant…</p>}>
-            <Dashboard accessToken={session.access_token} dataset="real" />
-          </Suspense>
+          <>
+            <iframe
+              allow="encrypted-media; picture-in-picture; fullscreen"
+              className="card mb-8 aspect-video w-full overflow-hidden"
+              src="https://www.youtube-nocookie.com/embed/-Sb3vQkUm6E"
+              title="Demo de Falç"
+            />
+            <Suspense
+              fallback={<p className="text-sm text-grey">Carregant…</p>}
+            >
+              <Dashboard accessToken={session.access_token} dataset="real" />
+            </Suspense>
+          </>
         )}
       </main>
     </>
