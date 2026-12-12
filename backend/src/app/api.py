@@ -113,6 +113,7 @@ from .rss_news import NewsArticle, fetch_news_articles, select_relevant_articles
 from .screen_classifier import classify_screen_with_gemini, classify_screen_with_openai
 from .supabase_auth import (
     SupabaseAuthConfig,
+    exchange_code,
     get_user,
     google_sign_in_url,
     refresh_session,
@@ -202,6 +203,11 @@ class SignUpRequest(SignInRequest):
 
 class RefreshRequest(BaseModel):
     refresh_token: Annotated[str, Field(min_length=1)]
+
+
+class GoogleCodeRequest(BaseModel):
+    auth_code: Annotated[str, Field(min_length=1)]
+    code_verifier: Annotated[str, Field(min_length=43, max_length=128)]
 
 
 class MeResponse(BaseModel):
@@ -842,8 +848,19 @@ def create_session(
 def redirect_to_google(
     redirect_to: str,
     config: Annotated[SupabaseAuthConfig, Depends(get_supabase_auth_config)],
+    code_challenge: Annotated[str | None, Query(min_length=43, max_length=128)] = None,
 ) -> RedirectResponse:
-    return RedirectResponse(google_sign_in_url(config, redirect_to=redirect_to))
+    return RedirectResponse(
+        google_sign_in_url(config, redirect_to=redirect_to, code_challenge=code_challenge)
+    )
+
+
+@app.post("/v1/auth/google/session")
+def exchange_google_code(
+    request: GoogleCodeRequest,
+    config: Annotated[SupabaseAuthConfig, Depends(get_supabase_auth_config)],
+) -> AuthSession:
+    return exchange_code(config, auth_code=request.auth_code, code_verifier=request.code_verifier)
 
 
 @app.post("/v1/auth/refresh")
