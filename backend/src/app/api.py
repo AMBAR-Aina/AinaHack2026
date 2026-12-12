@@ -695,27 +695,35 @@ def build_transcriber(
         model_name = "whisper-large-v3-ca" if stt == "bsc-ca" else "whisper"
         return lambda audio: transcribe_with_bsc(audio, config=bsc_config, model=model_name)
 
-    openai_key = settings.openai_api_key.get_secret_value()
     elevenlabs_key = settings.elevenlabs_api_key.get_secret_value()
+    bsc_key = settings.bsc_api_key.get_secret_value()
+    openai_key = settings.openai_api_key.get_secret_value()
 
     available: dict[str, Callable[[AudioRecording], str]] = {}
-    if openai_key:
-        available["openai"] = lambda audio: transcribe_with_openai(
-            audio,
-            api_key=openai_key,
-            language_code=language_code,
-        )
     if elevenlabs_key:
         available["elevenlabs"] = lambda audio: transcribe_with_elevenlabs(
             audio,
             api_key=elevenlabs_key,
             language_code=language_code,
         )
+    if bsc_key:
+        bsc_config = BscConfig(base_url=settings.bsc_api_base_url, api_key=bsc_key)
+        available["bsc-ca"] = lambda audio: transcribe_with_bsc(
+            audio,
+            config=bsc_config,
+            model="whisper-large-v3-ca",
+        )
+    if openai_key:
+        available["openai"] = lambda audio: transcribe_with_openai(
+            audio,
+            api_key=openai_key,
+            language_code=language_code,
+        )
 
     order_by_kind: dict[str, tuple[str, ...]] = {
-        "auto": ("openai", "elevenlabs"),
-        "openai": ("openai", "elevenlabs"),
-        "elevenlabs": ("elevenlabs", "openai"),
+        "auto": ("elevenlabs", "bsc-ca", "openai"),
+        "elevenlabs": ("elevenlabs", "bsc-ca", "openai"),
+        "openai": ("openai", "elevenlabs", "bsc-ca"),
     }
     providers = tuple((name, available[name]) for name in order_by_kind[stt] if name in available)
     if not providers:
