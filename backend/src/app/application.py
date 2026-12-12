@@ -1,4 +1,5 @@
 import logging
+import re
 import threading
 import time
 import unicodedata
@@ -173,6 +174,10 @@ SMART_PUNCTUATION_MAP: dict[str, str] = {
     "\u2026": "...",
     "\u00a0": " ",
 }
+SENTENCE_PATTERN = re.compile(r"[^.!?\n]+[.!?]*")
+WORD_PATTERN = re.compile(r"\w+")
+MIN_PARAPHRASE_WORDS = 3
+MIN_PARAPHRASE_WORD_SHARE = 0.75
 SURROUNDING_QUOTE_CHARS = "\"'\u00ab\u00bb\u201c\u201d\u2018\u2019"
 
 
@@ -261,6 +266,27 @@ def find_exact_boundary_span(source_text: str, candidate_text: str) -> str | Non
     return None
 
 
+def folded_words(text: str) -> set[str]:
+    folded, _index_map = fold_with_index_map(text, alnum_only=False)
+    return set(WORD_PATTERN.findall(folded))
+
+
+def find_paraphrased_sentence(source_text: str, claim_text: str) -> str | None:
+    claim_words = folded_words(claim_text)
+    if len(claim_words) >= MIN_PARAPHRASE_WORDS:
+        sentences: list[str] = SENTENCE_PATTERN.findall(source_text)
+        scored_sentences = [
+            (len(claim_words & folded_words(sentence)) / len(claim_words), sentence.strip())
+            for sentence in sentences
+            if sentence.strip()
+        ]
+        if scored_sentences:
+            word_share, sentence = max(scored_sentences)
+            if word_share >= MIN_PARAPHRASE_WORD_SHARE:
+                return sentence
+    return None
+
+
 def align_claim_quote(source_text: str, claim_text: str) -> str | None:
     stripped_claim = claim_text.strip()
     if stripped_claim:
@@ -283,12 +309,15 @@ def align_claim_quote(source_text: str, claim_text: str) -> str | None:
             return folded_match
         alnum_source, alnum_map = fold_with_index_map(source_text, alnum_only=True)
         alnum_claim, _alnum_claim_map = fold_with_index_map(stripped_claim, alnum_only=True)
-        return find_boundary_aligned_span(
+        alnum_match = find_boundary_aligned_span(
             source_text,
             alnum_source,
             alnum_map,
             alnum_claim,
         )
+        if alnum_match is not None:
+            return alnum_match
+        return find_paraphrased_sentence(source_text, stripped_claim)
     return None
 
 
