@@ -1,6 +1,10 @@
 package com.ainahack.app
 
 import android.Manifest
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -9,41 +13,46 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Log
 import android.view.View
-import android.widget.Button
-import android.widget.EditText
+import android.view.accessibility.AccessibilityManager
+import android.widget.ImageButton
 import android.widget.TextView
+import java.io.IOException
 
 class MainActivity : Activity() {
+    private enum class Tab(
+        val buttonId: Int,
+        val panelId: Int,
+    ) {
+        LIVE(R.id.tab_live, R.id.live_panel),
+        STUDIO(R.id.tab_studio, R.id.studio_panel),
+        HISTORY(R.id.tab_history, R.id.history_panel),
+    }
+
     private lateinit var studio: StudioPanel
+    private lateinit var history: HistoryPanel
+    private lateinit var rings: List<Pair<View, ObjectAnimator>>
+    private var isSigningIn = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
-        findViewById<Button>(R.id.sign_in).setOnClickListener { signIn() }
-        findViewById<Button>(R.id.sign_out).setOnClickListener {
-            SessionStore.clear(this)
-            showSessionState()
-        }
-        findViewById<Button>(R.id.open_accessibility_settings).setOnClickListener {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        }
-        findViewById<Button>(R.id.start_live_capture).setOnClickListener {
-            if (DisplayBridge.state.isCapturing) {
-                stopService(Intent(this, LiveCaptureService::class.java))
-            } else {
-                requestPermissions(livePermissions(), LIVE_RECORD_AUDIO_REQUEST_CODE)
-            }
-        }
+        setUpSignIn()
         studio =
-            StudioPanel(this, findViewById(R.id.studio_panel)) {
-                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), STUDIO_RECORD_AUDIO_REQUEST_CODE)
-            }
-        val studioTab = findViewById<TextView>(R.id.studio_tab)
-        val liveTab = findViewById<TextView>(R.id.live_tab)
-        studioTab.setOnClickListener { showTab(isStudio = true) }
-        liveTab.setOnClickListener { showTab(isStudio = false) }
-        showTab(isStudio = true)
+            StudioPanel(
+                this,
+                findViewById(R.id.studio_panel),
+                requestMicrophone = {
+                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), STUDIO_PERMISSIONS_REQUEST_CODE)
+                },
+                showSessionState = ::showSessionState,
+            )
+        history = HistoryPanel(this, findViewById(R.id.history_panel), ::showSessionState)
+        rings = listOf(ring(R.id.live_ring_first, 0), ring(R.id.live_ring_second, RING_DURATION_MILLISECONDS / 2))
+        findViewById<View>(R.id.live_toggle).setOnClickListener { toggleLive() }
+        for (tab in Tab.entries) findViewById<View>(tab.buttonId).setOnClickListener { showTab(tab) }
+        showTab(Tab.LIVE)
         showSessionState()
     }
 
@@ -51,6 +60,7 @@ class MainActivity : Activity() {
         super.onResume()
         DisplayBridge.showInApp = ::showLiveState
         showLiveState(DisplayBridge.state)
+        showSessionState()
     }
 
     override fun onPause() {
@@ -59,7 +69,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        studio.release()
+        studio.stopRecording()
+        for ((_, animator) in rings) animator.cancel()
         super.onDestroy()
     }
 
@@ -68,14 +79,17 @@ class MainActivity : Activity() {
         permissions: Array<String>,
         grantResults: IntArray,
     ) {
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-            when (requestCode) {
-                LIVE_RECORD_AUDIO_REQUEST_CODE -> {
-                    val captureIntent = getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent()
-                    startActivityForResult(captureIntent, SCREEN_CAPTURE_REQUEST_CODE)
-                }
-                STUDIO_RECORD_AUDIO_REQUEST_CODE -> studio.startRecording()
-            }
+        val isMicrophoneGranted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        when {
+            requestCode == LIVE_PERMISSIONS_REQUEST_CODE && isMicrophoneGranted ->
+                startActivityForResult(
+                    getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent(),
+                    SCREEN_CAPTURE_REQUEST_CODE,
+                )
+            requestCode == LIVE_PERMISSIONS_REQUEST_CODE ->
+                DisplayBridge.publish(DisplayBridge.state.copy(errorMessage = getString(R.string.microphone_denied)))
+            requestCode == STUDIO_PERMISSIONS_REQUEST_CODE && isMicrophoneGranted -> studio.startRecording()
+            requestCode == STUDIO_PERMISSIONS_REQUEST_CODE -> studio.showMicrophoneDenied()
         }
     }
 
@@ -84,10 +98,101 @@ class MainActivity : Activity() {
         resultCode: Int,
         data: Intent?,
     ) {
-        if (resultCode == RESULT_OK && data != null) {
+        if (requestCode == SCREEN_CAPTURE_REQUEST_CODE && resultCode == RESULT_OK && data != null) {
             startForegroundService(LiveCaptureService.startIntent(this, resultCode, data))
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        finishGoogleRedirect(intent)
+    }
+
+    private fun setUpSignIn() {
+        findViewById<View>(R.id.sign_in_button).setOnClickListener {
+            startActivity(Intent(Intent.ACTION_VIEW, Api.googleSignInUri(SessionStore.newGoogleCodeVerifier(this))))
+        }
+        renderSignInButton()
+        finishGoogleRedirect(intent)
+    }
+
+    private fun renderSignInButton() {
+        findViewById<View>(R.id.sign_in_button).showEnabled(!isSigningIn, isBusy = isSigningIn)
+        findViewById<View>(R.id.sign_in_logo).visibility = visibleIf(!isSigningIn)
+        findViewById<View>(R.id.sign_in_progress).visibility = visibleIf(isSigningIn)
+    }
+
+    private fun finishGoogleRedirect(intent: Intent) {
+        val redirect = intent.data
+        val codeVerifier = if (redirect != null) SessionStore.takeGoogleCodeVerifier(this) else null
+        if (redirect != null && codeVerifier != null) {
+            when (val result = Api.parseGoogleRedirect(redirect)) {
+                is GoogleRedirect.Approved -> signIn(result.authCode, codeVerifier)
+                GoogleRedirect.Rejected -> findViewById<TextView>(R.id.sign_in_message).showMessage(getString(R.string.sign_in_failed))
+            }
+        }
+    }
+
+    private fun signIn(
+        authCode: String,
+        codeVerifier: String,
+    ) {
+        val message = findViewById<TextView>(R.id.sign_in_message)
+        isSigningIn = true
+        message.showMessage("")
+        renderSignInButton()
+        Thread {
+            try {
+                val session = Api.exchangeGoogleCode(authCode, codeVerifier)
+                runOnUiThread {
+                    SessionStore.save(this, session)
+                    showSessionState()
+                    finishSignIn()
+                }
+            } catch (error: IOException) {
+                Log.w(TAG, "Google sign-in exchange failed", error)
+                runOnUiThread {
+                    message.showMessage(getString(R.string.sign_in_failed))
+                    finishSignIn()
+                }
+            }
+        }.start()
+    }
+
+    private fun finishSignIn() {
+        isSigningIn = false
+        renderSignInButton()
+    }
+
+    private fun showSessionState() {
+        val isSignedIn = SessionStore.load(this) != null
+        findViewById<View>(R.id.sign_in).visibility = visibleIf(!isSignedIn)
+        findViewById<View>(R.id.signed_in).visibility = visibleIf(isSignedIn)
+        if (!isSignedIn && DisplayBridge.state.isCapturing) stopService(Intent(this, LiveCaptureService::class.java))
+    }
+
+    private fun showTab(selected: Tab) {
+        for (tab in Tab.entries) {
+            findViewById<View>(tab.panelId).visibility = visibleIf(tab == selected)
+            val button = findViewById<ImageButton>(tab.buttonId)
+            button.imageTintList = ColorStateList.valueOf(getColor(if (tab == selected) R.color.ampolla else R.color.tab_inactive))
+            button.isSelected = tab == selected
+        }
+        if (selected == Tab.HISTORY) history.load()
+    }
+
+    private fun toggleLive() {
+        when {
+            DisplayBridge.state.isCapturing -> stopService(Intent(this, LiveCaptureService::class.java))
+            !isOverlayEnabled() -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            else -> requestPermissions(livePermissions(), LIVE_PERMISSIONS_REQUEST_CODE)
+        }
+    }
+
+    private fun isOverlayEnabled(): Boolean =
+        getSystemService(AccessibilityManager::class.java)
+            .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            .any { it.resolveInfo.serviceInfo.packageName == packageName }
 
     private fun livePermissions(): Array<String> =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -96,69 +201,51 @@ class MainActivity : Activity() {
             arrayOf(Manifest.permission.RECORD_AUDIO)
         }
 
-    private fun showLiveState(state: LiveState) {
-        val display = state.display
-        val startButton = findViewById<Button>(R.id.start_live_capture)
-        startButton.setText(if (state.isCapturing) R.string.stop_live_capture else R.string.start_live_capture)
-        startButton.backgroundTintList = if (state.isCapturing) ColorStateList.valueOf(getColor(R.color.ink)) else null
-        findViewById<TextView>(R.id.live_status).text =
-            when {
-                !state.isCapturing -> getString(R.string.live_idle)
-                display is Display.Checked -> getString(display.verdict.labelId).uppercase()
-                else -> getString(R.string.live_listening)
-            }
-        findViewById<View>(R.id.live_verdict).visibility = if (display is Display.Checked) View.VISIBLE else View.GONE
-        if (display is Display.Checked) {
-            val title = findViewById<TextView>(R.id.live_verdict_title)
-            title.setText(display.verdict.bannerTitleId)
-            title.setTextColor(getColor(display.verdict.videoColorId))
-            findViewById<TextView>(R.id.live_claim).text = display.claim
-            findViewById<TextView>(R.id.live_reason).text = display.reason
-        }
-        val error = findViewById<TextView>(R.id.live_error)
-        error.text = state.errorMessage
-        error.visibility = if (state.errorMessage.isEmpty()) View.GONE else View.VISIBLE
-    }
-
-    private fun signIn() {
-        val email = findViewById<EditText>(R.id.email).text.toString().trim()
-        val password = findViewById<EditText>(R.id.password).text.toString()
-        val signInButton = findViewById<Button>(R.id.sign_in)
-        val errorText = findViewById<TextView>(R.id.sign_in_error)
-        signInButton.isEnabled = false
-        errorText.text = ""
-        Thread {
-            val result = runCatching { AuthClient.signIn(email, password) }
-            runOnUiThread {
-                signInButton.isEnabled = true
-                result.onSuccess { session ->
-                    SessionStore.save(this, session)
-                    showSessionState()
+    private fun ring(
+        viewId: Int,
+        delayMilliseconds: Long,
+    ): Pair<View, ObjectAnimator> {
+        val view = findViewById<View>(viewId)
+        return view to
+            ObjectAnimator
+                .ofPropertyValuesHolder(
+                    view,
+                    PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, RING_SCALE),
+                    PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, RING_SCALE),
+                    PropertyValuesHolder.ofFloat(View.ALPHA, RING_ALPHA, 0f),
+                ).apply {
+                    duration = RING_DURATION_MILLISECONDS
+                    startDelay = delayMilliseconds
+                    repeatCount = ValueAnimator.INFINITE
                 }
-                result.onFailure { error -> errorText.text = error.message }
+    }
+
+    private fun showLiveState(state: LiveState) {
+        val toggle = findViewById<ImageButton>(R.id.live_toggle)
+        toggle.setImageResource(if (state.isCapturing) R.drawable.falc_symbol_on_dark else R.drawable.falc_symbol)
+        toggle.setBackgroundResource(if (state.isCapturing) R.drawable.oval else R.drawable.oval_outline)
+        toggle.backgroundTintList = if (state.isCapturing) ColorStateList.valueOf(getColor(R.color.ampolla)) else null
+        toggle.contentDescription = getString(if (state.isCapturing) R.string.live_stop else R.string.live_start)
+        for ((view, animator) in rings) {
+            if (state.isCapturing && !animator.isStarted) animator.start()
+            if (!state.isCapturing && animator.isStarted) {
+                animator.cancel()
+                view.alpha = 0f
             }
-        }.start()
-    }
-
-    private fun showSessionState() {
-        val session = SessionStore.load(this)
-        findViewById<View>(R.id.sign_in_form).visibility = if (session == null) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.signed_in_content).visibility = if (session == null) View.GONE else View.VISIBLE
-        if (session != null) {
-            findViewById<TextView>(R.id.signed_in_as).text = getString(R.string.signed_in_as, session.email)
         }
-    }
-
-    private fun showTab(isStudio: Boolean) {
-        findViewById<View>(R.id.studio_tab).isSelected = isStudio
-        findViewById<View>(R.id.live_tab).isSelected = !isStudio
-        findViewById<View>(R.id.studio_panel).visibility = if (isStudio) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.live_panel).visibility = if (isStudio) View.GONE else View.VISIBLE
+        val indicator = findViewById<View>(R.id.live_indicator)
+        indicator.visibility = visibleIf(state.isCapturing)
+        indicator.showIndicator(state.display)
+        findViewById<TextView>(R.id.live_message).showMessage(state.errorMessage)
     }
 
     private companion object {
-        const val LIVE_RECORD_AUDIO_REQUEST_CODE = 1
+        const val TAG = "MainActivity"
+        const val LIVE_PERMISSIONS_REQUEST_CODE = 1
         const val SCREEN_CAPTURE_REQUEST_CODE = 2
-        const val STUDIO_RECORD_AUDIO_REQUEST_CODE = 3
+        const val STUDIO_PERMISSIONS_REQUEST_CODE = 3
+        const val RING_DURATION_MILLISECONDS = 2_400L
+        const val RING_SCALE = 1.7f
+        const val RING_ALPHA = 0.45f
     }
 }

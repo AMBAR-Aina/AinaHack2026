@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Kit / Verdict Banner: dark glass with a 2 dp border in the verdict colour. -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <solid android:color="@color/overlay_glass" />
-    <stroke android:width="2dp" android:color="@color/grey" />
-    <corners android:radius="16dp" />
-</shape>

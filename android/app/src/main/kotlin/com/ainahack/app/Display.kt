@@ -2,18 +2,6 @@ package com.ainahack.app
 
 import org.json.JSONObject
 
-// Declared from least to most severe, so ordinal ranks severity.
-enum class Verdict(
-    val labelId: Int,
-    val bannerTitleId: Int,
-    val videoColorId: Int,
-) {
-    GREEN(R.string.verdict_green, R.string.popup_verdict_green, R.color.verdict_green_video),
-    AMBER(R.string.verdict_amber, R.string.popup_verdict_amber, R.color.verdict_amber_video),
-    RED(R.string.verdict_red, R.string.popup_verdict_red, R.color.verdict_red_video),
-}
-
-// What the popup shows: exactly the server's last `display` message (docs/LIVE_PROTOCOL.md).
 sealed interface Display {
     data object Hidden : Display
 
@@ -21,8 +9,8 @@ sealed interface Display {
 
     data class Checked(
         val verdict: Verdict,
-        val claim: String,
         val reason: String,
+        val sources: List<Source>,
     ) : Display
 
     companion object {
@@ -34,9 +22,9 @@ sealed interface Display {
                 "listening" -> Listening
                 "verdict" ->
                     Checked(
-                        verdict = Verdict.valueOf(message.getString("verdict").uppercase()),
-                        claim = message.getString("claim"),
+                        verdict = Verdict.parse(message.getString("verdict")),
                         reason = message.getString("reason"),
+                        sources = parseWebSources(message.getJSONArray("sources")),
                     )
                 else -> throw IllegalArgumentException("Unknown display state: $state")
             }

@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipChildren="false"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:paddingStart="32dp"
+    android:paddingEnd="32dp">
+
+    <FrameLayout
+        android:layout_width="208dp"
+        android:layout_height="208dp"
+        android:clipChildren="false">
+
+        <View
+            android:id="@+id/live_ring_first"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:alpha="0"
+            android:background="@drawable/oval"
+            android:backgroundTint="@color/ampolla_accent" />
+
+        <View
+            android:id="@+id/live_ring_second"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:alpha="0"
+            android:background="@drawable/oval"
+            android:backgroundTint="@color/ampolla_accent" />
+
+        <ImageButton
+            android:id="@+id/live_toggle"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/oval_outline"
+            android:contentDescription="@string/live_start"
+            android:elevation="8dp"
+            android:padding="56dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/falc_symbol" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:layout_marginTop="56dp"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:id="@+id/live_indicator"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="@drawable/oval"
+            android:backgroundTint="@color/live_indicator"
+            android:visibility="gone">
+
+            <include layout="@layout/live_indicator" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/live_message"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center"
+            android:textColor="@color/grey"
+            android:textSize="13sp"
+            android:visibility="gone" />
+    </LinearLayout>
+</LinearLayout>
