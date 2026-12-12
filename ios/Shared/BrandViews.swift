@@ -14,7 +14,7 @@ struct LiveIndicator: View {
                 .accessibilityLabel("En repòs")
         case .listening(let since):
             ProgressView(
-                timerInterval: since...since.addingTimeInterval(DisplayState.listeningLoopSeconds),
+                timerInterval: since...since.addingTimeInterval(DisplayState.checkCapSeconds),
                 countsDown: false,
                 label: { EmptyView() },
                 currentValueLabel: { EmptyView() }

@@ -411,6 +411,18 @@ def meta_from_classification(classification: ScreenClassification) -> LiveDispla
     )
 
 
+UNREAD_SCREEN = ScreenClassification(
+    screen_kind=LiveScreenKind.OTHER, reel_identity="", visible_text=""
+)
+
+
+def is_same_reel(checked: ScreenClassification, seen: ScreenClassification) -> bool:
+    return bool(seen.author_handle) and (checked.source_app, checked.author_handle) == (
+        seen.source_app,
+        seen.author_handle,
+    )
+
+
 @dataclass
 class LiveSession:
     platform: LivePlatform
@@ -426,6 +438,7 @@ class LiveSession:
     check_task: asyncio.Task[None] | None = None
     last_fingerprint: int | None = None
     next_reel_screenshot: bytes = b""
+    checked_reel: ScreenClassification = UNREAD_SCREEN
 
     async def show(self, display: LiveDisplay) -> None:
         self.display = display
@@ -435,18 +448,27 @@ class LiveSession:
         await self.services.send_display(self.display, self.meta)
 
     async def handle_check(self) -> None:
-        if isinstance(self.display, HiddenDisplay):
+        if isinstance(self.display, HiddenDisplay) and not self.is_checking:
             self.next_reel_screenshot = b""
-            self.screenshot = b""
-            self.speech_pcm.clear()
-            self.screenshot_ready.clear()
-            self.speech_ready.clear()
-            await self.start_check()
+            self.clear_check()
+            self.meta = DEFAULT_LIVE_DISPLAY_META
+            await self.show(ListeningDisplay())
+            classification = asyncio.create_task(self.classify_when_ready())
+            self.check_task = asyncio.create_task(self.run_check(classification))
 
-    async def start_check(self) -> None:
-        self.meta = DEFAULT_LIVE_DISPLAY_META
-        await self.show(ListeningDisplay())
-        self.check_task = asyncio.create_task(self.run_check())
+    @property
+    def is_checking(self) -> bool:
+        return self.check_task is not None and not self.check_task.done()
+
+    def clear_check(self) -> None:
+        self.speech_pcm.clear()
+        self.screenshot = b""
+        self.screenshot_ready.clear()
+        self.speech_ready.clear()
+
+    async def classify_when_ready(self) -> ScreenClassification:
+        await self.screenshot_ready.wait()
+        return await asyncio.to_thread(self.services.classify_screen, self.screenshot)
 
     async def handle_frame(self, frame: LiveBinaryFrame) -> None:
         if self.mode == LiveMode.AUTO and frame.kind == LiveFrameKind.SCREENSHOT:
@@ -460,13 +482,16 @@ class LiveSession:
                 self.gather_speech(frame.payload)
         elif (
             isinstance(self.display, HiddenDisplay)
+            and not self.is_checking
             and self.next_reel_screenshot
             and frame.kind == LiveFrameKind.AUDIO
             and is_audible_pcm(frame.payload)
         ):
             self.gather_speech(frame.payload)
             if self.speech_ready.is_set():
-                await self.start_auto_check()
+                self.screenshot = self.next_reel_screenshot
+                self.next_reel_screenshot = b""
+                self.check_task = asyncio.create_task(self.run_auto_check())
 
     def gather_speech(self, pcm_chunk: bytes) -> None:
         self.speech_pcm.extend(pcm_chunk)
@@ -483,16 +508,26 @@ class LiveSession:
             self.next_reel_screenshot = jpeg_bytes
         self.last_fingerprint = fingerprint
 
-    async def start_auto_check(self) -> None:
-        self.screenshot = self.next_reel_screenshot
-        self.next_reel_screenshot = b""
-        self.screenshot_ready.set()
-        await self.start_check()
+    async def run_auto_check(self) -> None:
+        classification = asyncio.create_task(
+            asyncio.to_thread(self.services.classify_screen, self.screenshot)
+        )
+        try:
+            is_new_reel = not is_same_reel(self.checked_reel, await classification)
+        except FactCheckError as error:
+            LOGGER.warning("live_check outcome=error error=%s", error)
+            is_new_reel = False
+        if is_new_reel:
+            self.meta = DEFAULT_LIVE_DISPLAY_META
+            await self.show(ListeningDisplay())
+            await self.run_check(classification)
+        else:
+            self.clear_check()
 
-    async def run_check(self) -> None:
+    async def run_check(self, classification: asyncio.Task[ScreenClassification]) -> None:
         try:
             display = await asyncio.wait_for(
-                self.find_verdict(), timeout=self.timings.check_cap_seconds
+                self.find_verdict(classification), timeout=self.timings.check_cap_seconds
             )
         except TimeoutError:
             LOGGER.info("live_check outcome=cap")
@@ -502,15 +537,14 @@ class LiveSession:
             display = NO_CLAIM_DISPLAY
         await self.show(display)
         await asyncio.sleep(self.timings.verdict_seconds)
-        self.speech_pcm.clear()
-        self.screenshot = b""
-        self.screenshot_ready.clear()
-        self.speech_ready.clear()
+        self.clear_check()
         await self.show(HiddenDisplay())
 
-    async def find_verdict(self) -> VerdictDisplay:
-        await self.screenshot_ready.wait()
-        classification = await asyncio.to_thread(self.services.classify_screen, self.screenshot)
+    async def find_verdict(
+        self, classification_task: asyncio.Task[ScreenClassification]
+    ) -> VerdictDisplay:
+        classification = await classification_task
+        self.checked_reel = classification
         self.meta = meta_from_classification(classification)
         parts = [classification.visible_text]
         source_kind = SourceKind.TEXT

@@ -82,10 +82,15 @@ def make_pcm_speech(byte_count: int, *, amplitude: int = 3000) -> bytes:
     )
 
 
-def make_jpeg(*, dark_half: Literal["left", "right"]) -> bytes:
+def make_jpeg(*, dark_half: Literal["left", "right", "stripes"]) -> bytes:
     image = Image.new("L", (400, 860), color=255)
-    dark_box = (0, 0, 200, 860) if dark_half == "left" else (200, 0, 400, 860)
-    image.paste(0, dark_box)
+    dark_boxes = {
+        "left": ((0, 0, 200, 860),),
+        "right": ((200, 0, 400, 860),),
+        "stripes": ((0, 0, 100, 860), (200, 0, 300, 860)),
+    }[dark_half]
+    for dark_box in dark_boxes:
+        image.paste(0, dark_box)
     buffer = io.BytesIO()
     image.save(buffer, format="JPEG", quality=60)
     return buffer.getvalue()
@@ -107,6 +112,7 @@ def make_live_session(
     fact_check: FactCheck,
     displays: list[LiveDisplay],
     mode: LiveMode = LiveMode.TAP,
+    author_handle: Callable[[bytes], str] = lambda _jpeg: "",
 ) -> LiveSession:
     async def record(display: LiveDisplay, _meta: LiveDisplayMeta) -> None:
         displays.append(display)
@@ -115,11 +121,12 @@ def make_live_session(
         platform=LivePlatform.ANDROID,
         mode=mode,
         services=LiveSessionServices(
-            classify_screen=lambda _jpeg: ScreenClassification(
+            classify_screen=lambda jpeg: ScreenClassification(
                 screen_kind=screen_kind,
                 reel_identity="tiktok:@guru",
                 visible_text="",
                 source_app="TikTok",
+                author_handle=author_handle(jpeg),
             ),
             transcribe_audio=lambda _audio: "La lleixiu cura la grip.",
             check_text=lambda _text, _kind: fact_check,
@@ -181,18 +188,20 @@ class TestTapToCheck(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(displays, [ListeningDisplay(), NO_CLAIM_DISPLAY, HiddenDisplay()])
 
-    async def test_auto_mode_checks_each_new_reel_once(self) -> None:
+    async def test_auto_mode_checks_a_new_creator_but_not_a_scene_cut(self) -> None:
         displays: list[LiveDisplay] = []
+        guru_scene, guru_cut, nova = (
+            make_jpeg(dark_half=half) for half in ("left", "right", "stripes")
+        )
         session = make_live_session(
             LiveScreenKind.REEL,
             FactCheck(claims=(make_claim("La lleixiu cura la grip."),)),
             displays,
             LiveMode.AUTO,
+            lambda jpeg: "@nova" if jpeg == nova else "@guru",
         )
-        for reel in ("left", "left", "right"):
-            await session.handle_frame(
-                live_frame(LiveFrameKind.SCREENSHOT, make_jpeg(dark_half=reel))
-            )
+        for screen in (guru_scene, guru_cut, nova):
+            await session.handle_frame(live_frame(LiveFrameKind.SCREENSHOT, screen))
             await session.handle_frame(live_frame(LiveFrameKind.AUDIO, make_pcm_speech(6400)))
             await asyncio.gather(*filter(None, [session.check_task]))
         await session.close()

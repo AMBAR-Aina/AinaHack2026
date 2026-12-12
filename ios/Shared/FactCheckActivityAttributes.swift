@@ -47,12 +47,11 @@ enum DisplayState: Codable, Hashable {
     case listening(since: Date)
     case verdict(Verdict, claim: String, reason: String, sources: [Source])
 
-    static let listeningLoopSeconds: TimeInterval = 4
+    static let checkCapSeconds: TimeInterval = 15
 
     func continuing(from previous: DisplayState) -> DisplayState {
         switch (self, previous) {
-        case (.listening(let now), .listening(let since)):
-            now.timeIntervalSince(since) < Self.listeningLoopSeconds ? previous : self
+        case (.listening, .listening): previous
         default: self
         }
     }

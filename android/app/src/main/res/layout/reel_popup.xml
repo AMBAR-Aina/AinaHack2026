@@ -51,7 +51,8 @@
             android:layout_width="14dp"
             android:layout_height="14dp"
             android:contentDescription="@string/indicator_listening"
-            android:indeterminateTint="@color/white" />
+            android:indeterminateDrawable="@drawable/listening_spinner"
+            android:indeterminateDuration="900" />
 
         <ImageView
             android:id="@+id/tag_light_red"
