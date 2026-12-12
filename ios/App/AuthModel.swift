@@ -1,5 +1,7 @@
+import AuthenticationServices
 import Foundation
 import Security
+import SwiftUI
 
 @MainActor
 final class AuthModel: ObservableObject {
@@ -17,17 +19,42 @@ final class AuthModel: ObservableObject {
         }
     }
 
-    func signIn(email: String, password: String) async {
+    func signInWithGoogle(using webAuthentication: WebAuthenticationSession) async {
         isSigningIn = true
         message = ""
         do {
-            let signedIn = try await APIClient().signIn(email: email, password: password)
+            let client = try APIClient()
+            let callback = try await webAuthentication.authenticate(
+                using: client.googleSignInURL(),
+                callback: .customScheme(APIClient.callbackScheme),
+                preferredBrowserSession: .shared,
+                additionalHeaderFields: [:]
+            )
+            let signedIn = try await client.refresh(try Self.refreshToken(from: callback))
             try Keychain.save(signedIn)
             session = signedIn
+        } catch ASWebAuthenticationSessionError.canceledLogin {
         } catch {
             message = error.localizedDescription
         }
         isSigningIn = false
+    }
+
+    private static func refreshToken(from callback: URL) throws -> String {
+        var fragment = URLComponents()
+        fragment.query = callback.fragment
+        let query = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let items = (fragment.queryItems ?? []) + query
+        if let token = items.first(where: { $0.name == "refresh_token" })?.value {
+            return token
+        }
+        let reason = items.first { $0.name == "error_description" }?.value
+        throw GoogleSignInError(description: reason ?? callback.absoluteString)
+    }
+
+    struct GoogleSignInError: Error, LocalizedError {
+        let description: String
+        var errorDescription: String? { description }
     }
 
     func validAccessToken() async throws -> String {

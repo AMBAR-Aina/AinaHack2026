@@ -24,11 +24,6 @@ struct APIClient: Sendable {
         var errorDescription: String? { "Configura API_URL a Xcode." }
     }
 
-    private struct Credentials: Encodable {
-        let email: String
-        let password: String
-    }
-
     private struct RefreshRequest: Encodable {
         let refreshToken: String
     }
@@ -47,6 +42,8 @@ struct APIClient: Sendable {
         let checks: [StoredFactCheck]
     }
 
+    static let callbackScheme = "fals"
+
     private let session: URLSession
     private let baseURL: URL
 
@@ -61,8 +58,10 @@ struct APIClient: Sendable {
         session = URLSession(configuration: configuration)
     }
 
-    func signIn(email: String, password: String) async throws -> AuthSession {
-        try await send(json(path: "auth/sign-in", body: Credentials(email: email, password: password)))
+    func googleSignInURL() -> URL {
+        baseURL.appending(path: "auth/google").appending(queryItems: [
+            URLQueryItem(name: "redirect_to", value: "\(Self.callbackScheme)://auth")
+        ])
     }
 
     func refresh(_ refreshToken: String) async throws -> AuthSession {
