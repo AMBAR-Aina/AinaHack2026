@@ -2,19 +2,14 @@ package com.ainahack.app
 
 import android.Manifest
 import android.app.Activity
-import android.app.Dialog
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.graphics.drawable.AnimationDrawable
-import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.InsetDrawable
 import android.transition.TransitionManager
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
-import android.view.Window
 import android.view.animation.OvershootInterpolator
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -87,7 +82,7 @@ class StudioPanel(
     init {
         draft.onTextChanged(::render)
         record.setOnClickListener { recordTapped() }
-        clear.setOnClickListener { clearAll() }
+        clear.setOnClickListener { confirmClear() }
         check.setOnClickListener { checkDraft() }
         transcript.onClaimsTapped = ::showClaims
         render()
@@ -230,15 +225,19 @@ class StudioPanel(
     }
 
     private fun showClaims(phraseClaims: List<Claim>) {
-        val dialog = Dialog(activity)
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val cards = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         for (claim in phraseClaims) cards.addView(claimCard(cards, claim))
-        dialog.setContentView(cards)
-        val sideMarginPixels = (DIALOG_SIDE_MARGIN_DP * activity.resources.displayMetrics.density).toInt()
-        dialog.window?.setBackgroundDrawable(InsetDrawable(ColorDrawable(Color.TRANSPARENT), sideMarginPixels, 0, sideMarginPixels, 0))
-        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        dialog.show()
+        showDialog(activity, cards)
+    }
+
+    private fun confirmClear() {
+        val dialog = showDialog(activity, View.inflate(activity, R.layout.clear_script_dialog, null))
+        dialog.findViewById<View>(R.id.clear_script_confirm).setOnClickListener {
+            dialog.dismiss()
+            clearResults()
+            render()
+        }
+        dialog.findViewById<View>(R.id.clear_script_cancel).setOnClickListener { dialog.dismiss() }
     }
 
     private fun recordingFinished() {
@@ -251,12 +250,6 @@ class StudioPanel(
 
     private fun finishCheck() {
         phase = phase.adding(-1)
-        render()
-    }
-
-    private fun clearAll() {
-        draft.setText("")
-        clearResults()
         render()
     }
 
@@ -299,7 +292,7 @@ class StudioPanel(
         record.setBackgroundResource(if (isRecording) R.drawable.oval else R.drawable.oval_outline)
         record.backgroundTintList = if (isRecording) ColorStateList.valueOf(activity.getColor(R.color.verdict_red)) else null
         record.contentDescription = activity.getString(if (isRecording) R.string.studio_stop else R.string.studio_record)
-        clear.visibility = visibleIf(isIdle && (draft.text.isNotEmpty() || phrases.isNotEmpty()))
+        clear.visibility = visibleIf(isIdle && phrases.isNotEmpty())
         check.visibility = visibleIf(!isRecording)
         check.showEnabled(isIdle && draft.text.isNotBlank(), isBusy = isChecking)
         checkArrow.visibility = visibleIf(!isChecking)
@@ -313,7 +306,6 @@ class StudioPanel(
         const val PARALLEL_REQUESTS = 4
         const val IDLE_THREAD_SECONDS = 30L
         const val RISE_MILLISECONDS = 420L
-        const val DIALOG_SIDE_MARGIN_DP = 20
         const val PRESSED_SCALE = 0.8f
         const val TALLY_NUMBER_SP = 20f
     }

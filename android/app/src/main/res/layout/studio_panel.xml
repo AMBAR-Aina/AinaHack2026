@@ -5,14 +5,32 @@
     android:orientation="vertical"
     android:visibility="gone">
 
-    <include
-        android:id="@+id/studio_tally"
-        layout="@layout/verdict_tally"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginStart="20dp"
         android:layout_marginTop="24dp"
-        android:layout_marginEnd="20dp" />
+        android:layout_marginEnd="8dp"
+        android:gravity="end|center_vertical"
+        android:orientation="horizontal">
+
+        <include
+            android:id="@+id/studio_tally"
+            layout="@layout/verdict_tally"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1" />
+
+        <ImageButton
+            android:id="@+id/studio_clear"
+            style="@style/RoundButton"
+            android:layout_marginStart="8dp"
+            android:background="@null"
+            android:contentDescription="@string/studio_clear"
+            android:src="@drawable/ic_trash"
+            android:tint="@color/grey"
+            android:visibility="gone" />
+    </LinearLayout>
 
     <ScrollView
         android:id="@+id/studio_scroll"
@@ -98,15 +116,6 @@
                 android:contentDescription="@string/studio_recording"
                 android:visibility="gone" />
         </FrameLayout>
-
-        <ImageButton
-            android:id="@+id/studio_clear"
-            style="@style/RoundButton"
-            android:background="@null"
-            android:contentDescription="@string/studio_clear"
-            android:src="@drawable/ic_close"
-            android:tint="@color/grey"
-            android:visibility="gone" />
 
         <FrameLayout
             android:id="@+id/studio_check"

@@ -7,14 +7,10 @@ import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
 import android.animation.ValueAnimator
 import android.app.Activity
-import android.app.Dialog
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.InsetDrawable
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
@@ -25,8 +21,6 @@ import android.provider.Settings
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.View
-import android.view.ViewGroup
-import android.view.Window
 import android.view.accessibility.AccessibilityManager
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
@@ -232,19 +226,13 @@ class MainActivity : Activity() {
     }
 
     private fun showOverlaySetup() {
-        val dialog = Dialog(this)
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dialog.setContentView(R.layout.overlay_setup_dialog)
-        val sideMarginPixels = (DIALOG_SIDE_MARGIN_DP * resources.displayMetrics.density).toInt()
-        dialog.window?.setBackgroundDrawable(InsetDrawable(ColorDrawable(Color.TRANSPARENT), sideMarginPixels, 0, sideMarginPixels, 0))
-        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        val dialog = showDialog(this, View.inflate(this, R.layout.overlay_setup_dialog, null))
         dialog.findViewById<View>(R.id.overlay_setup_open).setOnClickListener {
             dialog.dismiss()
             DisplayBridge.isWaitingForOverlay = true
             startActivity(overlaySettingsIntent())
         }
         dialog.findViewById<View>(R.id.overlay_setup_later).setOnClickListener { dialog.dismiss() }
-        dialog.show()
     }
 
     private fun overlaySettingsIntent(): Intent {
@@ -372,7 +360,6 @@ class MainActivity : Activity() {
         const val TOGGLE_PRESS_SCALE = 0.88f
         const val TOGGLE_SWING_DEGREES = -28f
         const val TOGGLE_OVERSHOOT = 2.5f
-        const val DIALOG_SIDE_MARGIN_DP = 20
         const val SETTINGS_HIGHLIGHT_KEY = ":settings:fragment_args_key"
         const val SETTINGS_HIGHLIGHT_ARGUMENTS = ":settings:show_fragment_args"
     }

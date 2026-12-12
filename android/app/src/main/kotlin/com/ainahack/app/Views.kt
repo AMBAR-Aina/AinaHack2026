@@ -1,13 +1,19 @@
 package com.ainahack.app
 
+import android.app.Activity
+import android.app.Dialog
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.InsetDrawable
 import android.net.Uri
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -70,6 +76,20 @@ fun claimCard(
     return card
 }
 
+fun showDialog(
+    activity: Activity,
+    content: View,
+): Dialog {
+    val dialog = Dialog(activity)
+    dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+    dialog.setContentView(content)
+    val sideMarginPixels = (DIALOG_SIDE_MARGIN_DP * activity.resources.displayMetrics.density).toInt()
+    dialog.window?.setBackgroundDrawable(InsetDrawable(ColorDrawable(Color.TRANSPARENT), sideMarginPixels, 0, sideMarginPixels, 0))
+    dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    dialog.show()
+    return dialog
+}
+
 fun visibleIf(isVisible: Boolean): Int = if (isVisible) View.VISIBLE else View.GONE
 
 fun View.showEnabled(
@@ -123,3 +143,4 @@ private val TALLY_IDS =
 
 private const val BADGE_TO_NUMBER_RATIO = 0.9f
 private const val DISABLED_ALPHA = 0.4f
+private const val DIALOG_SIDE_MARGIN_DP = 20
