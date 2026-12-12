@@ -3,10 +3,12 @@ import base64
 import binascii
 import hashlib
 import logging
+import secrets
 import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import cache
@@ -123,6 +125,19 @@ from .supabase_auth import (
 )
 
 LOGGER = logging.getLogger(__name__)
+LIVE_SESSION_TAG: ContextVar[str] = ContextVar("live_session_tag", default="")
+BASE_LOG_RECORD_FACTORY = logging.getLogRecordFactory()
+
+
+def make_tagged_log_record(*args: object, **kwargs: object) -> logging.LogRecord:
+    record = BASE_LOG_RECORD_FACTORY(*args, **kwargs)
+    session_tag = LIVE_SESSION_TAG.get()
+    if session_tag:
+        record.msg = f"[{session_tag}] {record.msg}"
+    return record
+
+
+logging.setLogRecordFactory(make_tagged_log_record)
 MAX_AUDIO_BYTES = 4 * 1024 * 1024
 RSS_CACHE_TTL = timedelta(seconds=300)
 RSS_STALE_MAX_TTL = timedelta(minutes=30)
@@ -1271,6 +1286,7 @@ async def live_capture_socket(websocket: WebSocket) -> None:
     try:
         hello = parse_hello(await receive_live_hello(websocket))
         platform = hello.platform
+        LIVE_SESSION_TAG.set(f"live {platform.value} {secrets.token_hex(3)}")
         user_id = (
             (
                 await asyncio.to_thread(

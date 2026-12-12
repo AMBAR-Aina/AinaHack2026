@@ -63,12 +63,9 @@ final class FactCheckMode: ObservableObject {
                 if self?.isSelecting == true { await self?.stop() }
             }
         }
-        session.onStopped = { [weak self] error in
+        session.onStopped = { [weak self] _ in
             Task { @MainActor in
-                if self?.isRunning == true {
-                    self?.message = error.localizedDescription
-                    await self?.stop()
-                }
+                if self?.isRunning == true { await self?.stop() }
             }
         }
         session.onFilter = { [weak self] filter in
@@ -136,9 +133,6 @@ final class FactCheckMode: ObservableObject {
                 let connection = try LiveConnection(accessToken: accessToken)
                 connection.onDisplayState = { [weak self] state in
                     Task { @MainActor in await self?.show(state) }
-                }
-                connection.onError = { [weak self] error in
-                    Task { @MainActor in self?.message = error.localizedDescription }
                 }
                 let pipeline = CapturePipeline(connection: connection) { [weak self] error in
                     Task { @MainActor in

@@ -45,7 +45,7 @@ HANDLE_SEGMENT_PATTERN = re.compile(r"(@[A-Za-z0-9_.-]{1,64})\s*:")
 SAME_CONTENT_OVERLAP_THRESHOLD = 0.40
 FEED_SAME_TEXT_OVERLAP_THRESHOLD = 0.80
 FEED_VIEWPORT_STABILITY_OVERLAP = 0.25
-FEED_SWITCH_CONFIRMATION_FRAMES = 2
+SWITCH_CONFIRMATION_FRAMES = 2
 MIN_HANDLE_PREFIX_CHARS = 4
 CLAIM_SEGMENT_OVERLAP_THRESHOLD = 0.50
 MIN_FUZZY_SHARED_TOKENS = 2
@@ -585,6 +585,7 @@ class LiveSession:
     verdict_cache: dict[str, CachedVerdictRecord] = field(default_factory=dict)
     pending_switch_id: str = ""
     pending_switch_text: str = ""
+    pending_switch_received_at: float = 0.0
     pending_switch_frames: int = 0
     in_flight_reel_id: str = ""
     active_check_task: asyncio.Task[None] | None = None
@@ -857,13 +858,18 @@ class LiveSession:
     def clear_pending_switch(self) -> None:
         self.pending_switch_id = ""
         self.pending_switch_text = ""
+        self.pending_switch_received_at = 0.0
         self.pending_switch_frames = 0
 
-    def should_defer_feed_switch(
+    def should_defer_switch(
         self,
         classification: ScreenClassification,
+        frame_received_at: float,
     ) -> bool:
-        if (
+        is_unsettled_reel = bool(self.current_reel_id) and requires_audio_for_screen_kind(
+            classification.screen_kind
+        )
+        is_unsettled_feed = (
             classification.screen_kind == LiveScreenKind.FEED
             and self.current_screen_kind == LiveScreenKind.FEED
             and self.current_reel_id
@@ -873,20 +879,22 @@ class LiveSession:
                 classification.visible_text,
                 threshold=FEED_VIEWPORT_STABILITY_OVERLAP,
             )
-        ):
+        )
+        if is_unsettled_reel or is_unsettled_feed:
             if self.pending_switch_id and is_same_content(
                 self.pending_switch_id,
                 self.pending_switch_text,
                 classification.reel_identity,
                 classification.visible_text,
-                screen_kind=LiveScreenKind.FEED,
+                screen_kind=classification.screen_kind,
             ):
                 self.pending_switch_frames += 1
             else:
                 self.pending_switch_id = classification.reel_identity
                 self.pending_switch_text = classification.visible_text
+                self.pending_switch_received_at = frame_received_at
                 self.pending_switch_frames = 1
-            return self.pending_switch_frames < FEED_SWITCH_CONFIRMATION_FRAMES
+            return self.pending_switch_frames < SWITCH_CONFIRMATION_FRAMES
         self.clear_pending_switch()
         return False
 
@@ -928,12 +936,13 @@ class LiveSession:
                     classification.reel_identity,
                     classification.visible_text,
                 )
-            elif not self.should_defer_feed_switch(classification):
+            elif not self.should_defer_switch(classification, frame_received_at):
+                switch_received_at = self.pending_switch_received_at or frame_received_at
                 self.clear_pending_switch()
                 await self.handle_new_reel(
                     classification.reel_identity,
                     classification.visible_text,
-                    frame_received_at=frame_received_at,
+                    frame_received_at=switch_received_at,
                 )
         else:
             self.reset_active_item()
@@ -986,6 +995,7 @@ class LiveSession:
         frame_received_at: float = 0.0,
     ) -> None:
         had_previous_item = bool(self.current_reel_id)
+        LOGGER.info("live_item new reel_id=%s previous=%s", reel_id, self.current_reel_id)
         self.cancel_active_check()
         self.current_reel_id = reel_id
         self.current_reel_aliases = {reel_id}

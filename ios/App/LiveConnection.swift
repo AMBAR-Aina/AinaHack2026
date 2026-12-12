@@ -26,7 +26,6 @@ final class LiveConnection: @unchecked Sendable {
     }
 
     var onDisplayState: (@Sendable (DisplayState) -> Void)?
-    var onError: (@Sendable (Error) -> Void)?
 
     private let url: URL
     private let accessToken: @Sendable () async throws -> String
@@ -102,7 +101,6 @@ final class LiveConnection: @unchecked Sendable {
             do {
                 if let self { try await self.sendHello(on: socket) }
             } catch {
-                self?.onError?(error)
                 socket.cancel(with: .policyViolation, reason: nil)
             }
         }
@@ -130,7 +128,6 @@ final class LiveConnection: @unchecked Sendable {
                 }
             } catch {
                 if Task.isCancelled { return }
-                onError?(error)
                 onDisplayState?(.hidden)
                 scheduleReconnect()
                 return
