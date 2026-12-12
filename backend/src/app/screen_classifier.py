@@ -1,9 +1,12 @@
 import base64
+import io
+import itertools
 
 import httpx
+from PIL import Image
 from pydantic import BaseModel, Field, ValidationError
 
-from .domain import FactCheckError, LiveScreenKind, ScreenClassification
+from .domain import FactCheckError, LiveProtocolError, LiveScreenKind, ScreenClassification
 
 CLASSIFIER_MODEL = "gpt-4.1-mini"
 GEMINI_CLASSIFIER_MODEL = "gemini-2.5-flash"
@@ -18,9 +21,9 @@ HTTP_CLIENT = httpx.Client(
         keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS,
     ),
 )
-FRAME_SIZE_CHANGE_RATIO = 0.04
-FRAME_SAMPLE_STRIDE = 64
-FRAME_DIFF_THRESHOLD = 0.08
+FINGERPRINT_WIDTH_PIXELS = 9
+FINGERPRINT_HEIGHT_PIXELS = 8
+SCREEN_CHANGE_MIN_DIFFERENT_BITS = 12
 GEMINI_MEDIA_RESOLUTION = "MEDIA_RESOLUTION_MEDIUM"
 GEMINI_RESPONSE_SCHEMA: dict[str, object] = {
     "type": "OBJECT",
@@ -106,25 +109,25 @@ class GeminiResponse(BaseModel):
     candidates: tuple[GeminiCandidate, ...] = Field(min_length=1)
 
 
-def has_frame_changed(previous_jpeg: bytes, current_jpeg: bytes) -> bool:
-    if previous_jpeg:
-        if previous_jpeg == current_jpeg:
-            return False
-        max_length = max(len(previous_jpeg), len(current_jpeg))
-        size_delta_ratio = abs(len(previous_jpeg) - len(current_jpeg)) / max_length
-        if size_delta_ratio >= FRAME_SIZE_CHANGE_RATIO:
-            return True
-        min_length = min(len(previous_jpeg), len(current_jpeg))
-        sampled_positions = range(0, min_length, FRAME_SAMPLE_STRIDE)
-        total_samples = 0
-        differing_samples = 0
-        for position in sampled_positions:
-            total_samples += 1
-            if previous_jpeg[position] != current_jpeg[position]:
-                differing_samples += 1
-        if total_samples > 0:
-            return (differing_samples / total_samples) >= FRAME_DIFF_THRESHOLD
-    return True
+def screen_fingerprint(jpeg_bytes: bytes) -> int:
+    size = (FINGERPRINT_WIDTH_PIXELS, FINGERPRINT_HEIGHT_PIXELS)
+    try:
+        with Image.open(io.BytesIO(jpeg_bytes)) as image:
+            image.draft("L", (FINGERPRINT_WIDTH_PIXELS * 8, FINGERPRINT_HEIGHT_PIXELS * 8))
+            pixels = image.convert("L").resize(size, Image.Resampling.BOX).tobytes()
+    except (OSError, Image.DecompressionBombError) as error:
+        raise LiveProtocolError("Screenshot frame is not a valid JPEG.") from error
+    fingerprint = 0
+    for row_start in range(0, len(pixels), FINGERPRINT_WIDTH_PIXELS):
+        row = pixels[row_start : row_start + FINGERPRINT_WIDTH_PIXELS]
+        for left, right in itertools.pairwise(row):
+            fingerprint = (fingerprint << 1) | int(left < right)
+    return fingerprint
+
+
+def has_screen_changed(previous_fingerprint: int, current_fingerprint: int) -> bool:
+    different_bits = (previous_fingerprint ^ current_fingerprint).bit_count()
+    return different_bits >= SCREEN_CHANGE_MIN_DIFFERENT_BITS
 
 
 def to_screen_classification(classified: ClassifiedScreenPayload) -> ScreenClassification:

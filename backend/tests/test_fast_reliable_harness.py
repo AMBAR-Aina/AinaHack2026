@@ -1,4 +1,5 @@
 import asyncio
+import io
 import json
 import struct
 import threading
@@ -6,6 +7,7 @@ import time
 import unittest
 from collections.abc import Callable
 from datetime import UTC, datetime
+from typing import Literal
 from unittest.mock import patch
 
 from app.api import Settings, build_transcriber
@@ -68,6 +70,7 @@ from app.openai_fact_checker import (
     parse_fact_check,
 )
 from app.screen_classifier import CLASSIFIER_MODEL, GEMINI_CLASSIFIER_MODEL
+from PIL import Image
 from pydantic import SecretStr
 
 
@@ -80,6 +83,15 @@ def make_pcm_speech(byte_count: int, *, amplitude: int = 3000) -> bytes:
     return struct.pack(
         f"<{sample_count}h", *(amplitude if i % 2 == 0 else -amplitude for i in range(sample_count))
     )
+
+
+def make_jpeg(*, dark_half: Literal["left", "right"]) -> bytes:
+    image = Image.new("L", (400, 860), color=255)
+    dark_box = (0, 0, 200, 860) if dark_half == "left" else (200, 0, 400, 860)
+    image.paste(0, dark_box)
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", quality=60)
+    return buffer.getvalue()
 
 
 def make_claim(text: str, *, verdict: Verdict = Verdict.RED) -> Claim:
@@ -322,8 +334,11 @@ class TestLiveSessionContentRules(unittest.IsolatedAsyncioTestCase):
     async def test_concurrent_classification_drops_stale_frame_and_preserves_drift(self) -> None:
         displays: list[LiveDisplay] = []
 
+        old_frame = make_jpeg(dark_half="left")
+        new_frame = make_jpeg(dark_half="right")
+
         def slow_then_fast_classifier(jpeg: bytes) -> ScreenClassification:
-            if jpeg == b"frame-1-old":
+            if jpeg == old_frame:
                 time.sleep(0.08)
                 return ScreenClassification(
                     screen_kind=LiveScreenKind.FEED,
@@ -353,9 +368,9 @@ class TestLiveSessionContentRules(unittest.IsolatedAsyncioTestCase):
             ),
         )
         worker = asyncio.create_task(session.run_screenshot_worker())
-        session.enqueue_screenshot(b"frame-1-old")
+        session.enqueue_screenshot(old_frame)
         await asyncio.sleep(0.01)
-        session.enqueue_screenshot(b"frame-2-new-much-longer")
+        session.enqueue_screenshot(new_frame)
         await asyncio.sleep(0.15)
         await drain_tasks(session)
 

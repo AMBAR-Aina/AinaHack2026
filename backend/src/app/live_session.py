@@ -2,6 +2,7 @@ import array
 import asyncio
 import io
 import logging
+import math
 import re
 import struct
 import sys
@@ -37,7 +38,7 @@ from .domain import (
     VerdictDisplay,
     links_to_json,
 )
-from .screen_classifier import has_frame_changed
+from .screen_classifier import has_screen_changed, screen_fingerprint
 
 LOGGER = logging.getLogger(__name__)
 TOKEN_PATTERN = re.compile(r"[a-z0-9]{3,}")
@@ -52,6 +53,7 @@ MIN_FUZZY_SHARED_TOKENS = 2
 SIGNIFICANT_TEXT_GROWTH_CHARS = 80
 MAX_CONSECUTIVE_CLASSIFIER_ERRORS = 3
 MAX_CONCURRENT_CLASSIFICATIONS = 1
+SCREEN_RECLASSIFY_INTERVAL_SECONDS = 10.0
 PLATFORM_TOKENS = frozenset(
     {
         "tiktok",
@@ -563,7 +565,8 @@ class LiveSession:
     current_visible_text: str = ""
     checked_visible_text: str = ""
     last_jpeg: bytes = b""
-    last_dispatched_jpeg: bytes = b""
+    last_dispatched_fingerprint: int = 0
+    last_dispatched_at: float = -math.inf
     pending_screenshot: bytes = b""
     pending_screenshot_at: float = 0.0
     screenshot_event: asyncio.Event = field(default_factory=asyncio.Event)
@@ -652,15 +655,27 @@ class LiveSession:
             jpeg_bytes = self.pending_screenshot
             captured_at = self.pending_screenshot_at
             self.pending_screenshot = b""
-            if jpeg_bytes and has_frame_changed(self.last_dispatched_jpeg, jpeg_bytes):
-                self.last_dispatched_jpeg = jpeg_bytes
-                self.frame_sequence += 1
-                sequence = self.frame_sequence
-                task = asyncio.create_task(
-                    self.classify_and_apply_frame(sequence, jpeg_bytes, captured_at)
-                )
-                self.classification_tasks.add(task)
-                task.add_done_callback(self.classification_tasks.discard)
+            if jpeg_bytes:
+                fingerprint = screen_fingerprint(jpeg_bytes)
+                if self.should_classify_screen(fingerprint, captured_at):
+                    self.dispatch_classification(jpeg_bytes, fingerprint, captured_at)
+
+    def should_classify_screen(self, fingerprint: int, captured_at: float) -> bool:
+        seconds_since_dispatch = captured_at - self.last_dispatched_at
+        return seconds_since_dispatch >= SCREEN_RECLASSIFY_INTERVAL_SECONDS or has_screen_changed(
+            self.last_dispatched_fingerprint, fingerprint
+        )
+
+    def dispatch_classification(
+        self, jpeg_bytes: bytes, fingerprint: int, captured_at: float
+    ) -> None:
+        self.last_dispatched_fingerprint = fingerprint
+        self.last_dispatched_at = captured_at
+        self.frame_sequence += 1
+        sequence = self.frame_sequence
+        task = asyncio.create_task(self.classify_and_apply_frame(sequence, jpeg_bytes, captured_at))
+        self.classification_tasks.add(task)
+        task.add_done_callback(self.classification_tasks.discard)
 
     async def classify_and_apply_frame(
         self,
@@ -705,44 +720,6 @@ class LiveSession:
                                 classification,
                                 frame_received_at=captured_at,
                             )
-
-    async def handle_screenshot(self, jpeg_bytes: bytes) -> None:
-        if has_frame_changed(self.last_dispatched_jpeg, jpeg_bytes):
-            self.last_dispatched_jpeg = jpeg_bytes
-            self.frame_sequence += 1
-            sequence = self.frame_sequence
-            captured_at = time.monotonic()
-            started_at = time.monotonic()
-            try:
-                classification = await asyncio.to_thread(self.services.classify_screen, jpeg_bytes)
-            except FactCheckError as error:
-                self.consecutive_classifier_errors += 1
-                LOGGER.warning(
-                    "Screen classification failed (%d/%d): %s",
-                    self.consecutive_classifier_errors,
-                    MAX_CONSECUTIVE_CLASSIFIER_ERRORS,
-                    error,
-                )
-                if self.consecutive_classifier_errors >= MAX_CONSECUTIVE_CLASSIFIER_ERRORS:
-                    raise
-            else:
-                classify_ms = elapsed_milliseconds(started_at)
-                async with self.apply_lock:
-                    if sequence > self.last_applied_sequence:
-                        self.last_applied_sequence = sequence
-                        self.consecutive_classifier_errors = 0
-                        self.last_jpeg = jpeg_bytes
-                        self.last_classify_ms = classify_ms
-                        LOGGER.info(
-                            "live_stage classify_ms=%d screen_kind=%s reel_id=%s",
-                            classify_ms,
-                            classification.screen_kind.value,
-                            classification.reel_identity,
-                        )
-                        await self.apply_classification(
-                            classification,
-                            frame_received_at=captured_at,
-                        )
 
     def is_active_item(
         self,
@@ -1341,4 +1318,5 @@ class LiveSession:
         self.pre_roll_total_bytes = 0
         self.pending_screenshot = b""
         self.last_jpeg = b""
-        self.last_dispatched_jpeg = b""
+        self.last_dispatched_fingerprint = 0
+        self.last_dispatched_at = -math.inf
