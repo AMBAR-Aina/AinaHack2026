@@ -15,7 +15,6 @@
     <color name="verdict_green_video">#35B37E</color>
     <color name="verdict_amber_video">#F0A23B</color>
     <color name="verdict_red_video">#E5484D</color>
-    <color name="live_indicator">#D1000000</color>
     <color name="overlay_card">#DB000000</color>
     <color name="pixel_off">#4A4A48</color>
 </resources>
