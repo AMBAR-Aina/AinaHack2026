@@ -208,6 +208,32 @@
     background: var(--color-paper-2);
   }
 
+  .chip-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--color-line);
+    border-radius: 999px;
+    background: var(--falc-white);
+    padding: 7px 13px;
+    font-size: 13px;
+    text-align: left;
+    transition:
+      border-color 120ms ease,
+      background-color 120ms ease;
+  }
+
+  .chip-button:hover:not(:disabled) {
+    border-color: var(--color-ampolla-2);
+  }
+
+  .chip-button[aria-current="true"] {
+    border-color: var(--color-ampolla);
+    background: var(--color-salvia);
+    color: var(--color-ampolla);
+    font-weight: 700;
+  }
+
   .claim-caption {
     color: white;
     font-weight: 700;
