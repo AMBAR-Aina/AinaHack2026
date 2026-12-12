@@ -5,10 +5,10 @@ from pydantic import BaseModel, Field, ValidationError
 
 from .domain import FactCheckError, LiveScreenKind, ScreenClassification
 
-CLASSIFIER_MODEL = "gpt-5.4-mini"
-GEMINI_CLASSIFIER_MODEL = "gemini-2.5-flash"
-CLASSIFIER_MAX_OUTPUT_TOKENS = 400
-CLASSIFIER_TIMEOUT = httpx.Timeout(8.0, connect=3.0)
+CLASSIFIER_MODEL = "gpt-5.4"
+GEMINI_CLASSIFIER_MODEL = "gemini-2.5-pro"
+CLASSIFIER_MAX_OUTPUT_TOKENS = 1024
+CLASSIFIER_TIMEOUT = httpx.Timeout(15.0, connect=3.0)
 HTTP_CLIENT = httpx.Client(
     timeout=CLASSIFIER_TIMEOUT,
     limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
@@ -145,7 +145,7 @@ def classify_screen_with_gemini(
                     "mediaResolution": GEMINI_MEDIA_RESOLUTION,
                     "responseMimeType": "application/json",
                     "responseSchema": GEMINI_RESPONSE_SCHEMA,
-                    "thinkingConfig": {"thinkingBudget": 0},
+                    "thinkingConfig": {"thinkingBudget": 128},
                 },
             },
             timeout=CLASSIFIER_TIMEOUT,
