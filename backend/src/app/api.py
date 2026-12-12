@@ -51,6 +51,7 @@ from .application import (
     answer_spoken_analytics_question,
     apply_pipeline_limits,
     build_analytics_dashboard,
+    confirm_source_quotes,
     fetch_recent_fact_checks,
     run_staged_fact_check,
     run_with_failover,
@@ -141,6 +142,7 @@ from .openai_fact_checker import (
 from .openai_transcription import transcribe_with_openai
 from .rss_news import NewsArticle, fetch_news_articles, select_relevant_articles_by_keywords
 from .screen_classifier import classify_screen_with_gemini, classify_screen_with_openai
+from .source_pages import read_page_text
 from .supabase_auth import (
     SupabaseAuthConfig,
     exchange_code,
@@ -173,6 +175,16 @@ def make_tagged_log_record(*args: object, **kwargs: object) -> logging.LogRecord
 
 
 logging.setLogRecordFactory(make_tagged_log_record)
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
+
+def start_live_session_log(platform: LivePlatform, user_id: str | None) -> None:
+    LIVE_SESSION_TAG.set(
+        f"live {platform.value} {secrets.token_hex(3)} user={user_id or 'anonymous'}"
+    )
+    LOGGER.info("live_start")
+
+
 MAX_AUDIO_BYTES = 4 * 1024 * 1024
 RSS_CACHE_TTL = timedelta(seconds=300)
 RSS_STALE_MAX_TTL = timedelta(minutes=30)
@@ -576,10 +588,9 @@ def get_signed_in_user(
     credentials: Annotated[HTTPAuthorizationCredentials, Depends(HTTPBearer())],
     config: Annotated[SupabaseAuthConfig, Depends(get_supabase_auth_config)],
 ) -> SignedInUser:
-    return SignedInUser(
-        user=get_verified_user(config, access_token=credentials.credentials, now=datetime.now(UTC)),
-        access_token=credentials.credentials,
-    )
+    user = get_verified_user(config, access_token=credentials.credentials, now=datetime.now(UTC))
+    LOGGER.info("user=%s", user.id)
+    return SignedInUser(user=user, access_token=credentials.credentials)
 
 
 def get_optional_user_id(
@@ -590,11 +601,14 @@ def get_optional_user_id(
 ) -> str | None:
     if credentials:
         config = get_supabase_auth_config(settings)
-        return get_verified_user(
+        user_id = get_verified_user(
             config,
             access_token=credentials.credentials,
             now=datetime.now(UTC),
         ).id
+        LOGGER.info("user=%s", user_id)
+        return user_id
+    LOGGER.info("user=anonymous")
     return None
 
 
@@ -889,11 +903,14 @@ def build_engine_checker(
                 web_search=engine.evidence == EvidenceMode.RSS_AND_WEB,
                 keep_unsourced_amber=config.pipeline.no_evidence == NoEvidencePolicy.AMBER,
             )
-            return apply_pipeline_limits(
-                check_with_openai(
-                    text, api_key=openai_key, options=grounded_options, models=engine.llm
+            return confirm_source_quotes(
+                apply_pipeline_limits(
+                    check_with_openai(
+                        text, api_key=openai_key, options=grounded_options, models=engine.llm
+                    ),
+                    config.pipeline,
                 ),
-                config.pipeline,
+                read_page_text,
             )
 
         return check_grounded
@@ -1545,13 +1562,18 @@ def make_live_background_scheduler(
     return persist_tasks, schedule_background
 
 
+async def close_live_socket(websocket: WebSocket, code: int, reason: str) -> None:
+    LOGGER.warning("live_closed code=%d reason=%s", code, reason)
+    await websocket.close(code=code, reason=reason[:WS_MAX_REASON_CHARS])
+
+
 @app.websocket("/v1/live")
 async def live_capture_socket(websocket: WebSocket) -> None:
     await websocket.accept()
     try:
         settings = get_settings()
     except HTTPException as error:
-        await websocket.close(code=WS_POLICY_VIOLATION_CODE, reason=str(error.detail))
+        await close_live_socket(websocket, WS_POLICY_VIOLATION_CODE, str(error.detail))
         return
 
     persist_tasks, schedule_live_background = make_live_background_scheduler(
@@ -1561,7 +1583,6 @@ async def live_capture_socket(websocket: WebSocket) -> None:
     try:
         hello = parse_hello(await receive_live_hello(websocket))
         platform = hello.platform
-        LIVE_SESSION_TAG.set(f"live {platform.value} {secrets.token_hex(3)}")
         user_id = (
             (
                 await asyncio.to_thread(
@@ -1574,6 +1595,7 @@ async def live_capture_socket(websocket: WebSocket) -> None:
             if hello.access_token
             else None
         )
+        start_live_session_log(platform, user_id)
         services = build_live_services(
             settings,
             websocket,
@@ -1588,10 +1610,10 @@ async def live_capture_socket(websocket: WebSocket) -> None:
         return
     except (LiveProtocolError, AuthenticationError, HTTPException) as error:
         reason = error.detail if isinstance(error, HTTPException) else str(error)
-        await websocket.close(code=WS_POLICY_VIOLATION_CODE, reason=str(reason))
+        await close_live_socket(websocket, WS_POLICY_VIOLATION_CODE, str(reason))
         return
     except StorageError as error:
-        await websocket.close(code=WS_INTERNAL_ERROR_CODE, reason=str(error)[:WS_MAX_REASON_CHARS])
+        await close_live_socket(websocket, WS_INTERNAL_ERROR_CODE, str(error))
         return
 
     session = LiveSession(platform=platform, services=services)
@@ -1608,15 +1630,9 @@ async def live_capture_socket(websocket: WebSocket) -> None:
     except WebSocketDisconnect:
         pass
     except LiveProtocolError as error:
-        await websocket.close(
-            code=WS_POLICY_VIOLATION_CODE,
-            reason=str(error)[:WS_MAX_REASON_CHARS],
-        )
+        await close_live_socket(websocket, WS_POLICY_VIOLATION_CODE, str(error))
     except (FactCheckError, StorageError) as error:
-        await websocket.close(
-            code=WS_INTERNAL_ERROR_CODE,
-            reason=str(error)[:WS_MAX_REASON_CHARS],
-        )
+        await close_live_socket(websocket, WS_INTERNAL_ERROR_CODE, str(error))
     finally:
         for task in (keepalive_task, *persist_tasks):
             task.cancel()

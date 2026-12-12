@@ -33,7 +33,7 @@ from .domain import (
 )
 
 STANDARD_MODEL = "gpt-6.2-sol"
-FAST_MODEL = "gpt-4.1-mini"
+FAST_MODEL = "gpt-4.1"
 DEFAULT_OPENAI_MODELS = LanguageModels(standard=STANDARD_MODEL, fast=FAST_MODEL)
 MAXIMUM_SEARCHED_SNIPPETS = 3
 KEEPALIVE_EXPIRY_SECONDS = 60.0
@@ -52,6 +52,8 @@ def build_instructions(*, response_language: ResponseLanguage, web_search: bool 
         language_header = (
             "IMPORTANT: Write every 'reason' and 'suggested_rewrite' STRICTLY in Catalan "
             "(català), NEVER in Spanish or English, even if the input text is in Spanish or English.\n"
+            "Every word of a 'reason' is Catalan: translate any wording taken from a source, "
+            "never quote it in its original language.\n"
         )
         reason_language = (
             "strictly in Catalan (català), regardless of the language of the user input text"
@@ -94,6 +96,9 @@ def build_instructions(*, response_language: ResponseLanguage, web_search: bool 
         "claim cannot be verified with credible sources, omit it from claims completely.\n"
         "For each source, return its title and the exact URL returned by web search or "
         "provided in the recent news context.\n"
+        "For each source, copy into quote one sentence, word for word, from that source that "
+        "shows why the claim is true or false; use an empty quote if you cannot copy it "
+        "exactly.\n"
         f"For red claims, suggest a corrected rewrite {rewrite_language}; "
         "otherwise use an empty rewrite.\n"
         "Classify the main claim topic (health, nutrition, politics, economy, climate, "
@@ -181,6 +186,7 @@ class OpenAIResponse(BaseModel):
 class CitedSource(BaseModel, extra="forbid"):
     title: Annotated[str, Field(min_length=1)]
     url: Annotated[HttpUrl, WithJsonSchema({"type": "string"})]
+    quote: str
 
 
 class CheckedClaim(BaseModel, extra="forbid"):
@@ -277,7 +283,9 @@ def to_claim(
         canonical = resolve_verified_url(str(source.url), url_index)
         if canonical is not None and canonical not in seen_urls:
             seen_urls.add(canonical)
-            verified_sources.append(EvidenceLink(title=source.title, url=canonical))
+            verified_sources.append(
+                EvidenceLink(title=source.title, url=canonical, quote=source.quote)
+            )
     if not verified_sources and claim.verdict != Verdict.AMBER:
         for fallback_url in fallback_search_urls:
             if fallback_url not in seen_urls:

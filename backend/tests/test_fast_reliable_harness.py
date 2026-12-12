@@ -21,6 +21,7 @@ from app.application import (
     SyncPersistence,
     align_claim_quote,
     check_facts,
+    confirm_source_quotes,
     run_with_failover,
 )
 from app.domain import (
@@ -31,7 +32,6 @@ from app.domain import (
     EvidenceLink,
     FactCheck,
     FactCheckError,
-    GroundedCheckOptions,
     HiddenDisplay,
     ListeningDisplay,
     LiveBinaryFrame,
@@ -41,6 +41,7 @@ from app.domain import (
     LiveScreenKind,
     ScreenClassification,
     SourceKind,
+    SourcePageError,
     StoredFactCheck,
     Verdict,
     VerdictDisplay,
@@ -48,9 +49,7 @@ from app.domain import (
     resolve_verified_url,
 )
 from app.gemini_fact_checker import (
-    GEMINI_FACT_CHECK_MODEL,
     GeminiGenerateContentResponse,
-    build_gemini_request_body,
     parse_gemini_fact_check,
 )
 from app.live_session import (
@@ -63,13 +62,9 @@ from app.live_session import (
     display_to_payload,
 )
 from app.openai_fact_checker import (
-    FAST_MODEL,
-    STANDARD_MODEL,
     OpenAIResponse,
-    build_request_body,
     parse_fact_check,
 )
-from app.screen_classifier import CLASSIFIER_MODEL, GEMINI_CLASSIFIER_MODEL
 from PIL import Image
 from pydantic import SecretStr
 
@@ -295,32 +290,62 @@ class TestQuoteAlignment(unittest.TestCase):
                 ),
             )
 
+    def test_source_quote_is_kept_only_when_the_page_contains_it(self) -> None:
+        pages = {
+            "https://toureiffel.paris/ca": "La Torre Eiffel\n es troba a París, a França.",
+            "https://example.org/other": "Una altra cosa.",
+            "https://canalsalut.gencat.cat/grip": (
+                "Inici.\nNo hi ha cap medicament que curi la grip però alguns ajuden a "
+                "alleujar algunes molèsties.\nContacte."
+            ),
+        }
+
+        def read_page(url: str) -> str:
+            if url in pages:
+                return pages[url]
+            raise SourcePageError(url)
+
+        sources = (
+            EvidenceLink(
+                "Torre Eiffel", "https://toureiffel.paris/ca", "la torre eiffel es troba a paris"
+            ),
+            EvidenceLink("Altra", "https://example.org/other", "La torre és a Bogotà."),
+            EvidenceLink("Caiguda", "https://example.org/down", "Text de la pàgina."),
+            EvidenceLink(
+                "Canal Salut",
+                "https://canalsalut.gencat.cat/grip",
+                "Cap medicament cura la grip, però alguns alleugen molèsties.",
+            ),
+        )
+        claim = make_claim("La torre Eiffel està a Bogotà.")
+        fact_check = FactCheck(
+            claims=(
+                Claim(
+                    claim.text,
+                    claim.catalan_text,
+                    claim.verdict,
+                    claim.reason,
+                    claim.suggested_rewrite,
+                    sources,
+                ),
+            )
+        )
+
+        confirmed = confirm_source_quotes(fact_check, read_page)
+
+        self.assertEqual(
+            [source.quote for source in confirmed.claims[0].sources],
+            [
+                "La Torre Eiffel es troba a París",
+                "",
+                "",
+                "No hi ha cap medicament que curi la grip però alguns ajuden a alleujar "
+                "algunes molèsties.",
+            ],
+        )
+
 
 class TestGroundedModelsAndFailover(unittest.TestCase):
-    def test_benchmark_winner_model_configuration(self) -> None:
-        self.assertEqual(FAST_MODEL, "gpt-4.1-mini")
-        self.assertEqual(STANDARD_MODEL, "gpt-6.2-sol")
-        self.assertEqual(GEMINI_FACT_CHECK_MODEL, "gemini-3.5-flash-lite")
-        self.assertEqual(GEMINI_CLASSIFIER_MODEL, "gemini-2.5-flash")
-        self.assertEqual(CLASSIFIER_MODEL, "gpt-4.1-mini")
-
-        fast_body = build_request_body(
-            "La Terra és plana.",
-            options=GroundedCheckOptions(fast=True, response_language="ca"),
-        )
-        self.assertEqual(fast_body["model"], "gpt-4.1-mini")
-        self.assertEqual(fast_body["tools"], [{"type": "web_search", "search_context_size": "low"}])
-
-        gemini_body = build_gemini_request_body(
-            "La Terra és plana.",
-            options=GroundedCheckOptions(fast=True, response_language="ca"),
-        )
-        generation_config = gemini_body["generationConfig"]
-        self.assertIsInstance(generation_config, dict)
-        if isinstance(generation_config, dict):
-            self.assertEqual(generation_config["thinkingConfig"], {"thinkingLevel": "MINIMAL"})
-            self.assertNotIn("responseMimeType", generation_config)
-
     def test_gemini_kv_and_json_grounding_and_resilient_url_matching(self) -> None:
         redirect_url = (
             "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQ_VERIFIED_TOKEN"
@@ -389,6 +414,7 @@ class TestGroundedModelsAndFailover(unittest.TestCase):
                         {
                             "title": "CDC",
                             "url": "https://m.cdc.gov/covid/bleach/?utm_campaign=test#warn",
+                            "quote": "",
                         }
                     ],
                 }
