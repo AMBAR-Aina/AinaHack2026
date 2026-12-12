@@ -21,6 +21,7 @@ import android.provider.Settings
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.View
+import android.view.WindowInsets
 import android.view.accessibility.AccessibilityManager
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
@@ -59,6 +60,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        hideNavigationWhileTyping()
         setUpSignIn()
         studio =
             StudioPanel(
@@ -215,6 +217,16 @@ class MainActivity : Activity() {
             button.isSelected = tab == selected
         }
         if (selected == Tab.HISTORY) history.load()
+    }
+
+    private fun hideNavigationWhileTyping() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val navigation = findViewById<View>(R.id.navigation)
+            window.decorView.setOnApplyWindowInsetsListener { decor, insets ->
+                navigation.visibility = visibleIf(!insets.isVisible(WindowInsets.Type.ime()))
+                decor.onApplyWindowInsets(insets)
+            }
+        }
     }
 
     private fun toggleLive() {

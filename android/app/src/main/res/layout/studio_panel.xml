@@ -12,6 +12,7 @@
         android:layout_marginTop="24dp"
         android:layout_marginEnd="8dp"
         android:gravity="end|center_vertical"
+        android:minHeight="44dp"
         android:orientation="horizontal">
 
         <include
@@ -20,6 +21,15 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1" />
+
+        <ImageView
+            android:id="@+id/studio_checking"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_marginStart="12dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/pixel_pulse"
+            android:visibility="gone" />
 
         <ImageButton
             android:id="@+id/studio_clear"
@@ -32,117 +42,102 @@
             android:visibility="gone" />
     </LinearLayout>
 
-    <ScrollView
-        android:id="@+id/studio_scroll"
-        style="@style/TabScroll"
+    <TextView
+        android:id="@+id/studio_message"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="20dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="20dp"
+        android:textColor="@color/grey"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
+    <com.ainahack.app.ScriptEditor
+        android:id="@+id/studio_script"
+        android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="12dp"
+        android:layout_marginEnd="16dp"
+        android:layout_weight="1"
+        android:background="@drawable/input_card_background"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="top|start"
+        android:hint="@string/studio_hint"
+        android:importantForAutofill="no"
+        android:inputType="textMultiLine|textCapSentences"
+        android:letterSpacing="-0.01"
+        android:lineSpacingExtra="8dp"
+        android:padding="20dp"
+        android:scrollbars="vertical"
+        android:textColor="@color/ink"
+        android:textColorHint="@color/grey"
+        android:textSize="20sp" />
 
-        <LinearLayout
-            android:id="@+id/studio_content"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
+    <LinearLayout
+        android:id="@+id/studio_claims"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:orientation="vertical"
+        android:visibility="gone" />
 
-            <com.ainahack.app.TranscriptView
-                android:id="@+id/studio_transcript"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="-0.01"
-                android:lineSpacingExtra="8dp"
-                android:textColor="@color/ink"
-                android:textSize="22sp"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/studio_message"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:textColor="@color/grey"
-                android:textSize="13sp"
-                android:visibility="gone" />
-        </LinearLayout>
-    </ScrollView>
+    <TextView
+        android:id="@+id/studio_hearing"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="24dp"
+        android:layout_marginTop="12dp"
+        android:layout_marginEnd="24dp"
+        android:ellipsize="start"
+        android:singleLine="true"
+        android:textColor="@color/grey"
+        android:textSize="16sp"
+        android:visibility="gone" />
 
     <LinearLayout
         android:id="@+id/studio_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginStart="16dp"
+        android:layout_marginTop="12dp"
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="12dp"
-        android:background="@drawable/input_card_background"
-        android:gravity="bottom"
-        android:orientation="horizontal"
-        android:padding="8dp">
-
-        <ImageButton
-            android:id="@+id/studio_record"
-            style="@style/RoundButton"
-            android:background="@drawable/oval_outline"
-            android:contentDescription="@string/studio_record"
-            android:src="@drawable/ic_mic"
-            android:tint="@color/ampolla" />
+        android:gravity="end|center_vertical"
+        android:orientation="horizontal">
 
         <FrameLayout
+            android:id="@+id/studio_wave_card"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1">
-
-            <EditText
-                android:id="@+id/studio_draft"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@null"
-                android:contentDescription="@string/studio_draft"
-                android:gravity="center_vertical|start"
-                android:importantForAutofill="no"
-                android:inputType="textMultiLine|textCapSentences"
-                android:lineSpacingExtra="4dp"
-                android:maxLines="6"
-                android:minHeight="44dp"
-                android:paddingTop="10dp"
-                android:paddingBottom="10dp"
-                android:textColor="@color/ink"
-                android:textSize="16sp" />
+            android:layout_height="56dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/input_card_background"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:visibility="gone">
 
             <com.ainahack.app.DotWaveform
                 android:id="@+id/studio_wave"
                 android:layout_width="match_parent"
                 android:layout_height="44dp"
-                android:contentDescription="@string/studio_recording"
-                android:visibility="gone" />
+                android:layout_gravity="center_vertical"
+                android:contentDescription="@string/studio_recording" />
         </FrameLayout>
 
-        <FrameLayout
-            android:id="@+id/studio_check"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:layout_marginStart="8dp"
+        <ImageButton
+            android:id="@+id/studio_record"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
             android:background="@drawable/oval"
             android:backgroundTint="@color/ampolla"
-            android:contentDescription="@string/studio_check"
-            android:focusable="true">
-
-            <ImageView
-                android:id="@+id/studio_check_arrow"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:layout_gravity="center"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_arrow_up" />
-
-            <ImageView
-                android:id="@+id/studio_check_pulse"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:layout_gravity="center"
-                android:importantForAccessibility="no"
-                android:src="@drawable/pixel_pulse"
-                android:visibility="gone" />
-        </FrameLayout>
+            android:contentDescription="@string/studio_record"
+            android:elevation="4dp"
+            android:padding="16dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_mic"
+            android:tint="@color/white" />
     </LinearLayout>
 </LinearLayout>
