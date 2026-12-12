@@ -17,14 +17,18 @@ from .domain import (
     StoredFactCheck,
     TimeBucket,
     Verdict,
-    VerdictDisplay,
     links_to_json,
 )
 
 TIMEOUT = httpx.Timeout(10.0, connect=5.0)
+KEEPALIVE_EXPIRY_SECONDS = 60.0
 HTTP_CLIENT = httpx.Client(
     timeout=TIMEOUT,
-    limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+    limits=httpx.Limits(
+        max_connections=40,
+        max_keepalive_connections=20,
+        keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS,
+    ),
 )
 
 
@@ -33,12 +37,6 @@ class SupabaseConfig:
     url: str
     service_role_key: str
     anon_key: str
-
-
-@dataclass(frozen=True)
-class CachedLiveVerdict:
-    reel_identity: str
-    display: VerdictDisplay
 
 
 class StoredSourceRow(BaseModel, extra="forbid"):

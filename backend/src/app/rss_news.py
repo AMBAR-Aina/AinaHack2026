@@ -1,5 +1,6 @@
 import re
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from typing import Annotated
@@ -13,6 +14,16 @@ from .domain import FactCheckError
 USER_AGENT = "AinaHack2026/0.1"
 REQUEST_TIMEOUT_SECONDS = 6.0
 CONNECT_TIMEOUT_SECONDS = 3.0
+KEEPALIVE_EXPIRY_SECONDS = 60.0
+HTTP_CLIENT = httpx.Client(
+    timeout=httpx.Timeout(REQUEST_TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS),
+    limits=httpx.Limits(
+        max_connections=20,
+        max_keepalive_connections=15,
+        keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS,
+    ),
+    follow_redirects=True,
+)
 MIN_KEYWORD_LENGTH = 4
 MIN_TOKEN_OVERLAP = 2
 WORD_PATTERN = re.compile(r"[a-z0-9]+")
@@ -59,8 +70,20 @@ class NewsArticle:
 
 
 DEFAULT_FEEDS: tuple[NewsFeed, ...] = (
+    NewsFeed(name="Verificat", url="https://www.verificat.cat/feed/"),
     NewsFeed(name="3CatInfo", url="https://api.3cat.cat/noticies?_format=rss&items_pagina=15"),
     NewsFeed(name="VilaWeb", url="https://www.vilaweb.cat/feed/"),
+    NewsFeed(name="Ara", url="https://www.ara.cat/rss/"),
+    NewsFeed(name="El Punt Avui", url="https://www.elpuntavui.cat/nacional.feed?type=rss"),
+    NewsFeed(name="NacióDigital", url="https://www.naciodigital.cat/rss"),
+    NewsFeed(name="betevé", url="https://beteve.cat/feed/"),
+    NewsFeed(name="El Periódico", url="https://www.elperiodico.cat/ca/rss/rss_portada.xml"),
+    NewsFeed(name="EFE Verifica", url="https://verifica.efe.com/feed/"),
+    NewsFeed(name="Maldita.es", url="https://maldita.es/feed/"),
+    NewsFeed(name="Newtral", url="https://www.newtral.es/feed/"),
+    NewsFeed(name="elDiario.es Catalunya", url="https://www.eldiario.es/rss/catalunya/"),
+    NewsFeed(name="La Vanguardia", url="https://www.lavanguardia.com/rss/home.xml"),
+    NewsFeed(name="RTVE", url="https://api2.rtve.es/rss/temas_noticias.xml"),
 )
 
 
@@ -217,11 +240,9 @@ def _validate_rss_item(raw_item: _RawRssItem, *, source: str) -> NewsArticle | N
 
 def fetch_rss_feed(feed: NewsFeed, *, limit: int = 15) -> tuple[NewsArticle, ...]:
     try:
-        response = httpx.get(
+        response = HTTP_CLIENT.get(
             feed.url,
             headers={"User-Agent": USER_AGENT},
-            timeout=httpx.Timeout(REQUEST_TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS),
-            follow_redirects=True,
         )
         response.raise_for_status()
     except httpx.HTTPError as error:
@@ -238,20 +259,35 @@ def fetch_rss_feed(feed: NewsFeed, *, limit: int = 15) -> tuple[NewsArticle, ...
     return tuple(articles)
 
 
+def _fetch_feed_outcome(feed: NewsFeed, *, limit: int) -> tuple[tuple[NewsArticle, ...], str]:
+    try:
+        return fetch_rss_feed(feed, limit=limit), ""
+    except FactCheckError as error:
+        return (), str(error)
+
+
 def fetch_news_articles(
     feeds: tuple[NewsFeed, ...] = DEFAULT_FEEDS,
     *,
-    limit_per_feed: int = 15,
+    limit_per_feed: int = 12,
 ) -> tuple[NewsArticle, ...]:
+    if len(feeds) > 1:
+        with ThreadPoolExecutor(max_workers=len(feeds)) as executor:
+            outcomes = tuple(
+                executor.map(
+                    lambda feed: _fetch_feed_outcome(feed, limit=limit_per_feed),
+                    feeds,
+                )
+            )
+    else:
+        outcomes = tuple(_fetch_feed_outcome(feed, limit=limit_per_feed) for feed in feeds)
     articles: list[NewsArticle] = []
     seen_urls: set[str] = set()
     errors: list[str] = []
     succeeded_feeds = 0
-    for feed in feeds:
-        try:
-            feed_articles = fetch_rss_feed(feed, limit=limit_per_feed)
-        except FactCheckError as error:
-            errors.append(str(error))
+    for feed_articles, error_message in outcomes:
+        if error_message:
+            errors.append(error_message)
         else:
             succeeded_feeds += 1
             for article in feed_articles:
@@ -283,14 +319,16 @@ def select_relevant_articles_by_keywords(
     articles: tuple[NewsArticle, ...],
     *,
     limit: int = 5,
+    min_overlap: int = MIN_TOKEN_OVERLAP,
 ) -> tuple[NewsArticle, ...]:
+    required_overlap = max(1, min_overlap)
     query_tokens = _tokenize_keywords(query)
     scored: list[tuple[int, NewsArticle]] = []
-    if len(query_tokens) >= MIN_TOKEN_OVERLAP and limit > 0:
+    if len(query_tokens) >= required_overlap and limit > 0:
         for article in articles:
             article_tokens = _tokenize_keywords(f"{article.title} {article.summary}")
             overlap = len(query_tokens & article_tokens)
-            if overlap >= MIN_TOKEN_OVERLAP:
+            if overlap >= required_overlap:
                 scored.append((overlap, article))
         scored.sort(key=_negative_score)
     return tuple(article for _, article in scored[:limit])

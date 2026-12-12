@@ -3,9 +3,14 @@ from pydantic import BaseModel, ValidationError
 
 from .domain import AudioRecording, FactCheckError
 
+KEEPALIVE_EXPIRY_SECONDS = 60.0
 HTTP_CLIENT = httpx.Client(
     timeout=httpx.Timeout(40.0, connect=5.0),
-    limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
+    limits=httpx.Limits(
+        max_connections=30,
+        max_keepalive_connections=15,
+        keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS,
+    ),
 )
 
 

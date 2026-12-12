@@ -34,10 +34,15 @@ limit is how many groups to keep, from 1 to {MAX_ANALYTICS_GROUPS}; use 10 unles
 shows_parts_of_whole is true when the question asks for a split or share of a total.
 title is a short chart title strictly in the same language as the question (Catalan for Catalan)."""
 
-MODEL = "gpt-5.4"
+MODEL = "gpt-6-luna"
+KEEPALIVE_EXPIRY_SECONDS = 60.0
 HTTP_CLIENT = httpx.Client(
     timeout=httpx.Timeout(30.0, connect=5.0),
-    limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
+    limits=httpx.Limits(
+        max_connections=20,
+        max_keepalive_connections=10,
+        keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS,
+    ),
 )
 
 

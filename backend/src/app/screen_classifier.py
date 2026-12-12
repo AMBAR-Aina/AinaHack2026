@@ -5,13 +5,18 @@ from pydantic import BaseModel, Field, ValidationError
 
 from .domain import FactCheckError, LiveScreenKind, ScreenClassification
 
-CLASSIFIER_MODEL = "gpt-5.4"
-GEMINI_CLASSIFIER_MODEL = "gemini-2.5-pro"
-CLASSIFIER_MAX_OUTPUT_TOKENS = 1024
-CLASSIFIER_TIMEOUT = httpx.Timeout(15.0, connect=3.0)
+CLASSIFIER_MODEL = "gpt-6-luna"
+GEMINI_CLASSIFIER_MODEL = "gemini-3.5-flash"
+CLASSIFIER_MAX_OUTPUT_TOKENS = 400
+CLASSIFIER_TIMEOUT = httpx.Timeout(10.0, connect=3.0)
+KEEPALIVE_EXPIRY_SECONDS = 60.0
 HTTP_CLIENT = httpx.Client(
     timeout=CLASSIFIER_TIMEOUT,
-    limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+    limits=httpx.Limits(
+        max_connections=40,
+        max_keepalive_connections=20,
+        keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS,
+    ),
 )
 FRAME_SIZE_CHANGE_RATIO = 0.04
 FRAME_SAMPLE_STRIDE = 64
@@ -145,7 +150,7 @@ def classify_screen_with_gemini(
                     "mediaResolution": GEMINI_MEDIA_RESOLUTION,
                     "responseMimeType": "application/json",
                     "responseSchema": GEMINI_RESPONSE_SCHEMA,
-                    "thinkingConfig": {"thinkingBudget": 128},
+                    "thinkingConfig": {"thinkingBudget": 0},
                 },
             },
             timeout=CLASSIFIER_TIMEOUT,
@@ -187,6 +192,7 @@ def classify_screen_with_openai(jpeg_bytes: bytes, *, api_key: str) -> ScreenCla
                     }
                 ],
                 "max_completion_tokens": CLASSIFIER_MAX_OUTPUT_TOKENS,
+                "reasoning_effort": "none",
                 "response_format": {
                     "type": "json_schema",
                     "json_schema": {
