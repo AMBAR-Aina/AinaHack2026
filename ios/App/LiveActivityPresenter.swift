@@ -6,6 +6,15 @@ final class LiveActivityPresenter {
     private var activity: Activity<FactCheckActivityAttributes>?
     private var currentState: DisplayState?
 
+    init() {
+        let leftovers = Activity<FactCheckActivityAttributes>.activities
+        Task {
+            for leftover in leftovers {
+                await leftover.end(nil, dismissalPolicy: .immediate)
+            }
+        }
+    }
+
     func start() throws {
         activity = try Activity.request(
             attributes: FactCheckActivityAttributes(),
