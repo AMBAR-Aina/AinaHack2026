@@ -27,8 +27,8 @@ In Falç, start verification and confirm full-display sharing in the system pick
 ## Setup notes
 
 - `make setup`, then `make repo-bootstrap` once (repo admin): squash-only merges, auto-deleted branches, the `main` ruleset. Rulesets on a private repo need a paid GitHub plan.
-- Vercel project is connected to this GitHub repo (`[tool.vercel]` in `pyproject.toml`). Client-side routes need a rewrite to `/index.html` in a `vercel.json`.
-- GitHub repo settings: variable `SITE_URL` (production URL, for `smoke.yml`), secret `VERCEL_AUTOMATION_BYPASS_SECRET` (for `preview.yml`), and secret `SUPABASE_DB_URL` (before the first migration).
+- Vercel project `ainahack2026` (team `lluc-proj`) is connected to this GitHub repo (`[tool.vercel]` in `pyproject.toml`); `vercel.json` deploys only `main`. Client-side routes need a rewrite to `/index.html` in a `vercel.json`.
+- GitHub repo settings: variable `SITE_URL` (production URL, for `smoke.yml`) and secret `SUPABASE_DB_URL` (before the first migration).
 
 ## Layout
 

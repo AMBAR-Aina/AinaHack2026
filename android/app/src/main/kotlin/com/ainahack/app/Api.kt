@@ -35,7 +35,7 @@ sealed interface GoogleRedirect {
 }
 
 object Api {
-    private const val API_URL = "https://ainahack2026.vercel.app/v1"
+    private const val API_URL = "https://ainahack2026-iota.vercel.app/v1"
     private const val GOOGLE_REDIRECT_URL = "fals://auth"
     private const val HISTORY_LIMIT = 100
     private const val CONNECT_TIMEOUT_SECONDS = 15L

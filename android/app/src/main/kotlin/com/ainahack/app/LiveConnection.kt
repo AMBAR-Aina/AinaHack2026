@@ -179,7 +179,7 @@ class LiveConnection(
 
     private companion object {
         const val TAG = "LiveConnection"
-        const val LIVE_URL = "wss://ainahack2026.vercel.app/v1/live"
+        const val LIVE_URL = "wss://ainahack2026-iota.vercel.app/v1/live"
         const val HEADER_BYTES = 9
 
         // About half a second of audio: more than this unsent means the network is falling behind.
