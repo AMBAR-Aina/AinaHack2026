@@ -10,8 +10,6 @@ from .domain import (
     AnalyticsQuery,
     AnalyticsResult,
     Claim,
-    ClaimTopic,
-    DangerLevel,
     EvidenceLink,
     FactCheck,
     SourceKind,
@@ -19,13 +17,11 @@ from .domain import (
     StoredFactCheck,
     TimeBucket,
     Verdict,
-    VerdictDisplay,
     links_to_json,
 )
 
 TIMEOUT = httpx.Timeout(10.0, connect=5.0)
 KEEPALIVE_EXPIRY_SECONDS = 60.0
-RECENT_LIVE_VERDICT_LIMIT = 50
 HTTP_CLIENT = httpx.Client(
     timeout=TIMEOUT,
     limits=httpx.Limits(
@@ -41,12 +37,6 @@ class SupabaseConfig:
     url: str
     service_role_key: str
     anon_key: str
-
-
-@dataclass(frozen=True)
-class CachedLiveVerdict:
-    reel_identity: str
-    display: VerdictDisplay
 
 
 class StoredSourceRow(BaseModel, extra="forbid"):
@@ -76,24 +66,12 @@ class FactCheckRow(BaseModel):
     fact_check_claims: tuple[ClaimRow, ...] = ()
 
 
-class LiveVerdictCacheRow(BaseModel):
-    reel_identity: str
-    verdict: Verdict
-    claim: str
-    reason: str
-    topic: ClaimTopic = ClaimTopic.NONE
-    danger_level: DangerLevel = DangerLevel.NONE
-    danger_score: int = 0
-    sources: tuple[StoredSourceRow, ...] = ()
-
-
 def source_rows_to_links(rows: tuple[StoredSourceRow, ...]) -> tuple[EvidenceLink, ...]:
     return tuple(EvidenceLink(title=row.title, url=row.url) for row in rows)
 
 
 INSERTED_ROWS_ADAPTER = TypeAdapter(list[InsertedFactCheckRow])
 FACT_CHECK_ROWS_ADAPTER = TypeAdapter(list[FactCheckRow])
-LIVE_VERDICT_ROWS_ADAPTER = TypeAdapter(list[LiveVerdictCacheRow])
 IS_ADMIN_ADAPTER = TypeAdapter(bool)
 
 
@@ -243,109 +221,6 @@ def list_fact_checks(
     except ValidationError as error:
         raise StorageError("Supabase returned invalid fact check history rows.") from error
     return tuple(row_to_stored_fact_check(row) for row in rows)
-
-
-def row_to_verdict_display(row: LiveVerdictCacheRow) -> VerdictDisplay:
-    return VerdictDisplay(
-        verdict=row.verdict,
-        claim=row.claim,
-        reason=row.reason,
-        topic=row.topic,
-        danger_level=row.danger_level,
-        danger_score=row.danger_score,
-        sources=source_rows_to_links(row.sources),
-    )
-
-
-def get_cached_live_verdict(
-    config: SupabaseConfig,
-    *,
-    reel_identity: str,
-) -> VerdictDisplay | None:
-    base_url = config.url.rstrip("/")
-    try:
-        response = HTTP_CLIENT.get(
-            f"{base_url}/rest/v1/live_verdict_cache",
-            headers=supabase_headers(config),
-            params={
-                "select": "reel_identity,verdict,claim,reason,topic,danger_level,danger_score,sources",
-                "reel_identity": f"eq.{reel_identity}",
-                "limit": "1",
-            },
-            timeout=TIMEOUT,
-        )
-        response.raise_for_status()
-        rows = LIVE_VERDICT_ROWS_ADAPTER.validate_json(response.content)
-    except httpx.HTTPError as error:
-        raise StorageError("Failed to look up cached live verdict in Supabase.") from error
-    except ValidationError as error:
-        raise StorageError("Supabase returned an invalid cached live verdict row.") from error
-    if rows:
-        return row_to_verdict_display(rows[0])
-    return None
-
-
-def list_recent_cached_live_verdicts(
-    config: SupabaseConfig,
-    *,
-    limit: int = RECENT_LIVE_VERDICT_LIMIT,
-) -> tuple[CachedLiveVerdict, ...]:
-    base_url = config.url.rstrip("/")
-    try:
-        response = HTTP_CLIENT.get(
-            f"{base_url}/rest/v1/live_verdict_cache",
-            headers=supabase_headers(config),
-            params={
-                "select": "reel_identity,verdict,claim,reason,topic,danger_level,danger_score,sources",
-                "order": "updated_at.desc",
-                "limit": str(limit),
-            },
-            timeout=TIMEOUT,
-        )
-        response.raise_for_status()
-        rows = LIVE_VERDICT_ROWS_ADAPTER.validate_json(response.content)
-    except httpx.HTTPError as error:
-        raise StorageError("Failed to list cached live verdicts from Supabase.") from error
-    except ValidationError as error:
-        raise StorageError("Supabase returned invalid cached live verdict rows.") from error
-    return tuple(
-        CachedLiveVerdict(
-            reel_identity=row.reel_identity,
-            display=row_to_verdict_display(row),
-        )
-        for row in rows
-    )
-
-
-def save_cached_live_verdict(
-    config: SupabaseConfig,
-    *,
-    reel_identity: str,
-    display: VerdictDisplay,
-    now: datetime,
-) -> None:
-    base_url = config.url.rstrip("/")
-    headers = {**supabase_headers(config), "Prefer": "resolution=merge-duplicates"}
-    try:
-        response = HTTP_CLIENT.post(
-            f"{base_url}/rest/v1/live_verdict_cache",
-            headers=headers,
-            json={
-                "reel_identity": reel_identity,
-                "verdict": display.verdict.value,
-                "claim": display.claim,
-                "reason": display.reason,
-                "topic": display.topic.value,
-                "danger_level": display.danger_level.value,
-                "danger_score": display.danger_score,
-                "sources": links_to_json(display.sources),
-                "updated_at": now.isoformat(),
-            },
-            timeout=TIMEOUT,
-        )
-        response.raise_for_status()
-    except httpx.HTTPError as error:
-        raise StorageError("Failed to save cached live verdict to Supabase.") from error
 
 
 def is_admin(config: SupabaseConfig, *, access_token: str) -> bool:
