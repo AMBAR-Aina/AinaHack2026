@@ -2,7 +2,6 @@ import array
 import asyncio
 import io
 import logging
-import math
 import re
 import struct
 import sys
@@ -34,7 +33,6 @@ from .domain import (
     ScreenClassification,
     SourceKind,
     StorageError,
-    TextTriage,
     Verdict,
     VerdictDisplay,
     links_to_json,
@@ -43,10 +41,13 @@ from .screen_classifier import has_frame_changed
 
 LOGGER = logging.getLogger(__name__)
 TOKEN_PATTERN = re.compile(r"[a-z0-9]{3,}")
+HANDLE_SEGMENT_PATTERN = re.compile(r"(@[A-Za-z0-9_.-]{1,64})\s*:")
 SAME_CONTENT_OVERLAP_THRESHOLD = 0.40
+CLAIM_SEGMENT_OVERLAP_THRESHOLD = 0.50
 MIN_FUZZY_SHARED_TOKENS = 2
 SIGNIFICANT_TEXT_GROWTH_CHARS = 20
 MAX_CONSECUTIVE_CLASSIFIER_ERRORS = 3
+MAX_CONCURRENT_CLASSIFICATIONS = 3
 PLATFORM_TOKENS = frozenset(
     {
         "tiktok",
@@ -116,17 +117,30 @@ MAX_AUDIO_CHUNK_BYTES = 512 * 1024
 MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024
 PCM_SAMPLE_RATE_HZ = 16000
 PCM_BYTES_PER_SECOND = PCM_SAMPLE_RATE_HZ * 2
-INITIAL_AUDIO_CHECK_TRIGGER_BYTES = PCM_BYTES_PER_SECOND * 11 // 5
-FOLLOWUP_AUDIO_CHECK_TRIGGER_BYTES = PCM_BYTES_PER_SECOND * 7 // 2
-AUDIO_CHECK_TRIGGER_BYTES = FOLLOWUP_AUDIO_CHECK_TRIGGER_BYTES
-AUDIO_BUFFER_MAX_BYTES = PCM_BYTES_PER_SECOND * 14
-AUDIO_FIRST_CHECK_BYTES = PCM_BYTES_PER_SECOND * 8
-AUDIO_PREROLL_WINDOW_MS = 2500
-AUDIO_PREROLL_TOLERANCE_MS = 200
-PCM_RMS_STRIDE = 4
-MIN_AUDIBLE_PCM_RMS = 60.0
-MILLISECONDS_PER_SECOND = 1000.0
+PRE_ROLL_AUDIO_BYTES = PCM_BYTES_PER_SECOND * 3
+FIRST_AUDIO_CHECK_BYTES = PCM_BYTES_PER_SECOND * 5 // 2
+ROLLING_AUDIO_INCREMENT_BYTES = PCM_BYTES_PER_SECOND * 7 // 2
+ROLLING_AUDIO_OVERLAP_BYTES = PCM_BYTES_PER_SECOND
+AUDIO_BUFFER_MAX_BYTES = PCM_BYTES_PER_SECOND * 16
+MAX_REEL_AUDIO_WINDOWS = 4
+SILENCE_PEAK_THRESHOLD = 200
+SILENCE_MEAN_ABS_THRESHOLD = 40
+SILENCE_SAMPLE_STRIDE = 8
 MIN_VISIBLE_TEXT_CHARS = 25
+
+CHECKABLE_SCREEN_KINDS = frozenset(
+    {
+        LiveScreenKind.REEL,
+        LiveScreenKind.STORY,
+        LiveScreenKind.FEED,
+    }
+)
+AUDIO_REQUIRED_SCREEN_KINDS = frozenset(
+    {
+        LiveScreenKind.REEL,
+        LiveScreenKind.STORY,
+    }
+)
 
 VERDICT_SEVERITY: dict[Verdict, int] = {
     Verdict.RED: 3,
@@ -183,18 +197,27 @@ def pcm16_to_wav(pcm_bytes: bytes, *, sample_rate_hz: int = PCM_SAMPLE_RATE_HZ) 
     return AudioRecording(content=buffer.getvalue(), media_type="audio/wav")
 
 
-def has_audible_pcm16(pcm_bytes: bytes) -> bool:
-    even_length = len(pcm_bytes) - (len(pcm_bytes) % 2)
-    if even_length > 0:
+def is_audible_pcm(pcm_chunk: bytes) -> bool:
+    sample_count = len(pcm_chunk) // 2
+    if sample_count > 0:
         samples = array.array("h")
-        samples.frombytes(pcm_bytes[:even_length])
-        if sys.byteorder != "little":
+        samples.frombytes(pcm_chunk[: sample_count * 2])
+        if sys.byteorder == "big":
             samples.byteswap()
-        sampled = samples[::PCM_RMS_STRIDE]
-        if sampled:
-            mean_square = sum(sample * sample for sample in sampled) / len(sampled)
-            return math.sqrt(mean_square) >= MIN_AUDIBLE_PCM_RMS
+        peak = max(abs(min(samples)), abs(max(samples)))
+        if peak >= SILENCE_PEAK_THRESHOLD:
+            sampled = samples[::SILENCE_SAMPLE_STRIDE]
+            mean_abs = sum(abs(value) for value in sampled) / len(sampled)
+            return mean_abs >= SILENCE_MEAN_ABS_THRESHOLD
     return False
+
+
+def is_checkable_screen_kind(screen_kind: LiveScreenKind) -> bool:
+    return screen_kind in CHECKABLE_SCREEN_KINDS
+
+
+def requires_audio_for_screen_kind(screen_kind: LiveScreenKind) -> bool:
+    return screen_kind in AUDIO_REQUIRED_SCREEN_KINDS
 
 
 def fold_ascii(text: str) -> str:
@@ -211,15 +234,33 @@ def identity_tokens(reel_identity: str) -> set[str]:
     return normalized_tokens(body) - PLATFORM_TOKENS
 
 
+def extract_identity_handle(reel_identity: str) -> str:
+    for part in reel_identity.strip().split(":"):
+        cleaned = part.strip()
+        if cleaned.startswith("@") and len(cleaned) > 1:
+            return cleaned
+    return ""
+
+
+def extract_identity_topic_tokens(reel_identity: str) -> set[str]:
+    parts = [part.strip() for part in reel_identity.strip().lower().split(":") if part.strip()]
+    handle_index = next(
+        (index for index, part in enumerate(parts) if part.startswith("@")),
+        -1,
+    )
+    if handle_index >= 0:
+        topic_text = " ".join(parts[handle_index + 1 :])
+        return normalized_tokens(topic_text) - PLATFORM_TOKENS
+    if len(parts) > 1:
+        return normalized_tokens(" ".join(parts[1:])) - PLATFORM_TOKENS
+    return identity_tokens(reel_identity)
+
+
 def token_set_overlap(first_tokens: set[str], second_tokens: set[str]) -> float:
     if first_tokens and second_tokens:
         smaller = min(len(first_tokens), len(second_tokens))
         return len(first_tokens & second_tokens) / smaller
     return 0.0
-
-
-def token_overlap_ratio(first: str, second: str) -> float:
-    return token_set_overlap(normalized_tokens(first), normalized_tokens(second))
 
 
 def has_identity_overlap(first_id: str, second_id: str) -> bool:
@@ -242,19 +283,124 @@ def has_text_overlap(first_text: str, second_text: str, *, threshold: float) -> 
     return shared_count >= MIN_FUZZY_SHARED_TOKENS and overlap >= threshold
 
 
+def is_same_feed_identity(previous_id: str, new_id: str) -> bool:
+    result = False
+    if previous_id and new_id:
+        if previous_id == new_id:
+            result = True
+        else:
+            previous_handle = extract_identity_handle(previous_id).lower()
+            new_handle = extract_identity_handle(new_id).lower()
+            previous_topic = extract_identity_topic_tokens(previous_id)
+            new_topic = extract_identity_topic_tokens(new_id)
+            if previous_handle or new_handle:
+                if previous_handle == new_handle:
+                    result = (
+                        bool(previous_topic & new_topic) if (previous_topic and new_topic) else True
+                    )
+            elif previous_topic and new_topic:
+                shared = len(previous_topic & new_topic)
+                overlap = token_set_overlap(previous_topic, new_topic)
+                result = (
+                    shared >= MIN_FUZZY_SHARED_TOKENS and overlap >= SAME_CONTENT_OVERLAP_THRESHOLD
+                ) or (shared == 1 and len(previous_topic) == 1 and len(new_topic) == 1)
+    return result
+
+
 def is_same_content(
     previous_id: str,
     previous_text: str,
     new_id: str,
     new_text: str,
+    *,
+    screen_kind: LiveScreenKind = LiveScreenKind.REEL,
 ) -> bool:
-    if previous_id:
+    if previous_id and new_id:
+        if screen_kind == LiveScreenKind.FEED:
+            return is_same_feed_identity(previous_id, new_id)
         return has_identity_overlap(previous_id, new_id) or has_text_overlap(
             previous_text,
             new_text,
             threshold=SAME_CONTENT_OVERLAP_THRESHOLD,
         )
     return False
+
+
+def resolve_surface_noun(
+    screen_kind: LiveScreenKind,
+    source_app: str,
+    reel_identity: str,
+) -> str:
+    app_folded = source_app.strip().casefold()
+    identity_folded = reel_identity.strip().casefold()
+    if "coment" in app_folded or "comment" in app_folded:
+        return "Comentari"
+    if screen_kind == LiveScreenKind.FEED and (
+        "twitter" in app_folded or app_folded.startswith("x") or identity_folded.startswith("x:")
+    ):
+        return "Tuit"
+    if screen_kind in {LiveScreenKind.REEL, LiveScreenKind.STORY}:
+        return "Vídeo"
+    return "Post"
+
+
+def extract_handle_for_claim(visible_text: str, claim: str) -> str:
+    cleaned_claim = " ".join(claim.split())
+    if visible_text and cleaned_claim:
+        matches = list(HANDLE_SEGMENT_PATTERN.finditer(visible_text))
+        if matches:
+            folded_claim = " ".join(fold_ascii(cleaned_claim).split())
+            claim_tokens = normalized_tokens(cleaned_claim)
+            best_handle = ""
+            best_score = 0.0
+            for index, match in enumerate(matches):
+                handle = match.group(1)
+                body_start = match.end()
+                body_end = (
+                    matches[index + 1].start() if index + 1 < len(matches) else len(visible_text)
+                )
+                segment_body = visible_text[body_start:body_end]
+                folded_segment = " ".join(fold_ascii(segment_body).split())
+                if folded_claim and folded_claim in folded_segment:
+                    return handle
+                segment_tokens = normalized_tokens(segment_body)
+                shared = len(claim_tokens & segment_tokens)
+                overlap = token_set_overlap(claim_tokens, segment_tokens)
+                min_shared = (
+                    1 if len(claim_tokens) <= MIN_FUZZY_SHARED_TOKENS else MIN_FUZZY_SHARED_TOKENS
+                )
+                if (
+                    shared >= min_shared
+                    and overlap >= CLAIM_SEGMENT_OVERLAP_THRESHOLD
+                    and overlap > best_score
+                ):
+                    best_score = overlap
+                    best_handle = handle
+            return best_handle
+    return ""
+
+
+def build_target_label(
+    *,
+    screen_kind: LiveScreenKind,
+    source_app: str,
+    reel_identity: str,
+    visible_text: str = "",
+    claim: str = "",
+) -> str:
+    cleaned_app = source_app.strip()
+    cleaned_identity = reel_identity.strip()
+    if is_checkable_screen_kind(screen_kind) or cleaned_app or cleaned_identity:
+        noun = resolve_surface_noun(screen_kind, cleaned_app, cleaned_identity)
+        target = (
+            extract_handle_for_claim(visible_text, claim)
+            or extract_identity_handle(cleaned_identity)
+            or cleaned_app
+        )
+        if target and target.casefold() != noun.casefold():
+            return f"{noun} · {target}"
+        return noun
+    return ""
 
 
 @dataclass(frozen=True)
@@ -269,6 +415,8 @@ class LiveDisplayMeta:
     source_app: str = ""
     screen_kind: LiveScreenKind = LiveScreenKind.OTHER
     detected_text: str = ""
+    reel_identity: str = ""
+    target_label: str = ""
 
 
 DEFAULT_LIVE_DISPLAY_META = LiveDisplayMeta()
@@ -297,6 +445,21 @@ def display_to_payload(
             payload["danger_score"] = display.danger_score
     else:
         payload = {"type": "display", "state": display.state}
+    if isinstance(display, (VerdictDisplay, ListeningDisplay)):
+        claim_text = display.claim if isinstance(display, VerdictDisplay) else ""
+        target_label = meta.target_label or build_target_label(
+            screen_kind=meta.screen_kind,
+            source_app=meta.source_app,
+            reel_identity=meta.reel_identity,
+            visible_text=meta.detected_text,
+            claim=claim_text,
+        )
+        if target_label:
+            payload["target_label"] = target_label
+        if meta.source_app:
+            payload["source_app"] = meta.source_app
+        if meta.screen_kind != LiveScreenKind.OTHER:
+            payload["screen_kind"] = meta.screen_kind.value
     if platform == LivePlatform.WEB:
         payload["source_app"] = meta.source_app
         payload["screen_kind"] = meta.screen_kind.value
@@ -320,11 +483,43 @@ def pick_verdict_display(fact_check: FactCheck) -> VerdictDisplay:
     )
 
 
+def elapsed_milliseconds(started_at: float) -> int:
+    return max(0, round((time.monotonic() - started_at) * 1000))
+
+
+@dataclass(frozen=True)
+class LiveCheckRequest:
+    reel_id: str
+    screen_kind: LiveScreenKind
+    visible_text: str
+    pcm_snapshot: bytes
+    window_index: int
+    classify_ms: int
+
+
+@dataclass(frozen=True)
+class EvaluationResult:
+    outcome: Literal["verdict", "no_claim", "no_speech"]
+    fact_check: FactCheck | None
+    display: VerdictDisplay | None
+    combined_text: str
+    source_kind: SourceKind
+    stt_ms: int
+    verify_ms: int
+
+
+@dataclass(frozen=True)
+class LiveStageTimings:
+    classify_ms: int
+    stt_ms: int
+    verify_ms: int
+    total_ms: int
+
+
 @dataclass(frozen=True)
 class LiveSessionServices:
     classify_screen: Callable[[bytes], ScreenClassification]
     transcribe_audio: Callable[[AudioRecording], str]
-    triage_claim: Callable[[str], TextTriage]
     check_text: Callable[[str], FactCheck]
     persist_fact_check: Callable[[str, FactCheck, SourceKind], None]
     send_display: Callable[[LiveDisplay, LiveDisplayMeta], Awaitable[None]]
@@ -337,17 +532,29 @@ class LiveSession:
     current_screen_kind: LiveScreenKind = LiveScreenKind.OTHER
     current_source_app: str = ""
     current_reel_id: str = ""
+    current_reel_aliases: set[str] = field(default_factory=set)
     current_visible_text: str = ""
     checked_visible_text: str = ""
     last_jpeg: bytes = b""
+    last_dispatched_jpeg: bytes = b""
     pending_screenshot: bytes = b""
+    pending_screenshot_at: float = 0.0
     screenshot_event: asyncio.Event = field(default_factory=asyncio.Event)
+    frame_sequence: int = 0
+    last_applied_sequence: int = 0
+    last_classify_ms: int = 0
+    classify_semaphore: asyncio.Semaphore = field(
+        default_factory=lambda: asyncio.Semaphore(MAX_CONCURRENT_CLASSIFICATIONS)
+    )
+    apply_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    fatal_classifier_error: FactCheckError | None = None
+    pre_roll_chunks: deque[tuple[float, bytes]] = field(default_factory=deque)
+    pre_roll_total_bytes: int = 0
     pcm_buffer: bytearray = field(default_factory=bytearray)
-    recent_audio_chunks: deque[tuple[int, bytes]] = field(default_factory=deque)
-    latest_screenshot_captured_at_ms: int = 0
-    latest_audio_captured_at_ms: int = 0
-    has_checked_reel_audio: bool = False
-    unchecked_audio_bytes: int = 0
+    audible_bytes_since_last_check: int = 0
+    reel_audio_window_count: int = 0
+    cumulative_transcript_segments: list[str] = field(default_factory=list)
+    reel_exhausted: bool = False
     verdict_cache: dict[str, CachedVerdictRecord] = field(default_factory=dict)
     in_flight_reel_id: str = ""
     last_sent_display: LiveDisplay = field(default_factory=HiddenDisplay)
@@ -355,17 +562,17 @@ class LiveSession:
     last_sent_detected_text: str = ""
     consecutive_classifier_errors: int = 0
     background_tasks: set[asyncio.Task[None]] = field(default_factory=set)
+    classification_tasks: set[asyncio.Task[None]] = field(default_factory=set)
 
     def is_checkable_surface(self, screen_kind: LiveScreenKind) -> bool:
-        if self.platform == LivePlatform.WEB:
-            return screen_kind in {LiveScreenKind.REEL, LiveScreenKind.FEED}
-        return screen_kind == LiveScreenKind.REEL
+        return is_checkable_screen_kind(screen_kind)
 
     def current_display_meta(self) -> LiveDisplayMeta:
         return LiveDisplayMeta(
             source_app=self.current_source_app,
             screen_kind=self.current_screen_kind,
             detected_text=self.current_visible_text,
+            reel_identity=self.current_reel_id,
         )
 
     async def emit_display(self, display: LiveDisplay, *, force: bool = False) -> None:
@@ -383,78 +590,97 @@ class LiveSession:
         await self.services.send_display(self.last_sent_display, self.current_display_meta())
 
     def spawn_task(self, coroutine: Awaitable[None]) -> None:
-        task = asyncio.create_task(self._run_safely(coroutine))
+        task = asyncio.create_task(self.run_safely(coroutine))
         self.background_tasks.add(task)
         task.add_done_callback(self.background_tasks.discard)
 
-    async def _run_safely(self, coroutine: Awaitable[None]) -> None:
+    async def run_safely(self, coroutine: Awaitable[None]) -> None:
         try:
             await coroutine
         except (FactCheckError, StorageError) as error:
             LOGGER.warning("Live session check failed: %s", error)
-            self.in_flight_reel_id = ""
 
     async def handle_frame(self, frame: LiveBinaryFrame) -> None:
         if frame.kind == LiveFrameKind.SCREENSHOT:
-            self.latest_screenshot_captured_at_ms = frame.captured_at_ms
             self.enqueue_screenshot(frame.payload)
         else:
-            self.record_recent_audio(frame.captured_at_ms, frame.payload)
             await self.handle_audio(frame.payload)
-
-    def current_audio_trigger_bytes(self) -> int:
-        return (
-            FOLLOWUP_AUDIO_CHECK_TRIGGER_BYTES
-            if self.has_checked_reel_audio
-            else INITIAL_AUDIO_CHECK_TRIGGER_BYTES
-        )
-
-    def record_recent_audio(self, captured_at_ms: int, pcm_chunk: bytes) -> None:
-        self.latest_audio_captured_at_ms = captured_at_ms
-        self.recent_audio_chunks.append((captured_at_ms, pcm_chunk))
-        while (
-            self.recent_audio_chunks
-            and captured_at_ms - self.recent_audio_chunks[0][0] > AUDIO_PREROLL_WINDOW_MS
-        ):
-            self.recent_audio_chunks.popleft()
-
-    def seed_preroll_audio(self, screenshot_captured_at_ms: int) -> None:
-        self.pcm_buffer.clear()
-        cutoff_ms = max(0, screenshot_captured_at_ms - AUDIO_PREROLL_TOLERANCE_MS)
-        for chunk_ms, chunk_bytes in self.recent_audio_chunks:
-            if chunk_ms >= cutoff_ms:
-                self.pcm_buffer.extend(chunk_bytes)
-        if len(self.pcm_buffer) > AUDIO_BUFFER_MAX_BYTES:
-            del self.pcm_buffer[: len(self.pcm_buffer) - AUDIO_BUFFER_MAX_BYTES]
-
-    def take_ready_audio_snapshot(self) -> bytes:
-        if (
-            len(self.pcm_buffer) >= AUDIO_FIRST_CHECK_BYTES
-            and self.unchecked_audio_bytes >= self.current_audio_trigger_bytes()
-        ):
-            snapshot = bytes(self.pcm_buffer)
-            self.unchecked_audio_bytes = 0
-            if has_audible_pcm16(snapshot):
-                self.has_checked_reel_audio = True
-                return snapshot
-        return b""
 
     def enqueue_screenshot(self, jpeg_bytes: bytes) -> None:
         self.pending_screenshot = jpeg_bytes
+        self.pending_screenshot_at = time.monotonic()
         self.screenshot_event.set()
 
     async def run_screenshot_worker(self) -> None:
         while True:
             await self.screenshot_event.wait()
             self.screenshot_event.clear()
+            if self.fatal_classifier_error is not None:
+                raise self.fatal_classifier_error
             jpeg_bytes = self.pending_screenshot
+            captured_at = self.pending_screenshot_at
             self.pending_screenshot = b""
-            if jpeg_bytes:
-                await self.handle_screenshot(jpeg_bytes)
+            if jpeg_bytes and has_frame_changed(self.last_dispatched_jpeg, jpeg_bytes):
+                self.last_dispatched_jpeg = jpeg_bytes
+                self.frame_sequence += 1
+                sequence = self.frame_sequence
+                task = asyncio.create_task(
+                    self.classify_and_apply_frame(sequence, jpeg_bytes, captured_at)
+                )
+                self.classification_tasks.add(task)
+                task.add_done_callback(self.classification_tasks.discard)
+
+    async def classify_and_apply_frame(
+        self,
+        sequence: int,
+        jpeg_bytes: bytes,
+        captured_at: float,
+    ) -> None:
+        async with self.classify_semaphore:
+            if sequence >= self.last_applied_sequence:
+                started_at = time.monotonic()
+                try:
+                    classification = await asyncio.to_thread(
+                        self.services.classify_screen,
+                        jpeg_bytes,
+                    )
+                except FactCheckError as error:
+                    self.consecutive_classifier_errors += 1
+                    LOGGER.warning(
+                        "Screen classification failed (%d/%d): %s",
+                        self.consecutive_classifier_errors,
+                        MAX_CONSECUTIVE_CLASSIFIER_ERRORS,
+                        error,
+                    )
+                    if self.consecutive_classifier_errors >= MAX_CONSECUTIVE_CLASSIFIER_ERRORS:
+                        self.fatal_classifier_error = error
+                        self.screenshot_event.set()
+                else:
+                    classify_ms = elapsed_milliseconds(started_at)
+                    async with self.apply_lock:
+                        if sequence > self.last_applied_sequence:
+                            self.last_applied_sequence = sequence
+                            self.consecutive_classifier_errors = 0
+                            self.last_jpeg = jpeg_bytes
+                            self.last_classify_ms = classify_ms
+                            LOGGER.info(
+                                "live_stage classify_ms=%d screen_kind=%s reel_id=%s",
+                                classify_ms,
+                                classification.screen_kind.value,
+                                classification.reel_identity,
+                            )
+                            await self.apply_classification(
+                                classification,
+                                frame_received_at=captured_at,
+                            )
 
     async def handle_screenshot(self, jpeg_bytes: bytes) -> None:
-        if has_frame_changed(self.last_jpeg, jpeg_bytes):
-            started_at = time.perf_counter()
+        if has_frame_changed(self.last_dispatched_jpeg, jpeg_bytes):
+            self.last_dispatched_jpeg = jpeg_bytes
+            self.frame_sequence += 1
+            sequence = self.frame_sequence
+            captured_at = time.monotonic()
+            started_at = time.monotonic()
             try:
                 classification = await asyncio.to_thread(self.services.classify_screen, jpeg_bytes)
             except FactCheckError as error:
@@ -468,22 +694,48 @@ class LiveSession:
                 if self.consecutive_classifier_errors >= MAX_CONSECUTIVE_CLASSIFIER_ERRORS:
                     raise
             else:
-                classify_ms = (time.perf_counter() - started_at) * MILLISECONDS_PER_SECOND
-                LOGGER.info(
-                    "live_classify platform=%s kind=%s app=%s reel=%s classify_ms=%.1f",
-                    self.platform.value,
-                    classification.screen_kind.value,
-                    classification.source_app,
-                    classification.reel_identity,
-                    classify_ms,
+                classify_ms = elapsed_milliseconds(started_at)
+                async with self.apply_lock:
+                    if sequence > self.last_applied_sequence:
+                        self.last_applied_sequence = sequence
+                        self.consecutive_classifier_errors = 0
+                        self.last_jpeg = jpeg_bytes
+                        self.last_classify_ms = classify_ms
+                        LOGGER.info(
+                            "live_stage classify_ms=%d screen_kind=%s reel_id=%s",
+                            classify_ms,
+                            classification.screen_kind.value,
+                            classification.reel_identity,
+                        )
+                        await self.apply_classification(
+                            classification,
+                            frame_received_at=captured_at,
+                        )
+
+    def is_active_item(
+        self,
+        reel_id: str,
+        visible_text: str,
+        screen_kind: LiveScreenKind,
+    ) -> bool:
+        if self.current_reel_id:
+            if self.current_reel_id == reel_id or reel_id in self.current_reel_aliases:
+                return True
+            if self.current_screen_kind == screen_kind:
+                return is_same_content(
+                    reel_id,
+                    visible_text,
+                    self.current_reel_id,
+                    self.current_visible_text,
+                    screen_kind=screen_kind,
                 )
-                self.consecutive_classifier_errors = 0
-                self.last_jpeg = jpeg_bytes
-                await self.apply_classification(classification)
+        return False
 
     def find_local_cached_verdict(self, reel_id: str) -> VerdictDisplay | None:
         record = self.verdict_cache.get(reel_id)
-        return record.display if record is not None else None
+        if record is not None:
+            return record.display
+        return None
 
     def should_update_visible_text(self, new_text: str) -> bool:
         if new_text:
@@ -500,6 +752,7 @@ class LiveSession:
     def has_unchecked_visible_text(self) -> bool:
         if (
             self.current_reel_id
+            and not requires_audio_for_screen_kind(self.current_screen_kind)
             and self.current_reel_id not in self.verdict_cache
             and len(self.current_visible_text) >= MIN_VISIBLE_TEXT_CHARS
         ):
@@ -517,114 +770,217 @@ class LiveSession:
             )
         return False
 
-    async def apply_classification(self, classification: ScreenClassification) -> None:
+    def record_pre_roll_chunk(self, pcm_chunk: bytes, received_at: float) -> None:
+        self.pre_roll_chunks.append((received_at, pcm_chunk))
+        self.pre_roll_total_bytes += len(pcm_chunk)
+        while self.pre_roll_total_bytes > PRE_ROLL_AUDIO_BYTES and self.pre_roll_chunks:
+            _chunk_time, dropped = self.pre_roll_chunks.popleft()
+            self.pre_roll_total_bytes -= len(dropped)
+
+    def seed_reel_audio_from_pre_roll(
+        self,
+        *,
+        had_previous_item: bool,
+        frame_received_at: float,
+    ) -> None:
+        self.pcm_buffer.clear()
+        self.audible_bytes_since_last_check = 0
+        for chunk_time, chunk in self.pre_roll_chunks:
+            include_chunk = not had_previous_item or (
+                frame_received_at > 0.0 and chunk_time >= frame_received_at
+            )
+            if include_chunk and is_audible_pcm(chunk):
+                self.pcm_buffer.extend(chunk)
+                self.audible_bytes_since_last_check += len(chunk)
+        if len(self.pcm_buffer) > AUDIO_BUFFER_MAX_BYTES:
+            del self.pcm_buffer[: len(self.pcm_buffer) - AUDIO_BUFFER_MAX_BYTES]
+
+    def reset_active_item(self) -> None:
+        self.current_reel_id = ""
+        self.current_reel_aliases.clear()
+        self.current_visible_text = ""
+        self.checked_visible_text = ""
+        self.pcm_buffer.clear()
+        self.audible_bytes_since_last_check = 0
+        self.reel_audio_window_count = 0
+        self.cumulative_transcript_segments.clear()
+        self.reel_exhausted = False
+
+    async def apply_classification(
+        self,
+        classification: ScreenClassification,
+        *,
+        frame_received_at: float = 0.0,
+    ) -> None:
+        previous_screen_kind = self.current_screen_kind
         self.current_screen_kind = classification.screen_kind
         self.current_source_app = classification.source_app
         if self.is_checkable_surface(classification.screen_kind) and classification.reel_identity:
-            if is_same_content(
+            same_gating_mode = requires_audio_for_screen_kind(
+                previous_screen_kind
+            ) == requires_audio_for_screen_kind(classification.screen_kind)
+            if same_gating_mode and is_same_content(
                 self.current_reel_id,
                 self.current_visible_text,
                 classification.reel_identity,
                 classification.visible_text,
+                screen_kind=classification.screen_kind,
             ):
-                await self.handle_same_reel(classification.visible_text)
+                await self.handle_same_reel(
+                    classification.reel_identity,
+                    classification.visible_text,
+                )
             else:
                 await self.handle_new_reel(
                     classification.reel_identity,
                     classification.visible_text,
+                    frame_received_at=frame_received_at,
                 )
         else:
-            self.current_reel_id = ""
-            self.current_visible_text = ""
-            self.checked_visible_text = ""
-            self.pcm_buffer.clear()
-            self.unchecked_audio_bytes = 0
+            self.reset_active_item()
             await self.emit_display(HiddenDisplay())
 
-    async def handle_same_reel(self, visible_text: str) -> None:
+    async def handle_same_reel(self, observed_reel_id: str, visible_text: str) -> None:
+        if observed_reel_id and observed_reel_id != self.current_reel_id:
+            self.current_reel_aliases.add(observed_reel_id)
+            existing = self.verdict_cache.get(self.current_reel_id)
+            if existing is not None:
+                self.verdict_cache[observed_reel_id] = CachedVerdictRecord(
+                    reel_identity=observed_reel_id,
+                    display=existing.display,
+                    visible_text=visible_text or existing.visible_text,
+                )
         if self.should_update_visible_text(visible_text):
             self.current_visible_text = visible_text
             if self.current_reel_id in self.verdict_cache:
                 await self.emit_display(self.last_sent_display)
             else:
-                local_cached = self.find_local_cached_verdict(self.current_reel_id)
-                if local_cached is not None:
-                    await self.emit_display(local_cached)
-                else:
-                    await self.emit_display(self.last_sent_display)
-                    if self.has_unchecked_visible_text():
-                        self.schedule_check(
-                            self.current_reel_id,
-                            self.current_visible_text,
-                            b"",
+                await self.emit_display(self.last_sent_display)
+                if self.has_unchecked_visible_text():
+                    self.schedule_check(
+                        LiveCheckRequest(
+                            reel_id=self.current_reel_id,
+                            screen_kind=self.current_screen_kind,
+                            visible_text=self.current_visible_text,
+                            pcm_snapshot=b"",
+                            window_index=0,
+                            classify_ms=self.last_classify_ms,
                         )
+                    )
         elif self.current_reel_id not in self.verdict_cache and self.has_unchecked_visible_text():
             self.schedule_check(
-                self.current_reel_id,
-                self.current_visible_text,
-                b"",
+                LiveCheckRequest(
+                    reel_id=self.current_reel_id,
+                    screen_kind=self.current_screen_kind,
+                    visible_text=self.current_visible_text,
+                    pcm_snapshot=b"",
+                    window_index=0,
+                    classify_ms=self.last_classify_ms,
+                )
             )
 
-    async def handle_new_reel(self, reel_id: str, visible_text: str) -> None:
+    async def handle_new_reel(
+        self,
+        reel_id: str,
+        visible_text: str,
+        *,
+        frame_received_at: float = 0.0,
+    ) -> None:
+        had_previous_item = bool(self.current_reel_id)
         self.current_reel_id = reel_id
+        self.current_reel_aliases = {reel_id}
         self.current_visible_text = visible_text
         self.checked_visible_text = ""
-        self.has_checked_reel_audio = False
-        self.seed_preroll_audio(self.latest_screenshot_captured_at_ms)
-        self.unchecked_audio_bytes = len(self.pcm_buffer)
+        self.reel_audio_window_count = 0
+        self.cumulative_transcript_segments.clear()
+        self.reel_exhausted = False
+        if requires_audio_for_screen_kind(self.current_screen_kind):
+            self.seed_reel_audio_from_pre_roll(
+                had_previous_item=had_previous_item,
+                frame_received_at=frame_received_at,
+            )
+        else:
+            self.pcm_buffer.clear()
+            self.audible_bytes_since_last_check = 0
         local_cached = self.find_local_cached_verdict(reel_id)
         if local_cached is not None:
             await self.emit_display(local_cached)
         else:
             await self.emit_display(HiddenDisplay())
-            ready_pcm = self.take_ready_audio_snapshot()
-            if ready_pcm or len(self.current_visible_text) >= MIN_VISIBLE_TEXT_CHARS:
+            if requires_audio_for_screen_kind(self.current_screen_kind):
+                self.maybe_trigger_audio_window()
+            elif len(self.current_visible_text) >= MIN_VISIBLE_TEXT_CHARS:
                 self.schedule_check(
-                    self.current_reel_id,
-                    self.current_visible_text,
-                    ready_pcm,
+                    LiveCheckRequest(
+                        reel_id=self.current_reel_id,
+                        screen_kind=self.current_screen_kind,
+                        visible_text=self.current_visible_text,
+                        pcm_snapshot=b"",
+                        window_index=0,
+                        classify_ms=self.last_classify_ms,
+                    )
                 )
 
-    async def handle_audio(self, pcm_chunk: bytes) -> None:
+    def next_audio_trigger_bytes(self) -> int:
+        if self.reel_audio_window_count == 0:
+            return FIRST_AUDIO_CHECK_BYTES
+        return ROLLING_AUDIO_INCREMENT_BYTES
+
+    def maybe_trigger_audio_window(self) -> bool:
         if (
-            self.is_checkable_surface(self.current_screen_kind)
+            requires_audio_for_screen_kind(self.current_screen_kind)
             and self.current_reel_id
             and self.current_reel_id not in self.verdict_cache
+            and not self.reel_exhausted
+            and self.reel_audio_window_count < MAX_REEL_AUDIO_WINDOWS
+            and self.in_flight_reel_id != self.current_reel_id
+            and self.audible_bytes_since_last_check >= self.next_audio_trigger_bytes()
         ):
-            self.pcm_buffer.extend(pcm_chunk)
-            self.unchecked_audio_bytes += len(pcm_chunk)
-            if len(self.pcm_buffer) > AUDIO_BUFFER_MAX_BYTES:
-                del self.pcm_buffer[: len(self.pcm_buffer) - AUDIO_BUFFER_MAX_BYTES]
-            if self.in_flight_reel_id != self.current_reel_id:
-                pcm_snapshot = self.take_ready_audio_snapshot()
-                if pcm_snapshot:
-                    self.schedule_check(
-                        self.current_reel_id,
-                        self.current_visible_text,
-                        pcm_snapshot,
-                    )
-
-    def schedule_check(
-        self,
-        reel_id: str,
-        visible_text: str,
-        pcm_snapshot: bytes,
-    ) -> None:
-        if self.in_flight_reel_id != reel_id:
-            self.in_flight_reel_id = reel_id
-            if visible_text:
-                self.checked_visible_text = visible_text
-            self.spawn_task(
-                self.run_reel_check(
-                    reel_id,
-                    visible_text,
-                    pcm_snapshot,
+            pcm_snapshot = bytes(self.pcm_buffer)
+            if len(self.pcm_buffer) > ROLLING_AUDIO_OVERLAP_BYTES:
+                del self.pcm_buffer[:-ROLLING_AUDIO_OVERLAP_BYTES]
+            self.audible_bytes_since_last_check = 0
+            self.reel_audio_window_count += 1
+            self.schedule_check(
+                LiveCheckRequest(
+                    reel_id=self.current_reel_id,
+                    screen_kind=self.current_screen_kind,
+                    visible_text=self.current_visible_text,
+                    pcm_snapshot=pcm_snapshot,
+                    window_index=self.reel_audio_window_count,
+                    classify_ms=self.last_classify_ms,
                 )
             )
+            return True
+        return False
+
+    async def handle_audio(self, pcm_chunk: bytes) -> None:
+        now = time.monotonic()
+        self.record_pre_roll_chunk(pcm_chunk, now)
+        if (
+            requires_audio_for_screen_kind(self.current_screen_kind)
+            and self.current_reel_id
+            and self.current_reel_id not in self.verdict_cache
+            and not self.reel_exhausted
+            and is_audible_pcm(pcm_chunk)
+        ):
+            self.pcm_buffer.extend(pcm_chunk)
+            if len(self.pcm_buffer) > AUDIO_BUFFER_MAX_BYTES:
+                del self.pcm_buffer[: len(self.pcm_buffer) - AUDIO_BUFFER_MAX_BYTES]
+            self.audible_bytes_since_last_check += len(pcm_chunk)
+            self.maybe_trigger_audio_window()
+
+    def schedule_check(self, request: LiveCheckRequest) -> None:
+        if self.in_flight_reel_id != request.reel_id:
+            self.in_flight_reel_id = request.reel_id
+            if request.visible_text and not requires_audio_for_screen_kind(request.screen_kind):
+                self.checked_visible_text = request.visible_text
+            self.spawn_task(self.run_reel_check(request))
 
     async def record_and_emit_verdict(
         self,
         reel_id: str,
+        screen_kind: LiveScreenKind,
         visible_text: str,
         display: VerdictDisplay,
     ) -> None:
@@ -633,7 +989,16 @@ class LiveSession:
             display=display,
             visible_text=visible_text,
         )
-        should_emit = self.current_reel_id == reel_id or (
+        active = self.is_active_item(reel_id, visible_text, screen_kind)
+        if active:
+            for alias in {self.current_reel_id, *self.current_reel_aliases}:
+                if alias:
+                    self.verdict_cache[alias] = CachedVerdictRecord(
+                        reel_identity=alias,
+                        display=display,
+                        visible_text=self.current_visible_text or visible_text,
+                    )
+        should_emit = active or (
             self.platform == LivePlatform.WEB
             and self.current_screen_kind != LiveScreenKind.MESSAGES
         )
@@ -653,110 +1018,206 @@ class LiveSession:
             source_kind,
         )
 
-    async def evaluate_reel_claim(
+    def build_combined_text(
         self,
-        reel_id: str,
-        visible_text: str,
-        pcm_snapshot: bytes,
-    ) -> None:
-        started_at = time.perf_counter()
-        stt_ms = 0.0
-        gate_ms = 0.0
-        check_ms = 0.0
+        request: LiveCheckRequest,
+        window_transcript: str,
+    ) -> str:
+        cleaned_transcript = window_transcript.strip()
+        if cleaned_transcript and self.is_active_item(
+            request.reel_id,
+            request.visible_text,
+            request.screen_kind,
+        ):
+            self.cumulative_transcript_segments.append(cleaned_transcript)
+            transcript_block = " ".join(self.cumulative_transcript_segments)
+        else:
+            transcript_block = cleaned_transcript
+        parts = [part.strip() for part in (request.visible_text, transcript_block) if part.strip()]
+        return "\n".join(parts)
+
+    async def evaluate_claim_timed(self, request: LiveCheckRequest) -> EvaluationResult:
+        stt_ms = 0
+        verify_ms = 0
         transcript = ""
-        if pcm_snapshot:
-            stt_started = time.perf_counter()
-            wav_recording = pcm16_to_wav(pcm_snapshot)
+        if request.pcm_snapshot:
+            stt_started_at = time.monotonic()
+            wav_recording = pcm16_to_wav(request.pcm_snapshot)
             transcript = await asyncio.to_thread(self.services.transcribe_audio, wav_recording)
-            stt_ms = (time.perf_counter() - stt_started) * MILLISECONDS_PER_SECOND
+            stt_ms = elapsed_milliseconds(stt_started_at)
         stripped_transcript = transcript.strip()
         source_kind = SourceKind.AUDIO if stripped_transcript else SourceKind.TEXT
-        parts = [part.strip() for part in (visible_text, stripped_transcript) if part.strip()]
-        combined_text = "\n".join(parts)
-        is_heard = bool(stripped_transcript) or self.platform == LivePlatform.WEB
-        if is_heard and combined_text and reel_id not in self.verdict_cache:
-            if self.current_reel_id == reel_id:
-                await self.emit_display(ListeningDisplay())
-            gate_started = time.perf_counter()
-            triage = await asyncio.to_thread(
-                self.services.triage_claim,
-                combined_text,
+        needs_audio = requires_audio_for_screen_kind(request.screen_kind)
+        if not needs_audio or stripped_transcript:
+            combined_text = self.build_combined_text(request, transcript)
+            if combined_text and request.reel_id not in self.verdict_cache:
+                if self.is_active_item(request.reel_id, request.visible_text, request.screen_kind):
+                    await self.emit_display(ListeningDisplay())
+                verify_started_at = time.monotonic()
+                fact_check = await asyncio.to_thread(self.services.check_text, combined_text)
+                verify_ms = elapsed_milliseconds(verify_started_at)
+                if fact_check.claims:
+                    display = pick_verdict_display(fact_check)
+                    return EvaluationResult(
+                        outcome="verdict",
+                        fact_check=fact_check,
+                        display=display,
+                        combined_text=combined_text,
+                        source_kind=source_kind,
+                        stt_ms=stt_ms,
+                        verify_ms=verify_ms,
+                    )
+            return EvaluationResult(
+                outcome="no_claim",
+                fact_check=None,
+                display=None,
+                combined_text=combined_text,
+                source_kind=source_kind,
+                stt_ms=stt_ms,
+                verify_ms=verify_ms,
             )
-            gate_ms = (time.perf_counter() - gate_started) * MILLISECONDS_PER_SECOND
-            if triage.is_verifiable and reel_id not in self.verdict_cache:
-                check_started = time.perf_counter()
-                result = await asyncio.to_thread(self.services.check_text, combined_text)
-                check_ms = (time.perf_counter() - check_started) * MILLISECONDS_PER_SECOND
-                total_ms = (time.perf_counter() - started_at) * MILLISECONDS_PER_SECOND
-                LOGGER.info(
-                    "live_check platform=%s reel=%s source=%s stt_ms=%.1f gate_ms=%.1f check_ms=%.1f total_ms=%.1f claims=%d",
-                    self.platform.value,
-                    reel_id,
-                    source_kind.value,
-                    stt_ms,
-                    gate_ms,
-                    check_ms,
-                    total_ms,
-                    len(result.claims),
-                )
-                if result.claims:
-                    triaged_result = FactCheck(
-                        claims=result.claims,
-                        topic=triage.topic,
-                        danger_level=triage.danger_level,
-                        danger_score=triage.danger_score,
-                    )
-                    display = pick_verdict_display(triaged_result)
-                    await self.record_and_emit_verdict(reel_id, visible_text, display)
-                    self.spawn_task(
-                        self.persist_results(
-                            combined_text,
-                            triaged_result,
-                            source_kind,
-                        )
-                    )
-            else:
-                total_ms = (time.perf_counter() - started_at) * MILLISECONDS_PER_SECOND
-                LOGGER.info(
-                    "live_gate_skip platform=%s reel=%s source=%s stt_ms=%.1f gate_ms=%.1f total_ms=%.1f",
-                    self.platform.value,
-                    reel_id,
-                    source_kind.value,
-                    stt_ms,
-                    gate_ms,
-                    total_ms,
-                )
+        return EvaluationResult(
+            outcome="no_speech",
+            fact_check=None,
+            display=None,
+            combined_text="",
+            source_kind=SourceKind.AUDIO,
+            stt_ms=stt_ms,
+            verify_ms=0,
+        )
 
-    async def run_reel_check(
+    def log_stage_timings(
         self,
-        reel_id: str,
-        visible_text: str,
-        pcm_snapshot: bytes,
+        request: LiveCheckRequest,
+        outcome: str,
+        timings: LiveStageTimings,
     ) -> None:
+        LOGGER.info(
+            "live_stage reel_id=%s screen_kind=%s window=%d outcome=%s "
+            "classify_ms=%d stt_ms=%d verify_ms=%d total_ms=%d",
+            request.reel_id,
+            request.screen_kind.value,
+            request.window_index,
+            outcome,
+            timings.classify_ms,
+            timings.stt_ms,
+            timings.verify_ms,
+            timings.total_ms,
+        )
+
+    async def apply_evaluation_outcome(
+        self,
+        request: LiveCheckRequest,
+        evaluation: EvaluationResult,
+        *,
+        started_at: float,
+    ) -> None:
+        total_ms = elapsed_milliseconds(started_at)
+        timings = LiveStageTimings(
+            classify_ms=request.classify_ms,
+            stt_ms=evaluation.stt_ms,
+            verify_ms=evaluation.verify_ms,
+            total_ms=total_ms,
+        )
+        if (
+            evaluation.outcome == "verdict"
+            and evaluation.display is not None
+            and evaluation.fact_check is not None
+        ):
+            self.log_stage_timings(request, "verdict", timings)
+            await self.record_and_emit_verdict(
+                request.reel_id,
+                request.screen_kind,
+                request.visible_text,
+                evaluation.display,
+            )
+            self.spawn_task(
+                self.persist_results(
+                    evaluation.combined_text,
+                    evaluation.fact_check,
+                    evaluation.source_kind,
+                )
+            )
+        else:
+            self.log_stage_timings(request, evaluation.outcome, timings)
+            if (
+                self.is_active_item(request.reel_id, request.visible_text, request.screen_kind)
+                and requires_audio_for_screen_kind(request.screen_kind)
+                and request.window_index >= MAX_REEL_AUDIO_WINDOWS
+            ):
+                self.reel_exhausted = True
+
+    async def run_reel_check(self, request: LiveCheckRequest) -> None:
+        started_at = time.monotonic()
         try:
-            if reel_id not in self.verdict_cache:
-                await self.evaluate_reel_claim(reel_id, visible_text, pcm_snapshot)
+            local = self.find_local_cached_verdict(request.reel_id)
+            if local is not None:
+                self.log_stage_timings(
+                    request,
+                    "session_cache_hit",
+                    LiveStageTimings(
+                        classify_ms=request.classify_ms,
+                        stt_ms=0,
+                        verify_ms=0,
+                        total_ms=elapsed_milliseconds(started_at),
+                    ),
+                )
+                await self.record_and_emit_verdict(
+                    request.reel_id,
+                    request.screen_kind,
+                    request.visible_text,
+                    local,
+                )
+            elif request.reel_id not in self.verdict_cache:
+                evaluation = await self.evaluate_claim_timed(request)
+                await self.apply_evaluation_outcome(
+                    request,
+                    evaluation,
+                    started_at=started_at,
+                )
         finally:
-            if self.current_reel_id == reel_id and reel_id not in self.verdict_cache:
-                await self.emit_display(HiddenDisplay())
-            if self.in_flight_reel_id == reel_id:
+            started_followup = False
+            if self.in_flight_reel_id == request.reel_id:
                 self.in_flight_reel_id = ""
-                if self.current_reel_id == reel_id and reel_id not in self.verdict_cache:
-                    ready_pcm = self.take_ready_audio_snapshot()
-                    if ready_pcm or self.has_unchecked_visible_text():
+                if self.is_active_item(
+                    request.reel_id,
+                    request.visible_text,
+                    request.screen_kind,
+                ):
+                    if requires_audio_for_screen_kind(self.current_screen_kind):
+                        started_followup = self.maybe_trigger_audio_window()
+                    elif (
+                        self.current_reel_id not in self.verdict_cache
+                        and self.has_unchecked_visible_text()
+                    ):
                         self.schedule_check(
-                            reel_id,
-                            self.current_visible_text,
-                            ready_pcm,
+                            LiveCheckRequest(
+                                reel_id=self.current_reel_id,
+                                screen_kind=self.current_screen_kind,
+                                visible_text=self.current_visible_text,
+                                pcm_snapshot=b"",
+                                window_index=0,
+                                classify_ms=self.last_classify_ms,
+                            )
                         )
+                        started_followup = True
+            if (
+                not started_followup
+                and self.is_active_item(request.reel_id, request.visible_text, request.screen_kind)
+                and self.current_reel_id not in self.verdict_cache
+                and request.reel_id not in self.verdict_cache
+            ):
+                await self.emit_display(HiddenDisplay())
 
     async def close(self) -> None:
-        for task in list(self.background_tasks):
+        all_tasks = list(self.background_tasks | self.classification_tasks)
+        for task in all_tasks:
             task.cancel()
-        if self.background_tasks:
-            await asyncio.gather(*self.background_tasks, return_exceptions=True)
+        if all_tasks:
+            await asyncio.gather(*all_tasks, return_exceptions=True)
         self.pcm_buffer.clear()
-        self.unchecked_audio_bytes = 0
-        self.recent_audio_chunks.clear()
+        self.pre_roll_chunks.clear()
+        self.pre_roll_total_bytes = 0
         self.pending_screenshot = b""
         self.last_jpeg = b""
+        self.last_dispatched_jpeg = b""

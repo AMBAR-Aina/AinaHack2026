@@ -6,7 +6,6 @@ import logging
 import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -39,6 +38,7 @@ from .application import (
     check_and_store_facts,
     check_facts,
     fetch_recent_fact_checks,
+    run_with_failover,
 )
 from .bsc_client import (
     DEFAULT_BSC_BASE_URL,
@@ -47,11 +47,7 @@ from .bsc_client import (
     EvidenceSnippet,
     check_with_bsc,
     choose_key_moment_and_slop,
-    evaluate_extracted_claims,
-    has_verifiable_claim,
-    rerank_texts,
     transcribe_with_bsc,
-    triage_text_with_catdecide,
 )
 from .db import (
     SupabaseConfig,
@@ -73,6 +69,7 @@ from .domain import (
     EvidenceLink,
     FactCheck,
     FactCheckError,
+    GroundedCheckOptions,
     LiveBinaryFrame,
     LiveDisplay,
     LivePlatform,
@@ -85,10 +82,10 @@ from .domain import (
     SourceKind,
     StorageError,
     StoredFactCheck,
-    TextTriage,
-    Verdict,
+    SupplementalContext,
 )
 from .elevenlabs_transcription import transcribe_with_elevenlabs
+from .gemini_fact_checker import check_with_gemini
 from .live_session import (
     LiveDisplayMeta,
     LiveSession,
@@ -98,7 +95,8 @@ from .live_session import (
     parse_hello,
 )
 from .openai_analytics_planner import plan_analytics_query
-from .openai_fact_checker import SupplementalContext, check_with_openai
+from .openai_fact_checker import check_with_openai
+from .openai_transcription import transcribe_with_openai
 from .rss_news import NewsArticle, fetch_news_articles, select_relevant_articles_by_keywords
 from .screen_classifier import classify_screen_with_gemini, classify_screen_with_openai
 from .supabase_auth import (
@@ -114,16 +112,13 @@ LOGGER = logging.getLogger(__name__)
 MAX_AUDIO_BYTES = 4 * 1024 * 1024
 RSS_CACHE_TTL = timedelta(seconds=300)
 RSS_STALE_MAX_TTL = timedelta(minutes=30)
-RSS_RERANK_MIN_SCORE = 0.25
-RSS_RERANK_CANDIDATE_LIMIT = 8
-RSS_DIRECT_VERDICT_MIN_SCORE = 0.75
-RSS_DIRECT_MIN_VERDICT_PROBABILITY = 0.75
 RSS_CONTEXT_LIMIT = 4
 MIN_SCREEN_VISIBILITY = 0.25
 MIN_SCREEN_TEXT_CHARS = 20
 LIVE_KEEPALIVE_SECONDS = 2.0
 FACT_CHECK_CACHE_TTL = timedelta(minutes=30)
 FACT_CHECK_CACHE_MAX_ITEMS = 512
+FACT_CHECK_CACHE_VERSION: Literal["v2"] = "v2"
 AUTH_USER_CACHE_TTL = timedelta(minutes=2)
 AUTH_USER_CACHE_MAX_ITEMS = 256
 JWT_SEGMENT_COUNT = 3
@@ -133,9 +128,9 @@ WS_POLICY_VIOLATION_CODE = 1008
 WS_INTERNAL_ERROR_CODE = 1011
 WS_MAX_REASON_CHARS = 120
 
-type EngineKind = Literal["openai", "bsc"]
+type EngineKind = Literal["openai", "gemini", "bsc"]
 type ResponseLanguage = Literal["match", "ca"]
-type SttKind = Literal["elevenlabs", "bsc-ca", "bsc"]
+type SttKind = Literal["auto", "openai", "elevenlabs", "bsc-ca", "bsc"]
 
 
 @dataclass(frozen=True)
@@ -164,14 +159,14 @@ class FactCheckRequest(BaseModel):
 
 class AudioCheckOptions(BaseModel):
     engine: EngineKind = "openai"
-    stt: SttKind = "bsc"
+    stt: SttKind = "auto"
     language_code: str = ""
     fast_gate: bool = False
     use_rss_context: bool = True
 
 
 class TranscriptionOptions(BaseModel):
-    stt: SttKind = "bsc"
+    stt: SttKind = "auto"
     language_code: str = ""
 
 
@@ -261,6 +256,7 @@ class NewsCache:
 
 @dataclass(frozen=True)
 class FactCheckCacheKey:
+    version: Literal["v2"]
     engine: EngineKind
     fast: bool
     fast_gate: bool
@@ -340,6 +336,7 @@ def get_cached_news_articles(now: datetime) -> tuple[NewsArticle, ...]:
 
 def make_fact_check_cache_key(options: FactCheckerOptions, text: str) -> FactCheckCacheKey:
     return FactCheckCacheKey(
+        version=FACT_CHECK_CACHE_VERSION,
         engine=options.engine,
         fast=options.fast,
         fast_gate=options.fast_gate,
@@ -419,23 +416,27 @@ def get_verified_user(
     return user
 
 
-def save_fact_check_background(  # noqa: PLR0913
+@dataclass(frozen=True)
+class BackgroundFactCheckSave:
+    user_id: str | None
+    input_text: str
+    source_kind: SourceKind
+    fact_check: FactCheck
+    now: datetime
+
+
+def save_fact_check_background(
     config: SupabaseConfig,
-    *,
-    user_id: str | None,
-    input_text: str,
-    source_kind: SourceKind,
-    fact_check: FactCheck,
-    now: datetime,
+    record: BackgroundFactCheckSave,
 ) -> None:
     try:
         save_fact_check(
             config,
-            user_id=user_id,
-            input_text=input_text,
-            source_kind=source_kind,
-            fact_check=fact_check,
-            now=now,
+            user_id=record.user_id,
+            input_text=record.input_text,
+            source_kind=record.source_kind,
+            fact_check=record.fact_check,
+            now=record.now,
         )
     except StorageError as error:
         LOGGER.warning("Background fact-check persistence failed: %s", error)
@@ -482,11 +483,7 @@ def get_signed_in_user(
     config: Annotated[SupabaseAuthConfig, Depends(get_supabase_auth_config)],
 ) -> SignedInUser:
     return SignedInUser(
-        user=get_verified_user(
-            config,
-            access_token=credentials.credentials,
-            now=datetime.now(UTC),
-        ),
+        user=get_verified_user(config, access_token=credentials.credentials, now=datetime.now(UTC)),
         access_token=credentials.credentials,
     )
 
@@ -526,49 +523,6 @@ def make_store(config: SupabaseConfig, user_id: str | None) -> FactCheckStore:
     return store
 
 
-def rank_rss_articles(
-    text: str,
-    articles: tuple[NewsArticle, ...],
-    settings: Settings,
-) -> tuple[tuple[NewsArticle, ...], float]:
-    if articles:
-        candidates = select_relevant_articles_by_keywords(
-            text,
-            articles,
-            limit=RSS_RERANK_CANDIDATE_LIMIT,
-            min_overlap=1,
-        )
-        if candidates:
-            bsc_key = settings.bsc_api_key.get_secret_value()
-            if bsc_key:
-                bsc_config = BscConfig(base_url=settings.bsc_api_base_url, api_key=bsc_key)
-                documents = tuple(
-                    f"{article.title}. {article.summary}" if article.summary else article.title
-                    for article in candidates
-                )
-                ranked = rerank_texts(text, documents, config=bsc_config, top_n=RSS_CONTEXT_LIMIT)
-                matched = tuple(
-                    candidates[item.index]
-                    for item in ranked
-                    if item.relevance_score >= RSS_RERANK_MIN_SCORE and item.index < len(candidates)
-                )
-                top_score = max((item.relevance_score for item in ranked), default=0.0)
-                return matched, top_score
-            return (
-                select_relevant_articles_by_keywords(text, candidates, limit=RSS_CONTEXT_LIMIT),
-                0.0,
-            )
-    return (), 0.0
-
-
-def select_rss_articles(
-    text: str,
-    articles: tuple[NewsArticle, ...],
-    settings: Settings,
-) -> tuple[NewsArticle, ...]:
-    return rank_rss_articles(text, articles, settings)[0]
-
-
 def format_rss_context(articles: tuple[NewsArticle, ...]) -> tuple[tuple[EvidenceLink, ...], str]:
     evidence_links = tuple(
         EvidenceLink(title=f"{article.source}: {article.title}", url=article.url)
@@ -581,61 +535,22 @@ def format_rss_context(articles: tuple[NewsArticle, ...]) -> tuple[tuple[Evidenc
     return evidence_links, "\n".join(lines)
 
 
-def attach_triage(fact_check: FactCheck, triage: TextTriage) -> FactCheck:
-    if fact_check.claims:
-        return FactCheck(
-            claims=fact_check.claims,
-            topic=triage.topic,
-            danger_level=triage.danger_level,
-            danger_score=triage.danger_score,
-        )
-    return FactCheck(claims=())
-
-
-def resolve_rss_evidence_and_direct_check(
+def build_supplemental_context(
     text: str,
-    settings: Settings,
     options: FactCheckerOptions,
-) -> tuple[SupplementalContext, FactCheck | None]:
+) -> SupplementalContext:
     if options.use_rss_context:
         now = datetime.now(UTC)
         articles = get_warm_news_articles(now) if options.fast else get_cached_news_articles(now)
-        matched, top_score = rank_rss_articles(text, articles, settings)
+        matched = select_relevant_articles_by_keywords(
+            text,
+            articles,
+            limit=RSS_CONTEXT_LIMIT,
+        )
         if matched:
             extra_evidence, extra_context = format_rss_context(matched)
-            context = SupplementalContext(evidence=extra_evidence, text=extra_context)
-            bsc_key = settings.bsc_api_key.get_secret_value()
-            if bsc_key and top_score >= RSS_DIRECT_VERDICT_MIN_SCORE:
-                bsc_config = BscConfig(base_url=settings.bsc_api_base_url, api_key=bsc_key)
-                snippets = tuple(
-                    EvidenceSnippet(
-                        title=f"{item.source}: {item.title}",
-                        url=item.url,
-                        summary=item.summary or item.title,
-                    )
-                    for item in matched
-                )
-                claims = evaluate_extracted_claims(
-                    text,
-                    config=bsc_config,
-                    options=BscCheckOptions(
-                        evidence_snippets=snippets,
-                        response_language=options.response_language,
-                        include_triage=False,
-                        minimum_verdict_probability=RSS_DIRECT_MIN_VERDICT_PROBABILITY,
-                    ),
-                )
-                if claims and all(
-                    claim.verdict != Verdict.AMBER and bool(claim.sources) for claim in claims
-                ):
-                    LOGGER.info(
-                        "rss_direct_verdict top_score=%.3f claims=%d",
-                        top_score,
-                        len(claims),
-                    )
-                    return context, FactCheck(claims=claims)
-            return context, None
-    return SupplementalContext(), None
+            return SupplementalContext(evidence=extra_evidence, text=extra_context)
+    return SupplementalContext()
 
 
 def build_fact_checker(
@@ -670,82 +585,50 @@ def build_fact_checker(
         return run_bsc
 
     openai_key = settings.openai_api_key.get_secret_value()
-    bsc_key = settings.bsc_api_key.get_secret_value()
+    gemini_key = settings.gemini_api_key.get_secret_value()
 
-    def run_openai_check(text: str) -> FactCheck:
-        context, direct_fact_check = resolve_rss_evidence_and_direct_check(
-            text,
-            settings,
-            options,
-        )
-        if direct_fact_check is not None:
-            return direct_fact_check
-        return check_with_openai(
-            text,
-            api_key=openai_key,
-            context=context,
+    def run_grounded(text: str) -> FactCheck:
+        grounded_options = GroundedCheckOptions(
+            context=build_supplemental_context(text, options),
             fast=options.fast,
             response_language=options.response_language,
+            include_triage=options.include_triage,
         )
+        providers: list[tuple[str, Callable[[str], FactCheck]]] = []
 
-    def run_openai(text: str) -> FactCheck:
-        if bsc_key:
-            bsc_config = BscConfig(base_url=settings.bsc_api_base_url, api_key=bsc_key)
-            if options.include_triage:
-                if options.fast_gate:
-                    triage = triage_text_with_catdecide(text, config=bsc_config)
-                    if triage.is_verifiable:
-                        return attach_triage(run_openai_check(text), triage)
-                    return FactCheck(claims=())
-                with ThreadPoolExecutor(max_workers=2) as executor:
-                    triage_future = executor.submit(
-                        triage_text_with_catdecide,
-                        text,
-                        config=bsc_config,
-                    )
-                    openai_future = executor.submit(run_openai_check, text)
-                    fact_check = openai_future.result()
-                    triage = triage_future.result()
-                return attach_triage(fact_check, triage)
-            if options.fast_gate and not has_verifiable_claim(text, config=bsc_config):
-                return FactCheck(claims=())
-        return run_openai_check(text)
+        def run_openai(value: str) -> FactCheck:
+            return check_facts(
+                value,
+                lambda raw: check_with_openai(
+                    raw,
+                    api_key=openai_key,
+                    options=grounded_options,
+                ),
+            )
 
-    return run_openai
+        def run_gemini(value: str) -> FactCheck:
+            return check_facts(
+                value,
+                lambda raw: check_with_gemini(
+                    raw,
+                    api_key=gemini_key,
+                    options=grounded_options,
+                ),
+            )
 
+        if options.engine == "gemini":
+            if gemini_key:
+                providers.append(("gemini", run_gemini))
+            if openai_key:
+                providers.append(("openai", run_openai))
+        else:
+            if openai_key:
+                providers.append(("openai", run_openai))
+            if gemini_key:
+                providers.append(("gemini", run_gemini))
+        return run_with_failover(tuple(providers), text, stage="fact_check")
 
-def build_transcriber(
-    settings: Settings,
-    *,
-    stt: SttKind,
-    language_code: str,
-) -> Callable[[AudioRecording], str]:
-    bsc_key = settings.bsc_api_key.get_secret_value()
-    elevenlabs_key = settings.elevenlabs_api_key.get_secret_value()
-    use_elevenlabs = stt == "elevenlabs" or (stt == "bsc" and not bsc_key and bool(elevenlabs_key))
-    if use_elevenlabs:
-        if not elevenlabs_key:
-            raise HTTPException(status_code=503, detail="Audio transcription is not configured.")
-        return lambda audio: transcribe_with_elevenlabs(
-            audio,
-            api_key=elevenlabs_key,
-            language_code=language_code,
-        )
-    bsc_config = get_bsc_config(settings)
-    model_name = "whisper-large-v3-ca" if stt == "bsc-ca" else "whisper"
-    return lambda audio: transcribe_with_bsc(audio, config=bsc_config, model=model_name)
-
-
-def read_media(upload: UploadFile) -> AudioRecording:
-    media_type = upload.content_type
-    if media_type is None or not media_type.startswith(("audio/", "video/")):
-        raise HTTPException(status_code=415, detail="Expected an audio or video file.")
-    content = upload.file.read(MAX_AUDIO_BYTES + 1)
-    if len(content) > MAX_AUDIO_BYTES:
-        raise HTTPException(status_code=413, detail="Media files must be at most 4 MiB.")
-    if not content:
-        raise HTTPException(status_code=422, detail="The media file is empty.")
-    return AudioRecording(content=content, media_type=media_type)
+    return run_grounded
 
 
 def run_single_flight_fact_check(
@@ -755,8 +638,8 @@ def run_single_flight_fact_check(
 ) -> tuple[FactCheck, bool]:
     stripped = text.strip()
     if stripped:
-        now = datetime.now(UTC)
         cache_key = make_fact_check_cache_key(options, stripped)
+        now = datetime.now(UTC)
         flight: _InFlightFactCheck | None = None
         existing: _InFlightFactCheck | None = None
         with _FACT_CHECK_LOCK:
@@ -791,6 +674,57 @@ def run_single_flight_fact_check(
             flight.done.set()
             return result, False
     return FactCheck(claims=()), True
+
+
+def build_transcriber(
+    settings: Settings,
+    *,
+    stt: SttKind,
+    language_code: str,
+) -> Callable[[AudioRecording], str]:
+    if stt in {"bsc", "bsc-ca"}:
+        bsc_config = get_bsc_config(settings)
+        model_name = "whisper-large-v3-ca" if stt == "bsc-ca" else "whisper"
+        return lambda audio: transcribe_with_bsc(audio, config=bsc_config, model=model_name)
+
+    openai_key = settings.openai_api_key.get_secret_value()
+    elevenlabs_key = settings.elevenlabs_api_key.get_secret_value()
+
+    available: dict[str, Callable[[AudioRecording], str]] = {}
+    if openai_key:
+        available["openai"] = lambda audio: transcribe_with_openai(
+            audio,
+            api_key=openai_key,
+            language_code=language_code,
+        )
+    if elevenlabs_key:
+        available["elevenlabs"] = lambda audio: transcribe_with_elevenlabs(
+            audio,
+            api_key=elevenlabs_key,
+            language_code=language_code,
+        )
+
+    order_by_kind: dict[str, tuple[str, ...]] = {
+        "auto": ("openai", "elevenlabs"),
+        "openai": ("openai", "elevenlabs"),
+        "elevenlabs": ("elevenlabs", "openai"),
+    }
+    providers = tuple((name, available[name]) for name in order_by_kind[stt] if name in available)
+    if not providers:
+        raise HTTPException(status_code=503, detail="Audio transcription is not configured.")
+    return lambda audio: run_with_failover(providers, audio, stage="stt")
+
+
+def read_media(upload: UploadFile) -> AudioRecording:
+    media_type = upload.content_type
+    if media_type is None or not media_type.startswith(("audio/", "video/")):
+        raise HTTPException(status_code=415, detail="Expected an audio or video file.")
+    content = upload.file.read(MAX_AUDIO_BYTES + 1)
+    if len(content) > MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail="Media files must be at most 4 MiB.")
+    if not content:
+        raise HTTPException(status_code=422, detail="The media file is empty.")
+    return AudioRecording(content=content, media_type=media_type)
 
 
 @asynccontextmanager
@@ -923,36 +857,39 @@ def create_fact_check(
         response_language=request.response_language,
         include_triage=request.include_triage,
     )
-    result, cache_hit = run_single_flight_fact_check(request.text, settings, options)
-    total_ms = (time.perf_counter() - started_at) * MILLISECONDS_PER_SECOND
-    LOGGER.info(
-        "fact_check engine=%s fast=%s gate=%s cache_hit=%s claims=%d total_ms=%.1f",
-        request.engine,
-        request.fast,
-        request.fast_gate,
-        cache_hit,
-        len(result.claims),
-        total_ms,
-    )
     if request.fast:
+        result, cache_hit = run_single_flight_fact_check(request.text, settings, options)
         if not cache_hit and result.claims:
             background_tasks.add_task(
                 save_fact_check_background,
                 config,
-                user_id=user_id,
-                input_text=request.text,
-                source_kind=SourceKind.TEXT,
-                fact_check=result,
-                now=now,
+                BackgroundFactCheckSave(
+                    user_id=user_id,
+                    input_text=request.text,
+                    source_kind=SourceKind.TEXT,
+                    fact_check=result,
+                    now=now,
+                ),
             )
+        total_ms = (time.perf_counter() - started_at) * MILLISECONDS_PER_SECOND
+        LOGGER.info(
+            "fact_check engine=%s fast=true cache_hit=%s claims=%d total_ms=%.1f",
+            request.engine,
+            cache_hit,
+            len(result.claims),
+            total_ms,
+        )
         return result
-    save_fact_check(
-        config,
-        user_id=user_id,
-        input_text=request.text,
-        source_kind=SourceKind.TEXT,
-        fact_check=result,
-        now=now,
+    result, cache_hit = run_single_flight_fact_check(request.text, settings, options)
+    if not cache_hit:
+        make_store(config, user_id)(request.text, SourceKind.TEXT, result, now)
+    total_ms = (time.perf_counter() - started_at) * MILLISECONDS_PER_SECOND
+    LOGGER.info(
+        "fact_check engine=%s fast=false cache_hit=%s claims=%d total_ms=%.1f",
+        request.engine,
+        cache_hit,
+        len(result.claims),
+        total_ms,
     )
     return result
 
@@ -1153,10 +1090,27 @@ def create_screen_check(
 
 def build_screen_classifier(settings: Settings) -> Callable[[bytes], ScreenClassification]:
     gemini_key = settings.gemini_api_key.get_secret_value()
-    if gemini_key:
-        return lambda jpeg_bytes: classify_screen_with_gemini(jpeg_bytes, api_key=gemini_key)
     openai_key = settings.openai_api_key.get_secret_value()
-    return lambda jpeg_bytes: classify_screen_with_openai(jpeg_bytes, api_key=openai_key)
+    providers: list[tuple[str, Callable[[bytes], ScreenClassification]]] = []
+    if gemini_key:
+        providers.append(
+            (
+                "gemini",
+                lambda jpeg_bytes: classify_screen_with_gemini(jpeg_bytes, api_key=gemini_key),
+            )
+        )
+    if openai_key:
+        providers.append(
+            (
+                "openai",
+                lambda jpeg_bytes: classify_screen_with_openai(jpeg_bytes, api_key=openai_key),
+            )
+        )
+    return lambda jpeg_bytes: run_with_failover(
+        tuple(providers),
+        jpeg_bytes,
+        stage="screen_classifier",
+    )
 
 
 def build_live_services(
@@ -1167,16 +1121,14 @@ def build_live_services(
     user_id: str | None,
     include_triage: bool = True,
 ) -> LiveSessionServices:
-    bsc_key = settings.bsc_api_key.get_secret_value()
-    bsc_config = BscConfig(base_url=settings.bsc_api_base_url, api_key=bsc_key) if bsc_key else None
-    stt_kind: SttKind = "bsc" if bsc_config is not None else "elevenlabs"
-    transcribe = build_transcriber(settings, stt=stt_kind, language_code="")
+    transcribe = build_transcriber(settings, stt="auto", language_code="")
     live_checker_options = FactCheckerOptions(
         engine="openai",
         fast_gate=False,
         use_rss_context=True,
+        fast=True,
         response_language="ca",
-        include_triage=False,
+        include_triage=include_triage,
     )
     service_role_key = settings.supabase_service_role_key.get_secret_value()
     supabase_config = (
@@ -1188,13 +1140,6 @@ def build_live_services(
         if settings.supabase_url and service_role_key
         else None
     )
-
-    def triage_claim(text: str) -> TextTriage:
-        if bsc_config is not None:
-            if include_triage:
-                return triage_text_with_catdecide(text, config=bsc_config)
-            return TextTriage(is_verifiable=has_verifiable_claim(text, config=bsc_config))
-        return TextTriage(is_verifiable=True)
 
     def check_live_text(text: str) -> FactCheck:
         return run_single_flight_fact_check(text, settings, live_checker_options)[0]
@@ -1229,7 +1174,6 @@ def build_live_services(
     return LiveSessionServices(
         classify_screen=build_screen_classifier(settings),
         transcribe_audio=transcribe,
-        triage_claim=triage_claim,
         check_text=check_live_text,
         persist_fact_check=persist_fact_check,
         send_display=send_display,

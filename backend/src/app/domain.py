@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import IntEnum, StrEnum
 from typing import Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 
 class Verdict(StrEnum):
@@ -78,6 +79,29 @@ class SlopAssessment:
 class EvidenceLink:
     title: str
     url: str
+
+
+type ResponseLanguage = Literal["match", "ca"]
+
+
+@dataclass(frozen=True)
+class SupplementalContext:
+    evidence: tuple[EvidenceLink, ...] = ()
+    text: str = ""
+
+
+EMPTY_CONTEXT = SupplementalContext()
+
+
+@dataclass(frozen=True)
+class GroundedCheckOptions:
+    context: SupplementalContext = EMPTY_CONTEXT
+    fast: bool = False
+    response_language: ResponseLanguage = "match"
+    include_triage: bool = True
+
+
+DEFAULT_GROUNDED_CHECK_OPTIONS = GroundedCheckOptions()
 
 
 @dataclass(frozen=True)
@@ -212,6 +236,94 @@ class VerdictDisplay:
 
 def links_to_json(links: tuple[EvidenceLink, ...]) -> list[dict[str, str]]:
     return [{"title": link.title, "url": link.url} for link in links]
+
+
+TRACKING_QUERY_PARAMS = frozenset({"fbclid", "gclid", "mc_cid", "mc_eid", "ref", "si"})
+
+
+def normalize_url_host(raw_netloc: str) -> str:
+    host = raw_netloc.strip().lower()
+    if host.endswith(":80"):
+        host = host[:-3]
+    elif host.endswith(":443"):
+        host = host[:-4]
+    if host.startswith("www."):
+        host = host[4:]
+    if host.startswith("m."):
+        host = host[2:]
+    return host
+
+
+def url_host(url: str) -> str:
+    return normalize_url_host(urlsplit(url.strip()).netloc)
+
+
+def normalize_url_path_key(url: str) -> str:
+    parsed = urlsplit(url.strip())
+    host = normalize_url_host(parsed.netloc)
+    normalized_path = parsed.path.rstrip("/") or "/"
+    return f"{host}{normalized_path}"
+
+
+def normalize_url_key(url: str) -> str:
+    parsed = urlsplit(url.strip())
+    host = normalize_url_host(parsed.netloc)
+    normalized_path = parsed.path.rstrip("/") or "/"
+    filtered_query = sorted(
+        (key, value)
+        for key, value in parse_qsl(parsed.query, keep_blank_values=False)
+        if not key.lower().startswith("utm_") and key.lower() not in TRACKING_QUERY_PARAMS
+    )
+    if filtered_query:
+        return f"{host}{normalized_path}?{urlencode(filtered_query)}"
+    return f"{host}{normalized_path}"
+
+
+@dataclass(frozen=True)
+class VerifiedUrlIndex:
+    by_full_key: dict[str, str]
+    by_path_key: dict[str, tuple[str, ...]]
+    by_host: dict[str, tuple[str, ...]]
+
+
+def build_verified_url_index(urls: tuple[str, ...]) -> VerifiedUrlIndex:
+    by_full_key: dict[str, str] = {}
+    path_buckets: dict[str, list[str]] = {}
+    host_buckets: dict[str, list[str]] = {}
+    for raw_url in urls:
+        cleaned = raw_url.strip()
+        if cleaned:
+            full_key = normalize_url_key(cleaned)
+            by_full_key.setdefault(full_key, cleaned)
+            path_key = normalize_url_path_key(cleaned)
+            path_list = path_buckets.setdefault(path_key, [])
+            if cleaned not in path_list:
+                path_list.append(cleaned)
+            host = url_host(cleaned)
+            if host:
+                host_list = host_buckets.setdefault(host, [])
+                if cleaned not in host_list:
+                    host_list.append(cleaned)
+    return VerifiedUrlIndex(
+        by_full_key=by_full_key,
+        by_path_key={key: tuple(values) for key, values in path_buckets.items()},
+        by_host={key: tuple(values) for key, values in host_buckets.items()},
+    )
+
+
+def resolve_verified_url(cited_url: str, index: VerifiedUrlIndex) -> str | None:
+    cleaned = cited_url.strip()
+    if cleaned:
+        full_match = index.by_full_key.get(normalize_url_key(cleaned))
+        if full_match is not None:
+            return full_match
+        path_candidates = index.by_path_key.get(normalize_url_path_key(cleaned), ())
+        if len(path_candidates) == 1:
+            return path_candidates[0]
+        host_candidates = index.by_host.get(url_host(cleaned), ())
+        if len(host_candidates) == 1:
+            return host_candidates[0]
+    return None
 
 
 type LiveDisplay = HiddenDisplay | ListeningDisplay | VerdictDisplay
