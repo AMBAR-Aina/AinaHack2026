@@ -1,0 +1,19 @@
+supabase/migrations/20261212230000_create_analytics_questions.sql
+  s_8c8b9b887c6461::t_919ef5fb1d1525 1-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7b113b9efc7f83fb3c69d61e25e42a001813f372",
+  "prompts": {},
+  "sessions": {
+    "s_8c8b9b887c6461": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "577c5cc4-1692-4a89-b863-379fab77c601",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Laia MP <laiamogasp@gmail.com>"
+    }
+  }
+}
