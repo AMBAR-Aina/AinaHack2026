@@ -2,11 +2,16 @@ package com.ainahack.app
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Color
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.TextPaint
+import android.text.method.LinkMovementMethod
 import android.text.style.BackgroundColorSpan
+import android.text.style.ClickableSpan
 import android.text.style.ForegroundColorSpan
 import android.util.AttributeSet
+import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.widget.TextView
 
@@ -18,8 +23,10 @@ sealed interface PhraseState {
     data object Clear : PhraseState
 
     data class Flagged(
-        val verdict: Verdict,
-    ) : PhraseState
+        val claims: List<Claim>,
+    ) : PhraseState {
+        val verdict: Verdict get() = claims.maxBy { it.verdict.severity }.verdict
+    }
 }
 
 data class Phrase(
@@ -28,11 +35,13 @@ data class Phrase(
 )
 
 // The draft as it is heard and checked: words still being spoken are grey, new words fade in,
-// phrases being checked breathe, and checked phrases with a claim are highlighted in its verdict colour.
+// phrases being checked breathe, and checked phrases with a claim are highlighted in its verdict colour;
+// tapping a highlighted phrase opens its claims.
 class TranscriptView(
     context: Context,
     attributes: AttributeSet,
 ) : TextView(context, attributes) {
+    var onClaimsTapped: (List<Claim>) -> Unit = {}
     private var phrases = listOf<Phrase>()
     private var shownText = ""
     private var newTextStart = 0
@@ -57,6 +66,11 @@ class TranscriptView(
                 render()
             }
         }
+
+    init {
+        movementMethod = LinkMovementMethod.getInstance()
+        highlightColor = Color.TRANSPARENT
+    }
 
     fun show(newPhrases: List<Phrase>) {
         phrases = newPhrases
@@ -97,10 +111,19 @@ class TranscriptView(
                     styled.color(start, end, R.color.ink, 1f)
                     val highlight = context.getColor(state.verdict.lightColorId) and RGB_MASK or HIGHLIGHT_ALPHA
                     styled.setSpan(BackgroundColorSpan(highlight), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    styled.setSpan(ClaimsSpan(state.claims), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
             }
         }
         text = styled
+    }
+
+    private inner class ClaimsSpan(
+        private val claims: List<Claim>,
+    ) : ClickableSpan() {
+        override fun onClick(widget: View) = onClaimsTapped(claims)
+
+        override fun updateDrawState(paint: TextPaint) = Unit
     }
 
     private fun SpannableStringBuilder.color(

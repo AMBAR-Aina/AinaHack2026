@@ -2,15 +2,19 @@ package com.ainahack.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.Dialog
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.drawable.AnimationDrawable
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.InsetDrawable
 import android.transition.TransitionManager
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.DecelerateInterpolator
+import android.view.Window
 import android.view.animation.OvershootInterpolator
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -64,7 +68,6 @@ class StudioPanel(
     private val pulse = checkPulse.drawable as AnimationDrawable
     private val message = root.findViewById<TextView>(R.id.studio_message)
     private val tally = root.findViewById<View>(R.id.studio_tally)
-    private val claimCards = root.findViewById<LinearLayout>(R.id.studio_claims)
     private val requests =
         ThreadPoolExecutor(
             PARALLEL_REQUESTS,
@@ -86,6 +89,7 @@ class StudioPanel(
         record.setOnClickListener { recordTapped() }
         clear.setOnClickListener { clearAll() }
         check.setOnClickListener { checkDraft() }
+        transcript.onClaimsTapped = ::showClaims
         render()
     }
 
@@ -195,9 +199,9 @@ class StudioPanel(
             val newClaims = Api.checkText(text, SessionStore.freshAccessToken(activity))
             activity.runOnUiThread {
                 val state =
-                    if (newClaims.isEmpty()) PhraseState.Clear else PhraseState.Flagged(newClaims.maxBy { it.verdict.severity }.verdict)
+                    if (newClaims.isEmpty()) PhraseState.Clear else PhraseState.Flagged(newClaims)
                 showPhrase(index, Phrase(text, state))
-                addClaims(newClaims)
+                claims.addAll(newClaims)
                 finishCheck()
             }
         } catch (error: IOException) {
@@ -221,23 +225,16 @@ class StudioPanel(
         scrollToEnd()
     }
 
-    private fun addClaims(newClaims: List<Claim>) {
-        claims.addAll(newClaims)
-        val riseDistance = RISE_DP * activity.resources.displayMetrics.density
-        for ((order, claim) in newClaims.withIndex()) {
-            val card = claimCard(claimCards, claim)
-            card.alpha = 0f
-            card.translationY = riseDistance
-            claimCards.addView(card)
-            card
-                .animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setStartDelay(order * STAGGER_MILLISECONDS)
-                .setDuration(RISE_MILLISECONDS)
-                .setInterpolator(DecelerateInterpolator(2f))
-        }
-        scrollToEnd()
+    private fun showClaims(phraseClaims: List<Claim>) {
+        val dialog = Dialog(activity)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val cards = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        for (claim in phraseClaims) cards.addView(claimCard(cards, claim))
+        dialog.setContentView(cards)
+        val sideMarginPixels = (DIALOG_SIDE_MARGIN_DP * activity.resources.displayMetrics.density).toInt()
+        dialog.window?.setBackgroundDrawable(InsetDrawable(ColorDrawable(Color.TRANSPARENT), sideMarginPixels, 0, sideMarginPixels, 0))
+        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        dialog.show()
     }
 
     private fun recordingFinished() {
@@ -262,7 +259,6 @@ class StudioPanel(
     private fun clearResults() {
         phrases.clear()
         claims.clear()
-        claimCards.removeAllViews()
         message.showMessage("")
         transcript.show(emptyList())
     }
@@ -312,9 +308,8 @@ class StudioPanel(
         const val TAG = "Studio"
         const val PARALLEL_REQUESTS = 4
         const val IDLE_THREAD_SECONDS = 30L
-        const val RISE_DP = 24
         const val RISE_MILLISECONDS = 420L
-        const val STAGGER_MILLISECONDS = 90L
+        const val DIALOG_SIDE_MARGIN_DP = 20
         const val PRESSED_SCALE = 0.8f
         const val TALLY_NUMBER_SP = 20f
     }
