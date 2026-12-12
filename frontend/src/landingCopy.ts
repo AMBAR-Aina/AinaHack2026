@@ -1,11 +1,20 @@
 import { z } from "zod";
 import rawCopy from "../../Brand/landing/copy.json";
 
-const verdictSchema = z.enum(["fals", "enganyos", "cert", "context"]);
+const verdictSchema = z.enum(["fals", "enganyos", "cert"]);
 export type Verdict = z.infer<typeof verdictSchema>;
 
 const sourceSchema = z.object({ title: z.string(), meta: z.string() });
 export type Source = z.infer<typeof sourceSchema>;
+
+const reelSourceSchema = z.object({ title: z.string(), host: z.string() });
+export type ReelSource = z.infer<typeof reelSourceSchema>;
+
+const verdictTextSchema = z.object({
+  fals: z.string(),
+  enganyos: z.string(),
+  cert: z.string(),
+});
 
 const footerLinkSchema = z.enum(["App", "Base de fets", "Com verifiquem"]);
 export type FooterLink = z.infer<typeof footerLinkSchema>;
@@ -14,6 +23,14 @@ const landingCopySchema = z.object({
   nav: z.object({ links: z.array(z.string()).length(2), cta: z.string() }),
   stores: z.tuple([z.string(), z.string()]),
   testflight: z.string(),
+  reel: z.object({
+    name: z.string(),
+    labels: verdictTextSchema,
+    titles: verdictTextSchema,
+    dataLabel: z.string(),
+    open: z.string(),
+    share: z.string(),
+  }),
   hero: z.object({
     headline: z.string(),
     slogan: z.string(),
@@ -23,7 +40,6 @@ const landingCopySchema = z.object({
       .array(
         z.object({
           verdict: verdictSchema,
-          label: z.string(),
           before: z.string(),
           flagged: z.string(),
           after: z.string(),
@@ -52,9 +68,12 @@ const landingCopySchema = z.object({
     eyebrow: z.string(),
     title: z.string(),
     text: z.string(),
-    banners: z.array(
-      z.object({ verdict: verdictSchema, title: z.string(), text: z.string() }),
-    ),
+    card: z.object({
+      verdict: verdictSchema,
+      claim: z.string(),
+      reason: z.string(),
+      source: reelSourceSchema,
+    }),
   }),
   factBase: z.object({
     eyebrow: z.string(),
