@@ -43,6 +43,7 @@ LOGGER = logging.getLogger(__name__)
 TOKEN_PATTERN = re.compile(r"[a-z0-9]{3,}")
 HANDLE_SEGMENT_PATTERN = re.compile(r"(@[A-Za-z0-9_.-]{1,64})\s*:")
 SAME_CONTENT_OVERLAP_THRESHOLD = 0.40
+FEED_SAME_TEXT_OVERLAP_THRESHOLD = 0.80
 CLAIM_SEGMENT_OVERLAP_THRESHOLD = 0.50
 MIN_FUZZY_SHARED_TOKENS = 2
 SIGNIFICANT_TEXT_GROWTH_CHARS = 20
@@ -317,7 +318,17 @@ def is_same_content(
 ) -> bool:
     if previous_id and new_id:
         if screen_kind == LiveScreenKind.FEED:
-            return is_same_feed_identity(previous_id, new_id)
+            if is_same_feed_identity(previous_id, new_id):
+                return True
+            previous_handle = extract_identity_handle(previous_id).lower()
+            new_handle = extract_identity_handle(new_id).lower()
+            if previous_handle and new_handle and previous_handle != new_handle:
+                return False
+            return has_text_overlap(
+                previous_text,
+                new_text,
+                threshold=FEED_SAME_TEXT_OVERLAP_THRESHOLD,
+            )
         return has_identity_overlap(previous_id, new_id) or has_text_overlap(
             previous_text,
             new_text,
@@ -557,6 +568,7 @@ class LiveSession:
     reel_exhausted: bool = False
     verdict_cache: dict[str, CachedVerdictRecord] = field(default_factory=dict)
     in_flight_reel_id: str = ""
+    active_check_task: asyncio.Task[None] | None = None
     last_sent_display: LiveDisplay = field(default_factory=HiddenDisplay)
     last_sent_source_app: str = ""
     last_sent_detected_text: str = ""
@@ -795,7 +807,14 @@ class LiveSession:
         if len(self.pcm_buffer) > AUDIO_BUFFER_MAX_BYTES:
             del self.pcm_buffer[: len(self.pcm_buffer) - AUDIO_BUFFER_MAX_BYTES]
 
+    def cancel_active_check(self) -> None:
+        if self.active_check_task is not None and not self.active_check_task.done():
+            self.active_check_task.cancel()
+        self.active_check_task = None
+        self.in_flight_reel_id = ""
+
     def reset_active_item(self) -> None:
+        self.cancel_active_check()
         self.current_reel_id = ""
         self.current_reel_aliases.clear()
         self.current_visible_text = ""
@@ -887,6 +906,7 @@ class LiveSession:
         frame_received_at: float = 0.0,
     ) -> None:
         had_previous_item = bool(self.current_reel_id)
+        self.cancel_active_check()
         self.current_reel_id = reel_id
         self.current_reel_aliases = {reel_id}
         self.current_visible_text = visible_text
@@ -905,21 +925,22 @@ class LiveSession:
         local_cached = self.find_local_cached_verdict(reel_id)
         if local_cached is not None:
             await self.emit_display(local_cached)
+        elif requires_audio_for_screen_kind(self.current_screen_kind):
+            await self.emit_display(HiddenDisplay())
+            self.maybe_trigger_audio_window()
+        elif len(self.current_visible_text) >= MIN_VISIBLE_TEXT_CHARS:
+            self.schedule_check(
+                LiveCheckRequest(
+                    reel_id=self.current_reel_id,
+                    screen_kind=self.current_screen_kind,
+                    visible_text=self.current_visible_text,
+                    pcm_snapshot=b"",
+                    window_index=0,
+                    classify_ms=self.last_classify_ms,
+                )
+            )
         else:
             await self.emit_display(HiddenDisplay())
-            if requires_audio_for_screen_kind(self.current_screen_kind):
-                self.maybe_trigger_audio_window()
-            elif len(self.current_visible_text) >= MIN_VISIBLE_TEXT_CHARS:
-                self.schedule_check(
-                    LiveCheckRequest(
-                        reel_id=self.current_reel_id,
-                        screen_kind=self.current_screen_kind,
-                        visible_text=self.current_visible_text,
-                        pcm_snapshot=b"",
-                        window_index=0,
-                        classify_ms=self.last_classify_ms,
-                    )
-                )
 
     def next_audio_trigger_bytes(self) -> int:
         if self.reel_audio_window_count == 0:
@@ -972,10 +993,14 @@ class LiveSession:
 
     def schedule_check(self, request: LiveCheckRequest) -> None:
         if self.in_flight_reel_id != request.reel_id:
+            self.cancel_active_check()
             self.in_flight_reel_id = request.reel_id
             if request.visible_text and not requires_audio_for_screen_kind(request.screen_kind):
                 self.checked_visible_text = request.visible_text
-            self.spawn_task(self.run_reel_check(request))
+            task = asyncio.create_task(self.run_safely(self.run_reel_check(request)))
+            self.active_check_task = task
+            self.background_tasks.add(task)
+            task.add_done_callback(self.background_tasks.discard)
 
     async def record_and_emit_verdict(
         self,
@@ -1176,38 +1201,44 @@ class LiveSession:
                     started_at=started_at,
                 )
         finally:
+            current_task = asyncio.current_task()
+            is_current_check = self.active_check_task is current_task
             started_followup = False
-            if self.in_flight_reel_id == request.reel_id:
-                self.in_flight_reel_id = ""
-                if self.is_active_item(
-                    request.reel_id,
-                    request.visible_text,
-                    request.screen_kind,
-                ):
-                    if requires_audio_for_screen_kind(self.current_screen_kind):
-                        started_followup = self.maybe_trigger_audio_window()
-                    elif (
-                        self.current_reel_id not in self.verdict_cache
-                        and self.has_unchecked_visible_text()
+            if is_current_check:
+                self.active_check_task = None
+                if self.in_flight_reel_id == request.reel_id:
+                    self.in_flight_reel_id = ""
+                    if self.is_active_item(
+                        request.reel_id,
+                        request.visible_text,
+                        request.screen_kind,
                     ):
-                        self.schedule_check(
-                            LiveCheckRequest(
-                                reel_id=self.current_reel_id,
-                                screen_kind=self.current_screen_kind,
-                                visible_text=self.current_visible_text,
-                                pcm_snapshot=b"",
-                                window_index=0,
-                                classify_ms=self.last_classify_ms,
+                        if requires_audio_for_screen_kind(self.current_screen_kind):
+                            started_followup = self.maybe_trigger_audio_window()
+                        elif (
+                            self.current_reel_id not in self.verdict_cache
+                            and self.has_unchecked_visible_text()
+                        ):
+                            self.schedule_check(
+                                LiveCheckRequest(
+                                    reel_id=self.current_reel_id,
+                                    screen_kind=self.current_screen_kind,
+                                    visible_text=self.current_visible_text,
+                                    pcm_snapshot=b"",
+                                    window_index=0,
+                                    classify_ms=self.last_classify_ms,
+                                )
                             )
-                        )
-                        started_followup = True
-            if (
-                not started_followup
-                and self.is_active_item(request.reel_id, request.visible_text, request.screen_kind)
-                and self.current_reel_id not in self.verdict_cache
-                and request.reel_id not in self.verdict_cache
-            ):
-                await self.emit_display(HiddenDisplay())
+                            started_followup = True
+                if (
+                    not started_followup
+                    and self.is_active_item(
+                        request.reel_id, request.visible_text, request.screen_kind
+                    )
+                    and self.current_reel_id not in self.verdict_cache
+                    and request.reel_id not in self.verdict_cache
+                ):
+                    await self.emit_display(HiddenDisplay())
 
     async def close(self) -> None:
         all_tasks = list(self.background_tasks | self.classification_tasks)

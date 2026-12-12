@@ -117,8 +117,11 @@ def build_gemini_instructions(*, response_language: ResponseLanguage) -> str:
         "Quote each verifiable factual claim verbatim from the user text "
         "(never quote from the recent news context).\n"
         f"Give a short, one-line plain-text reason with no line breaks or markdown links, {reason_language}.\n"
-        "Use green for supported claims, red for contradicted claims, and amber if credible "
-        "evidence does not give a clear answer.\n"
+        "Use green ONLY for claims clearly supported by credible evidence, red ONLY for claims "
+        "clearly contradicted by credible evidence, and amber ONLY when credible evidence "
+        "shows the claim is misleading, exaggerated, cherry-picked, or missing crucial context.\n"
+        "NEVER use amber just because you cannot verify a claim or lack clear evidence: if a "
+        "claim cannot be verified with credible sources, set IS_VERIFIABLE: false and omit it.\n"
         f"For red claims, suggest a corrected rewrite {rewrite_language}; otherwise leave empty.\n"
         "Classify the main claim topic as one of: health, nutrition, politics, economy, climate, "
         "immigration, society, technology, sports, other, none.\n"
@@ -327,21 +330,20 @@ def parse_gemini_fact_check(
                 chunk_by_domain=chunk_by_domain,
             )
             verdict = item.verdict
-            if verdict != Verdict.AMBER and not sources and all_links:
-                verdict = Verdict.AMBER
-            suggested_rewrite = (
-                " ".join(item.suggested_rewrite.split()) if verdict == Verdict.RED else ""
-            )
-            claims.append(
-                Claim(
-                    text=item.text,
-                    verdict=verdict,
-                    reason=reason,
-                    suggested_rewrite=suggested_rewrite,
-                    sources=sources,
+            if sources or not all_links:
+                suggested_rewrite = (
+                    " ".join(item.suggested_rewrite.split()) if verdict == Verdict.RED else ""
                 )
-            )
-        if include_triage:
+                claims.append(
+                    Claim(
+                        text=item.text,
+                        verdict=verdict,
+                        reason=reason,
+                        suggested_rewrite=suggested_rewrite,
+                        sources=sources,
+                    )
+                )
+        if claims and include_triage:
             return FactCheck(
                 claims=tuple(claims),
                 topic=parsed.topic,

@@ -56,11 +56,14 @@ def build_instructions(*, response_language: ResponseLanguage) -> str:
         "Use web search and any provided recent news context to check each claim, "
         "preferring primary sources.\n"
         f"Give a short, one-line plain-text reason with no markdown links, {reason_language}.\n"
-        "Use green for supported claims, red for contradicted claims, and amber if credible "
-        "evidence does not give a clear answer.\n"
+        "Use green ONLY for claims clearly supported by credible evidence, red ONLY for claims "
+        "clearly contradicted by credible evidence, and amber ONLY when credible evidence "
+        "shows the claim is misleading, exaggerated, cherry-picked, or missing crucial context.\n"
+        "NEVER use amber just because you cannot verify a claim or lack clear evidence: if a "
+        "claim cannot be verified with credible sources, omit it from claims completely.\n"
         "For each source, return its title and the exact URL returned by web search or "
         "provided in the recent news context.\n"
-        "Never give green or red without a source.\n"
+        "Every returned claim (green, amber, or red) MUST have at least one verified source.\n"
         f"For red claims, suggest a corrected rewrite {rewrite_language}; "
         "otherwise use an empty rewrite.\n"
         "Classify the main claim topic (health, nutrition, politics, economy, climate, "
@@ -155,7 +158,11 @@ def parse_fact_check(
     if len(messages) != 1:
         raise FactCheckError("OpenAI did not return one fact-check result.")
     result = CheckedClaims.model_validate_json(messages[0])
-    claims = tuple(to_claim(claim, url_index) for claim in result.claims)
+    claims = tuple(
+        claim
+        for raw_claim in result.claims
+        if (claim := to_claim(raw_claim, url_index)) is not None
+    )
     if claims and include_triage:
         return FactCheck(
             claims=claims,
@@ -166,7 +173,7 @@ def parse_fact_check(
     return FactCheck(claims=claims)
 
 
-def to_claim(claim: CheckedClaim, url_index: VerifiedUrlIndex) -> Claim:
+def to_claim(claim: CheckedClaim, url_index: VerifiedUrlIndex) -> Claim | None:
     verified_sources: list[EvidenceLink] = []
     seen_urls: set[str] = set()
     for source in claim.sources:
@@ -174,16 +181,16 @@ def to_claim(claim: CheckedClaim, url_index: VerifiedUrlIndex) -> Claim:
         if canonical is not None and canonical not in seen_urls:
             seen_urls.add(canonical)
             verified_sources.append(EvidenceLink(title=source.title, url=canonical))
-    verdict = claim.verdict
-    if verdict != Verdict.AMBER and not verified_sources:
-        verdict = Verdict.AMBER
-    return Claim(
-        text=claim.text,
-        verdict=verdict,
-        reason=claim.reason,
-        suggested_rewrite=claim.suggested_rewrite if verdict == Verdict.RED else "",
-        sources=tuple(verified_sources),
-    )
+    if verified_sources:
+        verdict = claim.verdict
+        return Claim(
+            text=claim.text,
+            verdict=verdict,
+            reason=claim.reason,
+            suggested_rewrite=claim.suggested_rewrite if verdict == Verdict.RED else "",
+            sources=tuple(verified_sources),
+        )
+    return None
 
 
 def build_input_payload(text: str, extra_context: str) -> str:
