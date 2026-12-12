@@ -2,17 +2,20 @@ package com.ainahack.app
 
 import android.Manifest
 import android.app.Activity
-import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.drawable.AnimationDrawable
 import android.transition.TransitionManager
 import android.util.Log
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.view.animation.OvershootInterpolator
 import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -30,12 +33,24 @@ sealed interface StudioPhase {
     ) : StudioPhase
 }
 
+sealed interface StudioScreen {
+    data object Library : StudioScreen
+
+    data class Editor(
+        val scriptId: String,
+    ) : StudioScreen
+}
+
 class StudioPanel(
     private val activity: Activity,
     root: View,
     private val requestMicrophone: () -> Unit,
     private val showSessionState: () -> Unit,
 ) {
+    private val libraryView = root.findViewById<View>(R.id.studio_library)
+    private val folderChips = root.findViewById<LinearLayout>(R.id.studio_folders)
+    private val scriptCards = root.findViewById<LinearLayout>(R.id.studio_scripts)
+    private val editor = root.findViewById<View>(R.id.studio_editor)
     private val script = root.findViewById<ScriptEditor>(R.id.studio_script)
     private val bar = root.findViewById<ViewGroup>(R.id.studio_bar)
     private val waveCard = root.findViewById<View>(R.id.studio_wave_card)
@@ -49,7 +64,8 @@ class StudioPanel(
     private val message = root.findViewById<TextView>(R.id.studio_message)
     private val tally = root.findViewById<View>(R.id.studio_tally)
     private val claimCards = root.findViewById<LinearLayout>(R.id.studio_claims)
-    private val preferences = activity.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    private val library = ScriptLibrary(activity)
+    private val density = activity.resources.displayMetrics.density
     private val requests =
         ThreadPoolExecutor(
             PARALLEL_REQUESTS,
@@ -68,9 +84,12 @@ class StudioPanel(
     private var partialCount = 0
     private var shownPartialNumber = 0
     private var cursorSentence = ""
+    private var screen: StudioScreen = StudioScreen.Library
+    private var selectedFolder = ALL_FOLDERS
+
+    val isEditing: Boolean get() = screen is StudioScreen.Editor
 
     init {
-        script.setText(preferences.getString(SCRIPT_KEY, ""))
         script.onTextChanged(::scriptChanged)
         script.onCursorSentence = { sentence ->
             cursorSentence = sentence
@@ -82,7 +101,111 @@ class StudioPanel(
             check.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
             checkSentences()
         }
-        clear.setOnClickListener { confirmClear() }
+        clear.setOnClickListener { confirmDelete() }
+        root.findViewById<View>(R.id.studio_new).setOnClickListener { createScript() }
+        root.findViewById<View>(R.id.studio_back).setOnClickListener { closeScript() }
+        showLibrary()
+    }
+
+    fun closeScript() {
+        val current = screen
+        if (current is StudioScreen.Editor) {
+            stopRecording()
+            hideKeyboard()
+            if (library.script(current.scriptId).text.isBlank()) library.delete(current.scriptId)
+            showLibrary()
+        }
+    }
+
+    private fun showLibrary() {
+        screen = StudioScreen.Library
+        editor.visibility = View.GONE
+        libraryView.visibility = View.VISIBLE
+        folderChips.removeAllViews()
+        for (folder in listOf(ALL_FOLDERS) + library.folders) {
+            val label = if (folder == ALL_FOLDERS) activity.getString(R.string.studio_all) else folder
+            folderChips.addView(
+                folderChip(label, folder == selectedFolder) {
+                    selectedFolder = folder
+                    showLibrary()
+                },
+            )
+        }
+        folderChips.addView(newFolderChip())
+        scriptCards.removeAllViews()
+        val shownScripts = library.scripts.filter { selectedFolder == ALL_FOLDERS || it.folder == selectedFolder }
+        for (shown in shownScripts.sortedByDescending { it.updatedAtMillis }) {
+            val card = LayoutInflater.from(activity).inflate(R.layout.script_card, scriptCards, false)
+            card.findViewById<TextView>(R.id.script_folder).text = shown.folder
+            card.findViewById<TextView>(R.id.script_title).text = shown.title
+            card.findViewById<TextView>(R.id.script_preview).showMessage(shown.preview)
+            card.setOnClickListener { openScript(shown.id) }
+            scriptCards.addView(card)
+        }
+    }
+
+    private fun folderChip(
+        label: String,
+        isSelected: Boolean,
+        onTap: () -> Unit,
+    ): View =
+        TextView(activity).apply {
+            text = label
+            textSize = CHIP_TEXT_SP
+            gravity = Gravity.CENTER
+            setTextColor(activity.getColor(if (isSelected) R.color.white else R.color.ink))
+            setBackgroundResource(R.drawable.chip_background)
+            this.isSelected = isSelected
+            setPadding((CHIP_PADDING_DP * density).toInt(), 0, (CHIP_PADDING_DP * density).toInt(), 0)
+            layoutParams = chipLayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT)
+            setOnClickListener { onTap() }
+        }
+
+    private fun newFolderChip(): View =
+        ImageView(activity).apply {
+            setImageResource(R.drawable.ic_folder_plus)
+            imageTintList = ColorStateList.valueOf(activity.getColor(R.color.ink))
+            setBackgroundResource(R.drawable.chip_background)
+            val padding = (CHIP_ICON_PADDING_DP * density).toInt()
+            setPadding(padding, padding, padding, padding)
+            contentDescription = activity.getString(R.string.studio_new_folder)
+            layoutParams = chipLayoutParams((CHIP_ICON_WIDTH_DP * density).toInt())
+            setOnClickListener { createFolder() }
+        }
+
+    private fun chipLayoutParams(width: Int) =
+        LinearLayout.LayoutParams(width, (CHIP_HEIGHT_DP * density).toInt()).apply { marginEnd = (CHIP_GAP_DP * density).toInt() }
+
+    private fun createFolder() {
+        val dialog = showDialog(activity, View.inflate(activity, R.layout.new_folder_dialog, null))
+        val name = dialog.findViewById<EditText>(R.id.new_folder_name)
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        name.requestFocus()
+        dialog.findViewById<View>(R.id.new_folder_create).setOnClickListener {
+            val folder = name.text.toString().trim()
+            if (folder.isNotEmpty()) {
+                library.addFolder(folder)
+                selectedFolder = folder
+                dialog.dismiss()
+                showLibrary()
+            }
+        }
+    }
+
+    private fun createScript() {
+        val folder = if (selectedFolder == ALL_FOLDERS) library.folders.first() else selectedFolder
+        openScript(library.create(folder).id)
+        script.requestFocus()
+        activity.getSystemService(InputMethodManager::class.java).showSoftInput(script, 0)
+    }
+
+    private fun openScript(scriptId: String) {
+        screen = StudioScreen.Editor(scriptId)
+        script.setText(library.script(scriptId).text)
+        script.setSelection(script.text.length)
+        message.showMessage("")
+        libraryView.visibility = View.GONE
+        editor.visibility = View.VISIBLE
         render()
     }
 
@@ -126,7 +249,10 @@ class StudioPanel(
     }
 
     private fun scriptChanged() {
-        preferences.edit().putString(SCRIPT_KEY, script.text.toString()).apply()
+        val current = screen
+        if (current is StudioScreen.Editor && script.text.toString() != library.script(current.scriptId).text) {
+            library.update(current.scriptId, script.text.toString())
+        }
         render()
     }
 
@@ -231,14 +357,17 @@ class StudioPanel(
         claimCards.visibility = visibleIf(claims.isNotEmpty())
     }
 
-    private fun confirmClear() {
+    private fun confirmDelete() {
         val dialog = showDialog(activity, View.inflate(activity, R.layout.clear_script_dialog, null))
         dialog.findViewById<View>(R.id.clear_script_confirm).setOnClickListener {
             dialog.dismiss()
-            script.setText("")
-            checks.clear()
-            message.showMessage("")
-            render()
+            val current = screen
+            if (current is StudioScreen.Editor) {
+                stopRecording()
+                hideKeyboard()
+                library.delete(current.scriptId)
+                showLibrary()
+            }
         }
         dialog.findViewById<View>(R.id.clear_script_cancel).setOnClickListener { dialog.dismiss() }
     }
@@ -281,7 +410,7 @@ class StudioPanel(
         record.setBackgroundResource(if (isRecording) R.drawable.oval else R.drawable.oval_outline)
         record.backgroundTintList = if (isRecording) ColorStateList.valueOf(activity.getColor(R.color.verdict_red)) else null
         record.contentDescription = activity.getString(if (isRecording) R.string.studio_stop else R.string.studio_record)
-        clear.visibility = visibleIf(!isRecording && sentences.isNotEmpty())
+        clear.visibility = visibleIf(!isRecording)
         check.visibility = visibleIf(!isRecording)
         check.showEnabled(sentences.any { it.text !in checks }, isBusy = false)
         checking.visibility = visibleIf(isChecking)
@@ -292,8 +421,13 @@ class StudioPanel(
 
     private companion object {
         const val TAG = "Studio"
-        const val PREFERENCES_NAME = "studio"
-        const val SCRIPT_KEY = "script"
+        const val ALL_FOLDERS = ""
+        const val CHIP_HEIGHT_DP = 38
+        const val CHIP_GAP_DP = 8
+        const val CHIP_PADDING_DP = 16
+        const val CHIP_ICON_WIDTH_DP = 52
+        const val CHIP_ICON_PADDING_DP = 8
+        const val CHIP_TEXT_SP = 15f
         const val PARALLEL_REQUESTS = 4
         const val IDLE_THREAD_SECONDS = 30L
         const val RISE_MILLISECONDS = 420L

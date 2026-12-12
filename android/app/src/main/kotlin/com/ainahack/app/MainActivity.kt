@@ -221,6 +221,11 @@ class MainActivity : Activity() {
         if (selected == Tab.HISTORY) history.load()
     }
 
+    @Deprecated("Studio closes an open script before the app goes back")
+    override fun onBackPressed() {
+        if (findViewById<View>(R.id.studio_panel).isShown && studio.isEditing) studio.closeScript() else super.onBackPressed()
+    }
+
     private fun hideNavigationWhileTyping() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val navigation = findViewById<View>(R.id.navigation)
