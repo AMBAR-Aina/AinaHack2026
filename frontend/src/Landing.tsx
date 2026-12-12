@@ -40,8 +40,8 @@ const androidUrl =
 const navTargets = ["#com-funciona", "#base-de-fets"];
 const heroCardPositions = [
   { left: "6.3%", bottom: "170px" },
-  { left: "36.8%", bottom: "80px" },
-  { left: "63.2%", bottom: "175px" },
+  { left: "50%", bottom: "80px", translate: "-50% 0" },
+  { right: "6.3%", bottom: "175px" },
 ];
 const footerLinkTargets: Record<FooterLink, string> = {
   App: "#descarrega",
