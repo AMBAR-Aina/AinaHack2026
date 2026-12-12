@@ -29,7 +29,7 @@ const androidUrl =
 const navTargets = ["#com-funciona", "#fonts"];
 const heroCardPositions = [
   { left: "6.3%", bottom: "170px" },
-  { left: "50%", bottom: "80px", translate: "-50% 0" },
+  { left: "50%", bottom: "80px" },
   { right: "6.3%", bottom: "175px" },
 ];
 const footerLinkTargets: Record<FooterLink, string> = {
@@ -130,7 +130,7 @@ function Hero() {
         <ul className="relative mt-16 flex flex-col items-center gap-8 lg:static lg:mt-0">
           {hero.claimCards.map((card, index) => (
             <li
-              className="lg:absolute"
+              className={`lg:absolute ${index === 1 ? "lg:-translate-x-1/2" : ""}`}
               key={card.flagged}
               style={{
                 ...heroCardPositions[index],
