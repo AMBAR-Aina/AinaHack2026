@@ -1,0 +1,21 @@
+supabase/migrations/20261212210100_create_real_detections_view.sql
+  s_8c8b9b887c6461::t_4b148478aa636b 1-14
+supabase/migrations/20261212210000_add_topic_to_fact_checks.sql
+  s_8c8b9b887c6461::t_4b148478aa636b 1-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e60a3d132d8f27936a6ad51470dab35bf925d75f",
+  "prompts": {},
+  "sessions": {
+    "s_8c8b9b887c6461": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "577c5cc4-1692-4a89-b863-379fab77c601",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Laia MP <laiamogasp@gmail.com>"
+    }
+  }
+}
