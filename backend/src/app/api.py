@@ -89,6 +89,7 @@ from .domain import (
     AuthUser,
     CatdecideDecision,
     ClaimToExplain,
+    ClaimTopic,
     DecisionModel,
     EmptyQuestionError,
     EngineConfig,
@@ -155,6 +156,7 @@ from .supabase_auth import (
     sign_in,
     sign_up,
 )
+from .tavily_search import search_trusted_sources
 from .typesafe_jev import (
     DEFAULT_TYPESAFE_BASE_URL,
     JevConfig,
@@ -309,6 +311,7 @@ class Settings(BaseSettings):
 
     openai_api_key: Annotated[SecretStr, Field(min_length=1)]
     gemini_api_key: SecretStr = SecretStr("")
+    tavily_api_key: SecretStr = SecretStr("")
     elevenlabs_api_key: SecretStr = SecretStr("")
     live_stt_streaming: bool = False
     bsc_api_key: SecretStr = SecretStr("")
@@ -729,7 +732,9 @@ def load_rss_snippets(options: FactCheckOptions) -> tuple[EvidenceSnippet, ...]:
     )
 
 
-def no_web_evidence(claims: tuple[str, ...]) -> tuple[tuple[EvidenceSnippet, ...], ...]:
+def no_web_evidence(
+    claims: tuple[str, ...], _topic: ClaimTopic
+) -> tuple[tuple[EvidenceSnippet, ...], ...]:
     return tuple(() for _claim in claims)
 
 
@@ -832,19 +837,30 @@ def build_staged_engine(
         else build_catdecide_steps(settings, decision, limit)
     )
     extract, explain = build_language_model_steps(settings, engine_name, engine.llm, options)
-    search_web = no_web_evidence
+    search_web: Callable[[tuple[str, ...], ClaimTopic], tuple[tuple[EvidenceSnippet, ...], ...]] = (
+        no_web_evidence
+    )
     if engine.evidence == EvidenceMode.RSS_AND_WEB:
         openai_key = settings.openai_api_key.get_secret_value()
         search_model = engine.llm.pick(fast=options.fast)
 
         def search_web_with_openai(
-            claims: tuple[str, ...],
+            claims: tuple[str, ...], _topic: ClaimTopic
         ) -> tuple[tuple[EvidenceSnippet, ...], ...]:
             return search_web_evidence(
                 claims, api_key=openai_key, model=search_model, fast=options.fast
             )
 
         search_web = search_web_with_openai
+    if engine.evidence == EvidenceMode.RSS_AND_TAVILY:
+        tavily_key = settings.tavily_api_key.get_secret_value()
+
+        def search_web_with_tavily(
+            claims: tuple[str, ...], topic: ClaimTopic
+        ) -> tuple[tuple[EvidenceSnippet, ...], ...]:
+            return search_trusted_sources(claims, topic, api_key=tavily_key)
+
+        search_web = search_web_with_tavily
 
     def load_rss_evidence() -> tuple[EvidenceSnippet, ...]:
         return load_rss_snippets(options) if options.use_rss_context else ()

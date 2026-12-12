@@ -128,6 +128,7 @@ class FactCheck:
 class EvidenceMode(StrEnum):
     RSS = "rss"
     RSS_AND_WEB = "rss+web"
+    RSS_AND_TAVILY = "rss+tavily"
 
 
 class NoEvidencePolicy(StrEnum):
@@ -259,6 +260,7 @@ def format_claim_to_explain(item: ClaimToExplain) -> str:
 
 
 MAXIMUM_PREFILTERED_SNIPPETS = 8
+GENERAL_REFERENCE_DOMAIN = "ca.wikipedia.org"
 MIN_LEXICAL_TOKEN_CHARS = 4
 LEXICAL_TOKEN_PATTERN = re.compile(r"[a-z0-9]+")
 DANGER_LEVEL_THRESHOLDS: tuple[tuple[int, DangerLevel], ...] = (
@@ -482,12 +484,15 @@ TRUSTED_DOMAINS_BY_TOPIC: dict[ClaimTopic, tuple[str, ...]] = {
         "canalsalut.gencat.cat",
         "cochrane.org",
         "aecc.es",
+        "aspb.cat",
+        "medlineplus.gov",
     ),
     ClaimTopic.NUTRITION: (
         "who.int",
         "fao.org",
         "efsa.europa.eu",
         "aesan.gob.es",
+        "acsa.gencat.cat",
         "canalsalut.gencat.cat",
     ),
     ClaimTopic.POLITICS: (
@@ -500,6 +505,7 @@ TRUSTED_DOMAINS_BY_TOPIC: dict[ClaimTopic, tuple[str, ...]] = {
         "boe.es",
         "dogc.gencat.cat",
         "europarl.europa.eu",
+        "lamoncloa.gob.es",
     ),
     ClaimTopic.ECONOMY: (
         "idescat.cat",
@@ -509,6 +515,7 @@ TRUSTED_DOMAINS_BY_TOPIC: dict[ClaimTopic, tuple[str, ...]] = {
         "ec.europa.eu",
         "oecd.org",
         "imf.org",
+        "worldbank.org",
     ),
     ClaimTopic.CLIMATE: (
         "ipcc.ch",
@@ -517,6 +524,9 @@ TRUSTED_DOMAINS_BY_TOPIC: dict[ClaimTopic, tuple[str, ...]] = {
         "eea.europa.eu",
         "aemet.es",
         "meteo.cat",
+        "canviclimatic.gencat.cat",
+        "nasa.gov",
+        "noaa.gov",
     ),
     ClaimTopic.IMMIGRATION: (
         "idescat.cat",
@@ -524,6 +534,7 @@ TRUSTED_DOMAINS_BY_TOPIC: dict[ClaimTopic, tuple[str, ...]] = {
         "inclusion.gob.es",
         "unhcr.org",
         "iom.int",
+        "frontex.europa.eu",
         "verificat.cat",
         "newtral.es",
         "maldita.es",
@@ -538,9 +549,23 @@ TRUSTED_DOMAINS_BY_TOPIC: dict[ClaimTopic, tuple[str, ...]] = {
         "maldita.es",
         "verifica.efe.com",
     ),
-    ClaimTopic.TECHNOLOGY: ("incibe.es", "enisa.europa.eu", "maldita.es", "newtral.es"),
-    ClaimTopic.SPORTS: ("uefa.com", "fifa.com", "olympics.com", "rfef.es"),
-    ClaimTopic.OTHER: (),
+    ClaimTopic.TECHNOLOGY: (
+        "incibe.es",
+        "enisa.europa.eu",
+        "itu.int",
+        "aepd.es",
+        "maldita.es",
+        "newtral.es",
+    ),
+    ClaimTopic.SPORTS: (
+        "uefa.com",
+        "fifa.com",
+        "olympics.com",
+        "rfef.es",
+        "csd.gob.es",
+        "laliga.com",
+    ),
+    ClaimTopic.OTHER: ("verificat.cat", "maldita.es", "newtral.es", "verifica.efe.com"),
     ClaimTopic.NONE: (),
 }
 
@@ -556,6 +581,10 @@ def rank_sources_by_trust(
     sources: tuple[EvidenceLink, ...], topic: ClaimTopic
 ) -> tuple[EvidenceLink, ...]:
     return tuple(sorted(sources, key=lambda link: not is_trusted_source(link.url, topic)))
+
+
+def trusted_search_domains(topic: ClaimTopic) -> tuple[str, ...]:
+    return (*TRUSTED_DOMAINS_BY_TOPIC[topic], GENERAL_REFERENCE_DOMAIN)
 
 
 def trusted_domains_instructions() -> str:

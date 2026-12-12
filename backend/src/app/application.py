@@ -18,6 +18,7 @@ from .domain import (
     AudioRecording,
     Claim,
     ClaimToExplain,
+    ClaimTopic,
     EmptyQuestionError,
     EvidenceLink,
     EvidenceSnippet,
@@ -297,7 +298,7 @@ class StagedEngine:
     triage: Callable[[str], TextTriage]
     extract_claims: Callable[[str], tuple[str, ...]]
     load_rss_evidence: Callable[[], tuple[EvidenceSnippet, ...]]
-    search_web: Callable[[tuple[str, ...]], tuple[tuple[EvidenceSnippet, ...], ...]]
+    search_web: Callable[[tuple[str, ...], ClaimTopic], tuple[tuple[EvidenceSnippet, ...], ...]]
     select_evidence: Callable[[str, tuple[EvidenceSnippet, ...]], tuple[EvidenceSnippet, ...]]
     judge: Callable[[str, tuple[EvidenceSnippet, ...]], Verdict]
     explain: Callable[[ClaimToExplain], Explanation]
@@ -344,7 +345,7 @@ def run_staged_fact_check(
         claim_texts = engine.extract_claims(text)[: pipeline.max_claims]
         if claim_texts:
             rss_evidence = engine.load_rss_evidence()
-            web_evidence = engine.search_web(claim_texts)
+            web_evidence = engine.search_web(claim_texts, triage.topic)
             with ThreadPoolExecutor(max_workers=len(claim_texts)) as executor:
                 checked = tuple(
                     executor.map(
