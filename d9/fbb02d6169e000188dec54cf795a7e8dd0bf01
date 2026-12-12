@@ -1,0 +1,19 @@
+frontend/src/Dashboard.tsx
+  s_8c8b9b887c6461::t_2203a2d7ac6d9c 28-29,36-42,52-53,116,148-156
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d9fbb02d6169e000188dec54cf795a7e8dd0bf01",
+  "prompts": {},
+  "sessions": {
+    "s_8c8b9b887c6461": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "577c5cc4-1692-4a89-b863-379fab77c601",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Laia MP <laiamogasp@gmail.com>"
+    }
+  }
+}
