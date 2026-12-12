@@ -1,0 +1,47 @@
+backend/src/app/application.py
+  s_8c8b9b887c6461::t_95e4ca67305483 681-683,685-686
+backend/src/app/db.py
+  s_8c8b9b887c6461::t_d232cc63917bbe 179
+  s_8c8b9b887c6461::t_54db4b3f8e14d8 8,96-106,326-328,341-344,359,369,372
+backend/src/app/openai_analytics_planner.py
+  s_8c8b9b887c6461::t_3011d2f3ffe6ae 243
+  s_8c8b9b887c6461::t_f124af78407ec8 9,18,38-53,80,82,89-120,143-146,149-151,163-188,197,200-208,211,221,227-235,240
+backend/src/app/api.py
+  s_8c8b9b887c6461::t_5b079c700118f0 79-80,1288,1290,1293-1295,1297-1311,1313-1321,1330-1332,1345-1346,1358-1385,1389-1397
+  s_8c8b9b887c6461::t_3011d2f3ffe6ae 82,1312
+  s_8c8b9b887c6461::t_1d4954f6748dc9 1398-1399
+frontend/src/App.tsx
+  s_8c8b9b887c6461::t_d3fdcc6b4320aa 199,204
+frontend/src/analytics.ts
+  s_8c8b9b887c6461::t_517a49f91c1ea5 67,76-78
+  s_8c8b9b887c6461::t_1bc78cda1fae6f 20,28-31,41
+  s_8c8b9b887c6461::t_2b6e47dc6553aa 59-61
+backend/src/app/domain.py
+  s_8c8b9b887c6461::t_961507fc323b35 849-857,877,884,898
+  s_8c8b9b887c6461::t_54db4b3f8e14d8 682-687,692,709,713,717,720-721,848,858-876,878-883,885-894,897
+  s_8c8b9b887c6461::t_1255f7c031baca 895-896
+frontend/src/AnalyticsChart.tsx
+  s_8c8b9b887c6461::t_1bc78cda1fae6f 80-87
+frontend/src/Dashboard.tsx
+  s_8c8b9b887c6461::t_b9cba7d81cb2a4 14,25-32,60
+  s_8c8b9b887c6461::t_d3fdcc6b4320aa 33-34,46-47,59,108-116,123-124,129-130,146-148
+  s_8c8b9b887c6461::t_2b6e47dc6553aa 35-45,48-58
+frontend/src/api.ts
+  s_8c8b9b887c6461::t_b9cba7d81cb2a4 99,101,129,264,267,271,277,281,287,293,299,306
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "80890d7ae4aa09779bed2234e4519eeb3b5ed6b6",
+  "prompts": {},
+  "sessions": {
+    "s_8c8b9b887c6461": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "577c5cc4-1692-4a89-b863-379fab77c601",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Laia MP <laiamogasp@gmail.com>"
+    }
+  }
+}
